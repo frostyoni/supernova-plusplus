@@ -1,0 +1,1 @@
+Supernova++ v1.1.0: new independent package, Scenes, custom transitions, nested folders, widget stacks, local bangs, and a backup-based migration from the test package.
