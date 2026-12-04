@@ -2609,6 +2609,51 @@ class SettingsActivity : AppCompatActivity() {
             })
         }
 
+        val orderColumn = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        fun renderOrders() {
+            orderColumn.removeAllViews()
+            fun move(selected: MutableSet<com.supernova.launcher.ui.PopupExtraRow>, from: Int, to: Int) {
+                val list = selected.toMutableList()
+                val item = list.removeAt(from)
+                list.add(to, item)
+                selected.clear()
+                selected.addAll(list)
+            }
+            fun section(title: Int, selected: MutableSet<com.supernova.launcher.ui.PopupExtraRow>) {
+                orderColumn.addView(android.widget.TextView(this).apply {
+                    text = getString(title)
+                    setTextColor(com.supernova.launcher.ui.theme.CustomAccent.of(orderColumn))
+                    textSizeOf(R.dimen.text_secondary)
+                    setPadding(0, dpPx(12), 0, dpPx(4))
+                })
+                selected.forEachIndexed { index, row ->
+                    val line = android.widget.LinearLayout(this).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                    }
+                    line.addView(android.widget.TextView(this).apply {
+                        text = getString(EnumLabels.of(row))
+                        setPadding(dpPx(8), 0, dpPx(8), 0)
+                    }, android.widget.LinearLayout.LayoutParams(0, dpPx(36), 1f))
+                    line.addView(android.widget.Button(this).apply {
+                        text = "↑"
+                        isEnabled = index > 0
+                        setOnClickListener { move(selected, index, index - 1); renderOrders() }
+                    })
+                    line.addView(android.widget.Button(this).apply {
+                        text = "↓"
+                        isEnabled = index < selected.size - 1
+                        setOnClickListener { move(selected, index, index + 1); renderOrders() }
+                    })
+                    orderColumn.addView(line)
+                }
+            }
+            section(R.string.settings_section_home, homeSelected)
+            section(R.string.settings_section_drawer, drawerSelected)
+        }
+
         fun checkboxes(
             choices: List<com.supernova.launcher.ui.PopupExtraRow>,
             selected: MutableSet<com.supernova.launcher.ui.PopupExtraRow>
@@ -2621,6 +2666,7 @@ class SettingsActivity : AppCompatActivity() {
                     isChecked = row in selected
                     setOnCheckedChangeListener { _, checked ->
                         if (checked) selected.add(row) else selected.remove(row)
+                        renderOrders()
                     }
                 })
             }
@@ -2630,6 +2676,9 @@ class SettingsActivity : AppCompatActivity() {
         checkboxes(com.supernova.launcher.ui.PopupRows.homeChoices, homeSelected)
         header(R.string.settings_section_drawer)
         checkboxes(com.supernova.launcher.ui.PopupRows.drawerChoices, drawerSelected)
+        header(R.string.popup_rows_order)
+        column.addView(orderColumn)
+        renderOrders()
 
         val scroll = android.widget.ScrollView(this).apply { addView(column) }
 

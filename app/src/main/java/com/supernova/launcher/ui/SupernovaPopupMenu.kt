@@ -60,15 +60,15 @@ object PopupRows {
     // has to be in the defaults for the menu to look unchanged.
     val drawerDefaults: Set<PopupExtraRow> = setOf(PopupExtraRow.HIDE, PopupExtraRow.UNINSTALL)
 
-    fun decode(stored: String, defaults: Set<PopupExtraRow>): Set<PopupExtraRow> = when {
-        stored.isEmpty() -> defaults
-        stored.equals(NONE_TOKEN, ignoreCase = true) -> emptySet()
-        else -> stored.split(',').mapNotNull(PopupExtraRow::fromName).toSet()
+    fun decode(stored: String, defaults: Set<PopupExtraRow>): LinkedHashSet<PopupExtraRow> = when {
+        stored.isEmpty() -> LinkedHashSet(defaults)
+        stored.equals(NONE_TOKEN, ignoreCase = true) -> LinkedHashSet()
+        else -> LinkedHashSet(stored.split(',').mapNotNull(PopupExtraRow::fromName))
     }
 
     fun encode(rows: Set<PopupExtraRow>): String =
         if (rows.isEmpty()) NONE_TOKEN
-        else PopupExtraRow.entries.filter { it in rows }.joinToString(",") { it.name }
+        else rows.joinToString(",") { it.name }
 }
 
 // The launcher's own item context menu: a PopupWindow styled by the resolved

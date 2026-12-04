@@ -3555,29 +3555,22 @@ class LauncherActivity :
     }
 
     private fun addExtraRows(menu: SupernovaPopupMenu, extras: Set<PopupExtraRow>, app: LaunchableApp) {
-        if (PopupExtraRow.UNINSTALL in extras) {
-            addUninstallRow(menu, app.packageName, app.userSerial)
-        }
-        // Opens the app's market:// page, which any installed store can
-        // take, so the row names no store.
-        if (PopupExtraRow.PLAY_STORE in extras) {
-            menu.addRow(getString(R.string.popup_row_store), R.drawable.ic_play_store) {
-                openPlayStore(app.packageName)
-            }
-        }
-        if (PopupExtraRow.CLOSE_APP in extras) {
-            menu.addRow(getString(R.string.popup_row_close_app), R.drawable.ic_menu_close_app) {
-                closeApp(app.packageName, app.label)
-            }
-        }
-        if (PopupExtraRow.RELAUNCH in extras) {
-            menu.addRow(getString(R.string.popup_row_relaunch), R.drawable.ic_menu_relaunch) {
-                relaunchApp(app)
-            }
-        }
-        if (PopupExtraRow.SAVE_APK in extras) {
-            menu.addRow(getString(R.string.popup_row_save_apk), R.drawable.ic_menu_save) {
-                saveApk(app.packageName)
+        extras.forEach { row ->
+            when (row) {
+                PopupExtraRow.HIDE -> Unit
+                PopupExtraRow.UNINSTALL -> addUninstallRow(menu, app.packageName, app.userSerial)
+                PopupExtraRow.PLAY_STORE -> menu.addRow(
+                    getString(R.string.popup_row_store), R.drawable.ic_play_store
+                ) { openPlayStore(app.packageName) }
+                PopupExtraRow.CLOSE_APP -> menu.addRow(
+                    getString(R.string.popup_row_close_app), R.drawable.ic_menu_close_app
+                ) { closeApp(app.packageName, app.label) }
+                PopupExtraRow.RELAUNCH -> menu.addRow(
+                    getString(R.string.popup_row_relaunch), R.drawable.ic_menu_relaunch
+                ) { relaunchApp(app) }
+                PopupExtraRow.SAVE_APK -> menu.addRow(
+                    getString(R.string.popup_row_save_apk), R.drawable.ic_menu_save
+                ) { saveApk(app.packageName) }
             }
         }
     }
