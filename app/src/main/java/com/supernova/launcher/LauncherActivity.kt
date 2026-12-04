@@ -896,7 +896,7 @@ class LauncherActivity :
         // folder changing - but only while folder badges are on.
         fun affected(item: LauncherItem): Boolean =
             if (item.itemType == ItemType.FOLDER) {
-                prefs.folderBadges && viewModel.folderMembers(item.id).any(::carries)
+                prefs.folderBadges && viewModel.folderLeaves(item.id).any(::carries)
             } else {
                 carries(item)
             }
