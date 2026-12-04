@@ -2584,6 +2584,7 @@ class SettingsActivity : AppCompatActivity() {
     // Popup menu row configuration: two checkbox groups (Home / Drawer), one
     // per optional row. OK commits both prefs; decode/encode round-trips the
     // "" = defaults convention via the NONE token.
+    @Suppress("CyclomaticComplexMethod", "MagicNumber")
     private fun showPopupRowsDialog() {
         val prefs = viewModel.state.value.prefs
         val homeSelected = com.supernova.launcher.ui.PopupRows

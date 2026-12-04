@@ -32,6 +32,8 @@ import kotlin.math.roundToInt
 // rows, and always "Search with" and the provider marks at the end. Queries
 // produce small lists, so every submit is a full rebind (the item animator is
 // off).
+private const val SUSPENDED_ALPHA = 0.45f
+
 class SearchResultsAdapter(
     private val appCatalog: AppCatalog,
     private val callbacks: Callbacks,
@@ -416,7 +418,7 @@ class SearchResultsAdapter(
                 val app = result.app
                 val tile = ItemDrawerAppBinding.bind(grid.getChildAt(index))
                 // Hidden while it was dragged.
-                tile.root.alpha = if (app.suspended) 0.45f else 1f
+                tile.root.alpha = if (app.suspended) SUSPENDED_ALPHA else 1f
                 tile.appIcon.setImageDrawable(iconFor(app))
                 prefs?.let {
                     LabelStyler.apply(tile.appLabel, it, onWallpaper = false, context = LabelContext.DRAWER)

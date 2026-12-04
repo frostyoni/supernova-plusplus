@@ -1005,6 +1005,7 @@ class LauncherRepository(private val context: Context) {
     // Each one goes to the nearest free cell on the stack's page, or to a new
     // page when the user does not allow overlapping widgets and the page is
     // full. If any member cannot be placed, the stack is left untouched.
+    @Suppress("LongMethod")
     suspend fun unstackWidget(itemId: String, cols: Int, rows: Int): Boolean {
         var ok = false
         mutateFitted(cols, rows) { original ->
