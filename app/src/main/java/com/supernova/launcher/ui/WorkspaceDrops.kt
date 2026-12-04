@@ -93,7 +93,7 @@ class WorkspaceDrops(
                 val widget = movingItem.itemType == ItemType.WIDGET
                 if (widget && movingItem.widgetStack.isEmpty()) {
                     val target = stackTargetAt(page, rawCellX, rawCellY, movingItem.id)
-                    if (target != null) {
+                    if (target != null && viewModel.canMoveWidgetIntoStack(movingItem.id, target.id)) {
                         viewModel.moveWidgetIntoStack(movingItem.id, target.id)
                         pulseFolderTarget(page, rawCellX, rawCellY, movingItem.id)
                         return true

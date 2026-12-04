@@ -1032,7 +1032,7 @@
     <string name="scene_calendar_keyword_hint">e.g. Birthday, Christmas, Work</string>
     <string name="scene_calendar_permission">Calendar permission is needed for this condition. Allow it in Settings → Feed → Calendar.</string>
     <string name="scene_calendar_match">Calendar: %1$s</string>
-    <string name="scene_conditions_help">All selected conditions must match. Calendar titles are read on this device; calendar access is optional.</string>
+    <string name="scene_conditions_help">All selected conditions must match. Calendar titles are read on this device; calendar access is optional. With no time, a condition-only scene can apply once per day when it matches.</string>
     <string name="scene_days">Days</string>
     <string name="scene_schedule_off">Turn schedule off</string>
     <string name="scene_schedule_daily">Daily · %1$s</string>

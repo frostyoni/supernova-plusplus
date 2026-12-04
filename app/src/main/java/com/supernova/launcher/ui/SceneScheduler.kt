@@ -13,6 +13,13 @@ import android.os.SystemClock
 import android.provider.CalendarContract
 import android.content.ContentUris
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import com.supernova.launcher.data.ChargingCondition
 import com.supernova.launcher.data.Scene
 import java.util.Calendar
@@ -24,12 +31,15 @@ class SceneScheduler(
     private val handler = Handler(Looper.getMainLooper())
     private val store = context.getSharedPreferences("scene_runtime", Context.MODE_PRIVATE)
     private var running = false
-    private val inFlight = mutableSetOf<String>()
-    private val retryAfter = mutableMapOf<String, Long>()
+    private val inFlight = ConcurrentHashMap.newKeySet<String>()
+    private val retryAfter = ConcurrentHashMap<String, Long>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val working = AtomicBoolean(false)
+    private var work: Job? = null
 
     private val tick = object : Runnable {
         override fun run() {
-            checkDue()
+            requestCheck()
             if (running) handler.postDelayed(this, CHECK_MS)
         }
     }
@@ -37,13 +47,27 @@ class SceneScheduler(
     fun start() {
         if (running) return
         running = true
-        checkDue()
+        requestCheck()
         handler.postDelayed(tick, CHECK_MS)
     }
 
     fun stop() {
         running = false
         handler.removeCallbacks(tick)
+        work?.cancel()
+        work = null
+        working.set(false)
+    }
+
+    private fun requestCheck() {
+        if (!working.compareAndSet(false, true)) return
+        work = scope.launch {
+            try {
+                checkDue()
+            } finally {
+                working.set(false)
+            }
+        }
     }
 
     private fun checkDue() {
@@ -100,7 +124,7 @@ class SceneScheduler(
             !plugged -> ChargingCondition.NOT_CHARGING
             batteryStatus == BatteryManager.BATTERY_STATUS_FULL || percent >= 100 -> ChargingCondition.FULL
             batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING -> ChargingCondition.CHARGING
-            else -> ChargingCondition.NOT_CHARGING
+            else -> null
         }
     }
 
@@ -110,9 +134,16 @@ class SceneScheduler(
         ) {
             return false
         }
-        val now = System.currentTimeMillis()
+        val today = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val begin = today.timeInMillis
+        val end = begin + 24 * 60 * 60 * 1000L - 1
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
-            .also { ContentUris.appendId(it, now); ContentUris.appendId(it, now) }
+            .also { ContentUris.appendId(it, begin); ContentUris.appendId(it, end) }
             .build()
         return runCatching {
             context.contentResolver.query(
@@ -123,7 +154,10 @@ class SceneScheduler(
                 null
             )?.use { cursor ->
                 val title = cursor.getColumnIndexOrThrow(CalendarContract.Instances.TITLE)
-                cursor.moveToFirst() && cursor.getString(title).contains(keyword, ignoreCase = true)
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(title).contains(keyword, ignoreCase = true)) return@runCatching true
+                }
+                false
             } ?: false
         }.getOrDefault(false)
     }

@@ -1011,7 +1011,10 @@ class LauncherRepository(private val context: Context) {
             val target = current.items.firstOrNull { it.id == targetId } ?: return@mutate current
             val appWidgetId = source.appWidgetId ?: return@mutate current
             val provider = source.widgetProvider ?: return@mutate current
-            if (source.itemType != ItemType.WIDGET || source.widgetStack.isNotEmpty() ||
+            if (source.id == target.id ||
+                source.container != ContainerType.WORKSPACE || target.container != ContainerType.WORKSPACE ||
+                source.page != target.page ||
+                source.itemType != ItemType.WIDGET || source.widgetStack.isNotEmpty() ||
                 target.itemType != ItemType.WIDGET || !canAddNewStackMember(target, appWidgetId)
             ) {
                 return@mutate current

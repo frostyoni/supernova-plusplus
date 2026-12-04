@@ -233,7 +233,7 @@ object SceneSettings {
                 context.getString(R.string.scene_schedule_daily, time)
             } else {
                 val names = listOf("M", "T", "W", "T", "F", "S", "S")
-                val days = scene.days.sorted().joinToString("") { names[it - 1] }
+                val days = scene.days.filter { it in 1..7 }.sorted().joinToString("") { names[it - 1] }
                 context.getString(R.string.scene_schedule_value, days, time)
             }
         }
@@ -295,18 +295,15 @@ object SceneSettings {
                 val text = keyword.text.toString().trim().ifBlank { null }
                 if (text != null &&
                     ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) !=
-                    PackageManager.PERMISSION_GRANTED &&
-                    context is android.app.Activity
-                ) {
-                    ActivityCompat.requestPermissions(
-                        context, arrayOf(android.Manifest.permission.READ_CALENDAR), 710
-                    )
-                }
-                if (text != null &&
-                    ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) !=
                     PackageManager.PERMISSION_GRANTED
                 ) {
-                    Toast.makeText(context, R.string.scene_calendar_permission, Toast.LENGTH_LONG).show()
+                    if (context is android.app.Activity) {
+                        ActivityCompat.requestPermissions(
+                            context, arrayOf(android.Manifest.permission.READ_CALENDAR), 710
+                        )
+                    } else {
+                        Toast.makeText(context, R.string.scene_calendar_permission, Toast.LENGTH_LONG).show()
+                    }
                 }
                 save(
                     viewModel,

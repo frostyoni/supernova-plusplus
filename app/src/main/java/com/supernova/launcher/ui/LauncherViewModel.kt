@@ -1166,6 +1166,20 @@ class LauncherViewModel(
         userSerial: Long = 0L
     ) = persist { repository.addWidgetToStack(itemId, appWidgetId, provider, userSerial) }
 
+    fun canMoveWidgetIntoStack(sourceId: String, targetId: String): Boolean {
+        val items = state.value.model.items
+        val source = items.firstOrNull { it.id == sourceId } ?: return false
+        val target = items.firstOrNull { it.id == targetId } ?: return false
+        return source.id != target.id &&
+            source.container == ContainerType.WORKSPACE && target.container == ContainerType.WORKSPACE &&
+            source.page == target.page && source.itemType == ItemType.WIDGET &&
+            source.widgetStack.isEmpty() && target.itemType == ItemType.WIDGET &&
+            source.appWidgetId != null && source.widgetProvider != null &&
+            com.supernova.launcher.data.WidgetStacks.canAdd(target) &&
+            target.appWidgetId != source.appWidgetId &&
+            target.widgetStack.none { it.appWidgetId == source.appWidgetId }
+    }
+
     fun moveWidgetIntoStack(sourceId: String, targetId: String) =
         persist { repository.moveWidgetIntoStack(sourceId, targetId) }
 
