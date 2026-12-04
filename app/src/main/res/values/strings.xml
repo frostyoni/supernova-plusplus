@@ -1000,7 +1000,7 @@
     <string name="settings_section_scenes">Scenes</string>
     <string name="scene_about">About scenes</string>
     <string name="scene_about_summary">Saved settings you apply manually</string>
-    <string name="scene_about_message">Scenes are named snapshots of your whole home setup. Start by arranging the home screen for a moment you repeat—morning, work, evening, travel or weekend—then create a scene there.\n\nSaved: layout, pages, folders, widget stacks, external widgets, wallpaper, icons and labels, theme, drawer/feed, status/nav, motion and safe appearance settings.\n\nNot saved: gestures, hidden apps, icon pack/font, grid size, per-widget IDs, performance flags and permissions.\n\nManual apply is immediate. A weekday/time schedule is best-effort: it runs while the launcher process is alive and catches up on next start; it does not request exact-alarm or background-service permissions. Scenes that contain external widgets may ask Android to rebind a widget if the provider was removed.</string>
+    <string name="scene_about_message">Scenes are named snapshots of your whole home setup. Start by arranging the home screen for a moment you repeat—morning, work, evening, travel or weekend—then create a scene there.\n\nSaved: layout, pages, folders, widget stacks, external widgets, wallpaper, icons and labels, theme, drawer/feed, status/nav, motion and safe appearance settings.\n\nNot saved: gestures, hidden apps, icon pack/font, grid size, per-widget IDs, performance flags and permissions.\n\nManual apply is immediate. A weekday/time schedule is best-effort: it runs while the launcher process is alive and catches up on next start; it does not request exact-alarm or background-service permissions. Optional conditions (charging, calendar keyword) must all match; calendar titles are read locally and need the optional calendar permission. Scenes that contain external widgets may ask Android to rebind a widget if the provider was removed.</string>
     <string name="scene_in_effect">In effect</string>
     <string name="scene_setting_count">%1$d settings saved</string>
     <string name="scene_full_layout">Full home layout</string>
@@ -1023,6 +1023,16 @@
     <string name="scene_delete_message">Delete “%1$s”?</string>
     <string name="scene_deleted">Scene deleted</string>
     <string name="scene_schedule">Schedule</string>
+    <string name="scene_conditions">Conditions</string>
+    <string name="scene_conditions_any">Any charging state</string>
+    <string name="scene_conditions_charging">Charging</string>
+    <string name="scene_conditions_full">Charging done (full)</string>
+    <string name="scene_conditions_not_charging">Not charging</string>
+    <string name="scene_calendar_keyword">Calendar keyword</string>
+    <string name="scene_calendar_keyword_hint">e.g. Birthday, Christmas, Work</string>
+    <string name="scene_calendar_permission">Calendar permission is needed for this condition. Allow it in Settings → Feed → Calendar.</string>
+    <string name="scene_calendar_match">Calendar: %1$s</string>
+    <string name="scene_conditions_help">All selected conditions must match. Calendar titles are read on this device; calendar access is optional.</string>
     <string name="scene_days">Days</string>
     <string name="scene_schedule_off">Turn schedule off</string>
     <string name="scene_schedule_daily">Daily · %1$s</string>

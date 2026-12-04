@@ -4,12 +4,18 @@ package com.supernova.launcher.ui.settings
 
 import android.app.TimePickerDialog
 import android.content.Context
+import android.content.pm.PackageManager
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.supernova.launcher.data.ChargingCondition
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.R
 import com.supernova.launcher.data.Scene
@@ -91,6 +97,7 @@ object SceneSettings {
             context.getString(R.string.scene_update),
             context.getString(R.string.scene_rename),
             context.getString(R.string.scene_schedule),
+            context.getString(R.string.scene_conditions),
             context.getString(R.string.scene_delete)
         )
         MaterialAlertDialogBuilder(context)
@@ -109,6 +116,7 @@ object SceneSettings {
                     }
                     2 -> renameScene(context, viewModel, scene)
                     3 -> scheduleScene(context, viewModel, scene)
+                    4 -> configureConditions(context, viewModel, scene)
                     else -> deleteScene(context, viewModel, scene)
                 }
             }
@@ -218,14 +226,99 @@ object SceneSettings {
     }
 
     private fun scheduleLabel(context: Context, scene: Scene): String? {
-        val minute = scene.triggerMinute ?: return null
-        val time = String.format(java.util.Locale.ROOT, "%02d:%02d", minute / 60, minute % 60)
-        if (scene.days.isEmpty() || scene.days.size == 7) {
-            return context.getString(R.string.scene_schedule_daily, time)
+        val parts = mutableListOf<String>()
+        scene.triggerMinute?.let { minute ->
+            val time = String.format(java.util.Locale.ROOT, "%02d:%02d", minute / 60, minute % 60)
+            parts += if (scene.days.isEmpty() || scene.days.size == 7) {
+                context.getString(R.string.scene_schedule_daily, time)
+            } else {
+                val names = listOf("M", "T", "W", "T", "F", "S", "S")
+                val days = scene.days.sorted().joinToString("") { names[it - 1] }
+                context.getString(R.string.scene_schedule_value, days, time)
+            }
         }
-        val names = listOf("M", "T", "W", "T", "F", "S", "S")
-        val days = scene.days.sorted().joinToString("") { names[it - 1] }
-        return context.getString(R.string.scene_schedule_value, days, time)
+        scene.charging?.let {
+            parts += context.getString(
+                when (it) {
+                    ChargingCondition.CHARGING -> R.string.scene_conditions_charging
+                    ChargingCondition.FULL -> R.string.scene_conditions_full
+                    ChargingCondition.NOT_CHARGING -> R.string.scene_conditions_not_charging
+                }
+            )
+        }
+        scene.calendarKeyword?.takeIf { it.isNotBlank() }?.let {
+            parts += context.getString(R.string.scene_calendar_match, it)
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+
+    private fun configureConditions(context: Context, viewModel: LauncherViewModel, scene: Scene) {
+        val group = RadioGroup(context).apply { orientation = RadioGroup.VERTICAL }
+        val labels = listOf(
+            R.string.scene_conditions_any to null,
+            R.string.scene_conditions_charging to ChargingCondition.CHARGING,
+            R.string.scene_conditions_full to ChargingCondition.FULL,
+            R.string.scene_conditions_not_charging to ChargingCondition.NOT_CHARGING
+        )
+        labels.forEachIndexed { index, (label, condition) ->
+            group.addView(RadioButton(context).apply {
+                id = index + 100
+                setText(label)
+                isChecked = scene.charging == condition
+            })
+        }
+        val keyword = EditText(context).apply {
+            setSingleLine()
+            hint = context.getString(R.string.scene_calendar_keyword_hint)
+            setText(scene.calendarKeyword.orEmpty())
+        }
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(context.dp(20), context.dp(8), context.dp(20), context.dp(8))
+            addView(group)
+            addView(TextView(context).apply {
+                text = context.getString(R.string.scene_calendar_keyword)
+                setPadding(0, context.dp(12), 0, 0)
+            })
+            addView(keyword)
+            addView(TextView(context).apply {
+                text = context.getString(R.string.scene_conditions_help)
+                textSize = 12f
+                setPadding(0, context.dp(8), 0, 0)
+            })
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.scene_conditions)
+            .setView(column)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val selected = labels.getOrNull(group.checkedRadioButtonId - 100)?.second
+                val text = keyword.text.toString().trim().ifBlank { null }
+                if (text != null &&
+                    ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) !=
+                    PackageManager.PERMISSION_GRANTED &&
+                    context is android.app.Activity
+                ) {
+                    ActivityCompat.requestPermissions(
+                        context, arrayOf(android.Manifest.permission.READ_CALENDAR), 710
+                    )
+                }
+                if (text != null &&
+                    ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    Toast.makeText(context, R.string.scene_calendar_permission, Toast.LENGTH_LONG).show()
+                }
+                save(
+                    viewModel,
+                    viewModel.scenes.value.map {
+                        if (it.id == scene.id) {
+                            it.copy(charging = selected, calendarKeyword = text, updatedAt = System.currentTimeMillis())
+                        } else it
+                    }
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun save(viewModel: LauncherViewModel, scenes: List<Scene>) {

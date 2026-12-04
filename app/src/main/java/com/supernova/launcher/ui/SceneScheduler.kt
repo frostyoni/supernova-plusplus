@@ -3,9 +3,17 @@
 package com.supernova.launcher.ui
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.CalendarContract
+import android.content.ContentUris
+import androidx.core.content.ContextCompat
+import com.supernova.launcher.data.ChargingCondition
 import com.supernova.launcher.data.Scene
 import java.util.Calendar
 
@@ -47,8 +55,14 @@ class SceneScheduler(
         val nowElapsed = SystemClock.elapsedRealtime()
         val due = viewModel.scenes.value
             .filter { scene ->
-                val trigger = scene.triggerMinute ?: return@filter false
-                trigger <= minute && (scene.days.isEmpty() || day in scene.days)
+                val trigger = scene.triggerMinute
+                if (trigger != null && (trigger > minute || (scene.days.isNotEmpty() && day !in scene.days))) {
+                    return@filter false
+                }
+                if (trigger == null && scene.charging == null && scene.calendarKeyword.isNullOrBlank()) {
+                    return@filter false
+                }
+                conditionsMatch(scene)
             }
             .filter { scene -> store.getInt(key(scene, today), 0) == 0 }
             .filter { scene -> scene.id !in inFlight && (retryAfter[scene.id] ?: 0L) <= nowElapsed }
@@ -64,6 +78,54 @@ class SceneScheduler(
                 retryAfter[due.id] = SystemClock.elapsedRealtime() + RETRY_MS
             }
         }
+    }
+
+    private fun conditionsMatch(scene: Scene): Boolean {
+        scene.charging?.let { wanted ->
+            if (chargingState() != wanted) return false
+        }
+        val keyword = scene.calendarKeyword?.trim().orEmpty()
+        if (keyword.isNotEmpty() && !calendarMatches(keyword)) return false
+        return true
+    }
+
+    private fun chargingState(): ChargingCondition? {
+        val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+        val plugged = status.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val batteryStatus = status.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val level = status.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = status.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        val percent = if (level >= 0 && scale > 0) level * 100 / scale else -1
+        return when {
+            !plugged -> ChargingCondition.NOT_CHARGING
+            batteryStatus == BatteryManager.BATTERY_STATUS_FULL || percent >= 100 -> ChargingCondition.FULL
+            batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING -> ChargingCondition.CHARGING
+            else -> ChargingCondition.NOT_CHARGING
+        }
+    }
+
+    private fun calendarMatches(keyword: String): Boolean {
+        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        val now = System.currentTimeMillis()
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            .also { ContentUris.appendId(it, now); ContentUris.appendId(it, now) }
+            .build()
+        return runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(CalendarContract.Instances.TITLE),
+                "${CalendarContract.Instances.TITLE} LIKE ?",
+                arrayOf("%$keyword%"),
+                null
+            )?.use { cursor ->
+                val title = cursor.getColumnIndexOrThrow(CalendarContract.Instances.TITLE)
+                cursor.moveToFirst() && cursor.getString(title).contains(keyword, ignoreCase = true)
+            } ?: false
+        }.getOrDefault(false)
     }
 
     private fun key(scene: Scene, day: Int): String = "${scene.id}:$day"

@@ -8,6 +8,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 
 @Serializable
+enum class ChargingCondition { CHARGING, FULL, NOT_CHARGING }
+
+@Serializable
 data class Scene(
     val id: String,
     val name: String,
@@ -17,6 +20,8 @@ data class Scene(
     val wallpaper: String? = null,
     val triggerMinute: Int? = null,
     val days: Set<Int> = emptySet(),
+    val charging: ChargingCondition? = null,
+    val calendarKeyword: String? = null,
     val updatedAt: Long = 0L
 )
 
