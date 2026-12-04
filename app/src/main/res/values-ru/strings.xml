@@ -90,17 +90,6 @@
     </plurals>
     <string name="backup_export_failed">Не удалось экспортировать: %1$s</string>
     <string name="backup_import_failed">Не удалось импортировать: %1$s</string>
-    <string name="import_not_a_backup">это не резервная копия лаунчера</string>
-    <string name="import_nothing_to_bring">в резервной копии нечего переносить</string>
-    <string name="import_cant_open">файл не открывается; возможно, откроется его копия в папке «Загрузки»</string>
-    <string name="import_no_layout">в файле нет макета главного экрана</string>
-    <string name="import_too_many_files">в резервной копии слишком много файлов</string>
-    <string name="import_too_big">файл слишком большой для резервной копии</string>
-    <string name="failure_unknown">причина неизвестна</string>
-    <string name="import_tab_contacts">Контакты</string>
-    <string name="import_tab_internet">Интернет</string>
-    <string name="import_tab_media">Мультимедиа</string>
-    <string name="import_tab_utilities">Утилиты</string>
     <string name="shortcut_failed">Не удалось запустить ярлык</string>
     <string name="shortcut_gone">Этого ярлыка больше нет. Добавьте его снова из «%1$s».</string>
     <string name="unable_to_launch">Не удалось запустить «%1$s»</string>
@@ -814,7 +803,6 @@
     <string name="settings_section_search">Поиск</string>
     <string name="search_hint">Поиск</string>
     <string name="search_web_provider">Поисковая система</string>
-    <string name="search_web_custom">Своя</string>
     <string name="search_web_custom_url">URL поиска</string>
     <string name="search_web_custom_title">Своя поисковая система</string>
     <string name="search_web_custom_message" formatted="false">Адрес страницы поиска, где на месте запроса стоит %s. Например: https://example.org/search?q=%s</string>
@@ -1005,11 +993,6 @@
     <string name="card_reorder">Перетащите, чтобы изменить порядок</string>
     <string name="card_add_action">Добавить действие</string>
     <string name="card_menu_edit">Изменить</string>
-    <string name="card_fullscreen_note">Занимает весь экран. Название, ярлыки и фон карточки не показываются.</string>
-    <string name="card_menu_add">Добавить карточку</string>
-    <string name="card_menu_resize">Изменить размер</string>
-    <string name="card_menu_fullscreen">На весь экран</string>
-    <string name="card_menu_fullscreen_off">Выйти из полного экрана</string>
     <string name="card_untitled">Карточка</string>
     <string name="card_widget_unavailable">Виджет недоступен</string>
     <string name="search_cards">Поиск по вашим карточкам</string>

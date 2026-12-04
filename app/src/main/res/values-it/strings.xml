@@ -85,17 +85,6 @@
     </plurals>
     <string name="backup_export_failed">Esportazione non riuscita: %1$s</string>
     <string name="backup_import_failed">Importazione non riuscita: %1$s</string>
-    <string name="import_not_a_backup">non è il backup di un launcher</string>
-    <string name="import_nothing_to_bring">il backup non contiene nulla da importare</string>
-    <string name="import_cant_open">impossibile aprire il file; una sua copia nella cartella Download potrebbe aprirsi</string>
-    <string name="import_no_layout">il file non contiene il layout di una schermata Home</string>
-    <string name="import_too_many_files">troppi file nel backup</string>
-    <string name="import_too_big">il file è troppo grande per essere un backup</string>
-    <string name="failure_unknown">motivo sconosciuto</string>
-    <string name="import_tab_contacts">Contatti</string>
-    <string name="import_tab_internet">Internet</string>
-    <string name="import_tab_media">Multimedia</string>
-    <string name="import_tab_utilities">Utilità</string>
     <string name="shortcut_failed">Impossibile avviare la scorciatoia</string>
     <string name="shortcut_gone">Questa scorciatoia non esiste più. Aggiungila di nuovo dall’app %1$s.</string>
     <string name="unable_to_launch">Impossibile avviare %1$s</string>
@@ -797,7 +786,6 @@
     <string name="settings_section_search">Ricerca</string>
     <string name="search_hint">Cerca</string>
     <string name="search_web_provider">Motore di ricerca web</string>
-    <string name="search_web_custom">Personalizzato</string>
     <string name="search_web_custom_url">URL di ricerca</string>
     <string name="search_web_custom_title">Motore di ricerca personalizzato</string>
     <string name="search_web_custom_message" formatted="false">L’indirizzo di una ricerca, con %s al posto del testo da cercare. Ad esempio: https://example.org/search?q=%s</string>
@@ -987,11 +975,6 @@
     <string name="card_reorder">Trascina per riordinare</string>
     <string name="card_add_action">Aggiungi azione</string>
     <string name="card_menu_edit">Modifica</string>
-    <string name="card_fullscreen_note">Occupa l’intero schermo. Il nome, le scorciatoie e lo sfondo della card non vengono mostrati.</string>
-    <string name="card_menu_add">Aggiungi card</string>
-    <string name="card_menu_resize">Ridimensiona</string>
-    <string name="card_menu_fullscreen">Schermo intero</string>
-    <string name="card_menu_fullscreen_off">Esci da schermo intero</string>
     <string name="card_untitled">Card</string>
     <string name="card_widget_unavailable">Widget non disponibile</string>
     <string name="search_cards">Cerca nelle tue card</string>

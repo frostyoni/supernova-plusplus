@@ -90,17 +90,6 @@
     </plurals>
     <string name="backup_export_failed">Eksport nie powiódł się: %1$s</string>
     <string name="backup_import_failed">Import nie powiódł się: %1$s</string>
-    <string name="import_not_a_backup">to nie jest kopia zapasowa launchera</string>
-    <string name="import_nothing_to_bring">w kopii zapasowej nie ma nic do przeniesienia</string>
-    <string name="import_cant_open">nie można otworzyć pliku; spróbuj otworzyć jego kopię z folderu Pobrane</string>
-    <string name="import_no_layout">w pliku nie ma układu ekranu głównego</string>
-    <string name="import_too_many_files">za dużo plików w kopii zapasowej</string>
-    <string name="import_too_big">plik jest za duży jak na kopię zapasową</string>
-    <string name="failure_unknown">nieznana przyczyna</string>
-    <string name="import_tab_contacts">Kontakty</string>
-    <string name="import_tab_internet">Internet</string>
-    <string name="import_tab_media">Multimedia</string>
-    <string name="import_tab_utilities">Narzędzia</string>
     <string name="shortcut_failed">Nie można uruchomić skrótu</string>
     <string name="shortcut_gone">Ten skrót już nie istnieje. Dodaj go ponownie z aplikacji %1$s.</string>
     <string name="unable_to_launch">Nie można uruchomić aplikacji %1$s</string>
@@ -814,7 +803,6 @@
     <string name="settings_section_search">Wyszukiwanie</string>
     <string name="search_hint">Szukaj</string>
     <string name="search_web_provider">Wyszukiwarka internetowa</string>
-    <string name="search_web_custom">Własna</string>
     <string name="search_web_custom_url">Adres URL wyszukiwania</string>
     <string name="search_web_custom_title">Niestandardowa wyszukiwarka</string>
     <string name="search_web_custom_message" formatted="false">Adres wyszukiwania, w którym %s zastępuje szukaną frazę. Na przykład: https://example.org/search?q=%s</string>
@@ -1005,11 +993,6 @@
     <string name="card_reorder">Przeciągnij, aby zmienić kolejność</string>
     <string name="card_add_action">Dodaj akcję</string>
     <string name="card_menu_edit">Edytuj</string>
-    <string name="card_fullscreen_note">Zajmuje cały ekran. Nazwa, skróty i tło karty nie są widoczne.</string>
-    <string name="card_menu_add">Dodaj kartę</string>
-    <string name="card_menu_resize">Zmień rozmiar</string>
-    <string name="card_menu_fullscreen">Pełny ekran</string>
-    <string name="card_menu_fullscreen_off">Wyłącz pełny ekran</string>
     <string name="card_untitled">Karta</string>
     <string name="card_widget_unavailable">Widżet niedostępny</string>
     <string name="search_cards">Szukaj w swoich kartach</string>

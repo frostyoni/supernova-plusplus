@@ -75,17 +75,6 @@
     </plurals>
     <string name="backup_export_failed">导出失败：%1$s</string>
     <string name="backup_import_failed">导入失败：%1$s</string>
-    <string name="import_not_a_backup">不是启动器的备份文件</string>
-    <string name="import_nothing_to_bring">备份中没有可导入的内容</string>
-    <string name="import_cant_open">无法打开此文件；将它复制到“下载”文件夹后或许可以打开</string>
-    <string name="import_no_layout">文件中没有主屏幕布局</string>
-    <string name="import_too_many_files">备份中的文件过多</string>
-    <string name="import_too_big">文件过大，不能作为备份导入</string>
-    <string name="failure_unknown">原因未知</string>
-    <string name="import_tab_contacts">联系人</string>
-    <string name="import_tab_internet">互联网</string>
-    <string name="import_tab_media">媒体</string>
-    <string name="import_tab_utilities">工具</string>
     <string name="shortcut_failed">无法打开快捷方式</string>
     <string name="shortcut_gone">此快捷方式已不存在。请从“%1$s”中重新添加。</string>
     <string name="unable_to_launch">无法打开“%1$s”</string>
@@ -763,7 +752,6 @@
     <string name="settings_section_search">搜索</string>
     <string name="search_hint">搜索</string>
     <string name="search_web_provider">网页搜索引擎</string>
-    <string name="search_web_custom">自定义</string>
     <string name="search_web_custom_url">搜索网址</string>
     <string name="search_web_custom_title">自定义搜索引擎</string>
     <string name="search_web_custom_message" formatted="false">搜索网址，用 %s 代表搜索内容。例如：https://example.org/search?q=%s</string>
@@ -951,11 +939,6 @@
     <string name="card_reorder">拖动可调整顺序</string>
     <string name="card_add_action">添加操作</string>
     <string name="card_menu_edit">编辑</string>
-    <string name="card_fullscreen_note">占满整个屏幕。不显示卡片的名称、快捷方式和背景。</string>
-    <string name="card_menu_add">添加卡片</string>
-    <string name="card_menu_resize">调整大小</string>
-    <string name="card_menu_fullscreen">全屏</string>
-    <string name="card_menu_fullscreen_off">退出全屏</string>
     <string name="card_untitled">卡片</string>
     <string name="card_widget_unavailable">微件不可用</string>
     <string name="search_cards">搜索你的卡片</string>

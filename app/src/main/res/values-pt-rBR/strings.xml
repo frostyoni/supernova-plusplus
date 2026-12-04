@@ -85,17 +85,6 @@
     </plurals>
     <string name="backup_export_failed">Falha ao exportar: %1$s</string>
     <string name="backup_import_failed">Falha ao importar: %1$s</string>
-    <string name="import_not_a_backup">não é um backup de launcher</string>
-    <string name="import_nothing_to_bring">não há nada no backup para importar</string>
-    <string name="import_cant_open">não foi possível abrir o arquivo; uma cópia dele em Downloads talvez abra</string>
-    <string name="import_no_layout">o arquivo não tem um layout de tela inicial</string>
-    <string name="import_too_many_files">há arquivos demais no backup</string>
-    <string name="import_too_big">o arquivo é grande demais para um backup</string>
-    <string name="failure_unknown">motivo desconhecido</string>
-    <string name="import_tab_contacts">Contatos</string>
-    <string name="import_tab_internet">Internet</string>
-    <string name="import_tab_media">Mídia</string>
-    <string name="import_tab_utilities">Utilitários</string>
     <string name="shortcut_failed">Não foi possível abrir o atalho</string>
     <string name="shortcut_gone">Este atalho não existe mais. Adicione-o novamente pelo app %1$s.</string>
     <string name="unable_to_launch">Não foi possível abrir %1$s</string>
@@ -797,7 +786,6 @@
     <string name="settings_section_search">Pesquisa</string>
     <string name="search_hint">Pesquisar</string>
     <string name="search_web_provider">Mecanismo de pesquisa na Web</string>
-    <string name="search_web_custom">Personalizado</string>
     <string name="search_web_custom_url">URL de pesquisa</string>
     <string name="search_web_custom_title">Mecanismo de pesquisa personalizado</string>
     <string name="search_web_custom_message" formatted="false">O endereço de uma pesquisa, com %s no lugar do que você vai pesquisar. Por exemplo: https://example.org/search?q=%s</string>
@@ -987,11 +975,6 @@
     <string name="card_reorder">Arraste para reordenar</string>
     <string name="card_add_action">Adicionar ação</string>
     <string name="card_menu_edit">Editar</string>
-    <string name="card_fullscreen_note">Ocupa a tela inteira. O nome, os atalhos e o fundo do cartão não aparecem.</string>
-    <string name="card_menu_add">Adicionar cartão</string>
-    <string name="card_menu_resize">Redimensionar</string>
-    <string name="card_menu_fullscreen">Tela cheia</string>
-    <string name="card_menu_fullscreen_off">Sair da tela cheia</string>
     <string name="card_untitled">Cartão</string>
     <string name="card_widget_unavailable">Widget indisponível</string>
     <string name="search_cards">Pesquisar seus cartões</string>

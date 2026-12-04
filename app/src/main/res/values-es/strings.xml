@@ -85,17 +85,6 @@
     </plurals>
     <string name="backup_export_failed">Error al exportar: %1$s</string>
     <string name="backup_import_failed">Error al importar: %1$s</string>
-    <string name="import_not_a_backup">no es una copia de seguridad de un launcher</string>
-    <string name="import_nothing_to_bring">la copia de seguridad no tiene nada que importar</string>
-    <string name="import_cant_open">no se puede abrir el archivo; quizá se abra una copia guardada en Descargas</string>
-    <string name="import_no_layout">el archivo no contiene el diseño de una pantalla de inicio</string>
-    <string name="import_too_many_files">hay demasiados archivos en la copia de seguridad</string>
-    <string name="import_too_big">el archivo es demasiado grande para ser una copia de seguridad</string>
-    <string name="failure_unknown">motivo desconocido</string>
-    <string name="import_tab_contacts">Contactos</string>
-    <string name="import_tab_internet">Internet</string>
-    <string name="import_tab_media">Multimedia</string>
-    <string name="import_tab_utilities">Utilidades</string>
     <string name="shortcut_failed">No se pudo abrir el acceso directo</string>
     <string name="shortcut_gone">Este acceso directo ya no existe. Vuelve a añadirlo desde %1$s.</string>
     <string name="unable_to_launch">No se pudo abrir %1$s</string>
@@ -797,7 +786,6 @@
     <string name="settings_section_search">Búsqueda</string>
     <string name="search_hint">Buscar</string>
     <string name="search_web_provider">Motor de búsqueda web</string>
-    <string name="search_web_custom">Personalizado</string>
     <string name="search_web_custom_url">URL de búsqueda</string>
     <string name="search_web_custom_title">Motor de búsqueda personalizado</string>
     <string name="search_web_custom_message" formatted="false">La dirección de una búsqueda, con %s en el lugar de lo que buscas. Por ejemplo: https://example.org/search?q=%s</string>
@@ -987,11 +975,6 @@
     <string name="card_reorder">Arrastrar para cambiar el orden</string>
     <string name="card_add_action">Añadir acción</string>
     <string name="card_menu_edit">Editar</string>
-    <string name="card_fullscreen_note">Ocupa toda la pantalla. No se muestran el nombre, los accesos directos ni el fondo de la tarjeta.</string>
-    <string name="card_menu_add">Añadir tarjeta</string>
-    <string name="card_menu_resize">Cambiar tamaño</string>
-    <string name="card_menu_fullscreen">Pantalla completa</string>
-    <string name="card_menu_fullscreen_off">Salir de pantalla completa</string>
     <string name="card_untitled">Tarjeta</string>
     <string name="card_widget_unavailable">Widget no disponible</string>
     <string name="search_cards">Buscar en tus tarjetas</string>
