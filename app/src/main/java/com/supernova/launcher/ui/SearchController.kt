@@ -483,6 +483,19 @@ class SearchController(
     private fun onQueryChanged(surface: Surface, query: String) {
         val parsed = LocalBang.parse(query, viewModel.state.value.prefs.searchBangs)
         val effective = parsed?.query ?: query
+        if (parsed != null && parsed.bang in setOf(LocalBang.SETTINGS, LocalBang.SCENES)) {
+            surface.dismiss()
+            val context = binding.root.context
+            val intent = Intent(context, com.supernova.launcher.SettingsActivity::class.java)
+            if (parsed.bang == LocalBang.SCENES) {
+                intent.putExtra(
+                    com.supernova.launcher.SettingsActivity.EXTRA_SECTION_TITLE_RES,
+                    R.string.settings_section_scenes
+                )
+            }
+            runLogged("open bang destination") { context.startActivity(intent) }
+            return
+        }
         if (effective.isBlank()) {
             surface.orchestrator.cancel()
             surface.lastResults = emptyList()

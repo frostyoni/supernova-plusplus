@@ -25,6 +25,8 @@ class LocalBangTest {
         assertEquals(LocalBang.SHORTCUTS, LocalBang.parse("!s chat", true)!!.bang)
         assertEquals(LocalBang.CARDS, LocalBang.parse("!card weather", true)!!.bang)
         assertEquals(LocalBang.CALC, LocalBang.parse("!calculator 2+2", true)!!.bang)
+        assertEquals(LocalBang.SETTINGS, LocalBang.parse("!settings", true)!!.bang)
+        assertEquals(LocalBang.SCENES, LocalBang.parse("!scenes", true)!!.bang)
     }
 
     @Test

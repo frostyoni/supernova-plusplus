@@ -70,6 +70,10 @@ android {
         viewBinding = true
     }
 
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     // No Google-encrypted dependency report in the APK signing block: F-Droid's
     // scanner rejects it, and it breaks reproducible-build verification.
     dependenciesInfo {

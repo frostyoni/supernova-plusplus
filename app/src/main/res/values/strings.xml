@@ -1041,7 +1041,7 @@
     <string name="search_bangs_summary">Scope search with !a, !fol, !c, !s, !card or !calc. No web bangs.</string>
     <string name="search_bangs_guide">How local bangs work</string>
     <string name="search_bangs_guide_title">Local bangs</string>
-    <string name="search_bangs_guide_text">Type a bang at the start of a query to search one place only:\n\n!a pizza  (apps)\n!fol Custo  (folders)\n!c Alice  (contacts)\n!s chat  (shortcuts)\n!card weather  (cards)\n!calc 12*8  (calculator)\n\nLong names work too: !apps, !folder, !contacts, !shortcuts, !cards, !calculator. There is no file search provider. Bangs resolve locally; web bangs and RSS are disabled because the launcher has no internet permission. An explicit bang also works when that provider is normally off.</string>
+    <string name="search_bangs_guide_text">Type a bang at the start of a query to search one place only:\n\n!a pizza  (apps)\n!fol Custo  (folders)\n!c Alice  (contacts)\n!s chat  (shortcuts)\n!card weather  (cards)\n!calc 12*8  (calculator)\n!settings  (open Settings)\n!scenes  (open Scenes)\n\nLong names work too: !apps, !folder, !contacts, !shortcuts, !cards, !calculator. There is no file search provider. Bangs resolve locally; web bangs and RSS are disabled because the launcher has no internet permission. An explicit bang also works when that provider is normally off.</string>
     <string name="search_hidden_apps">Search hidden apps</string>
     <string name="search_hidden_apps_summary">Hidden apps will appear in search results</string>
     <string name="search_private_keyboard">Private keyboard mode</string>

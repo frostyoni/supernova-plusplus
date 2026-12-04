@@ -6,7 +6,9 @@ enum class LocalBang(val tokens: Set<String>, val providers: Set<String>) {
     CONTACTS(setOf("contacts", "contact", "con", "c"), setOf(ContactSearchProvider.ID)),
     SHORTCUTS(setOf("shortcuts", "shortcut", "s"), setOf(ShortcutSearchProvider.ID)),
     CARDS(setOf("cards", "card"), setOf(CardSearchProvider.ID)),
-    CALC(setOf("calc", "calculator"), setOf(MathSearchProvider.ID));
+    CALC(setOf("calc", "calculator"), setOf(MathSearchProvider.ID)),
+    SETTINGS(setOf("settings"), emptySet()),
+    SCENES(setOf("scenes", "scene"), emptySet());
 
     companion object {
         @Suppress("ReturnCount")
