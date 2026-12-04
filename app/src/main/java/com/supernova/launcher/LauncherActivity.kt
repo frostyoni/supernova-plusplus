@@ -3173,6 +3173,10 @@ class LauncherActivity :
         nudge: Boolean = false,
         nudgeUp: Boolean = true
     ) {
+        if (app.suspended && !viewModel.state.value.prefs.allowLaunchSuspended) {
+            Toast.makeText(this, getString(R.string.suspended_app_blocked, app.label), Toast.LENGTH_SHORT).show()
+            return
+        }
         launchWithAnimation(anchor, nudge, nudgeUp) { bounds, options ->
             runLogged("launch app") {
                 viewModel.appCatalog().launch(app, bounds, options)
@@ -3928,6 +3932,9 @@ class LauncherActivity :
                     if (item.widgetStack.isNotEmpty()) {
                         menu.addRow(getString(R.string.widget_manage_stack), R.drawable.ic_menu_sort) {
                             StackManageSheet.show(this, lifecycleScope, viewModel, widgets, item)
+                        }
+                        menu.addRow(getString(R.string.widget_unstack), R.drawable.ic_menu_widgets) {
+                            viewModel.unstackWidget(item.id)
                         }
                     }
                     // The quickmenu pair, for a widget that overlaps other

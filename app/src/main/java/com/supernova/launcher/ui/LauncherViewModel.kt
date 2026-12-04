@@ -1184,6 +1184,11 @@ class LauncherViewModel(
     fun moveWidgetIntoStack(sourceId: String, targetId: String) =
         persist { repository.moveWidgetIntoStack(sourceId, targetId) }
 
+    fun unstackWidget(itemId: String) {
+        val prefs = state.value.prefs
+        persist { repository.unstackWidget(itemId, prefs.gridCols, prefs.gridRows) }
+    }
+
     fun setWidgetStackFront(itemId: String, frontIndex: Int) =
         persist { repository.setWidgetStackFront(itemId, frontIndex) }
 
@@ -1378,7 +1383,11 @@ class LauncherViewModel(
             java.util.Locale.getDefault()
         )
         visibleAppsMemo?.takeIf { it.matches(inputs) }?.let { return it.value.first }
-        val apps = sortedApps(withOverrides(current.apps.filterNot { it.privateSpace || hiddenKey(it) in hidden }))
+        val apps = sortedApps(withOverrides(current.apps.filterNot {
+            it.privateSpace || hiddenKey(it) in hidden ||
+                (current.prefs.hideSuspendedApps && it.suspended) ||
+                (current.prefs.hideSystemApps && it.systemApp)
+        }))
         visibleAppsMemo = Memo(inputs, apps to apps.map(::hiddenKey))
         return apps
     }

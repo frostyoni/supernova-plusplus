@@ -416,7 +416,7 @@ class SearchResultsAdapter(
                 val app = result.app
                 val tile = ItemDrawerAppBinding.bind(grid.getChildAt(index))
                 // Hidden while it was dragged.
-                tile.root.alpha = 1f
+                tile.root.alpha = if (app.suspended) 0.45f else 1f
                 tile.appIcon.setImageDrawable(iconFor(app))
                 prefs?.let {
                     LabelStyler.apply(tile.appLabel, it, onWallpaper = false, context = LabelContext.DRAWER)

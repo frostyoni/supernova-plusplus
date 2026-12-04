@@ -1001,7 +1001,82 @@ class LauncherRepository(private val context: Context) {
         return added
     }
 
-    // Drops one single widget onto another widget: appends its bound widget
+    // Splits every secondary member of a stack into its own widget item.
+    // Each one goes to the nearest free cell on the stack's page, or to a new
+    // page when the user does not allow overlapping widgets and the page is
+    // full. If any member cannot be placed, the stack is left untouched.
+    suspend fun unstackWidget(itemId: String, cols: Int, rows: Int): Boolean {
+        var ok = false
+        mutateFitted(cols, rows) { original ->
+            val source = original.items.firstOrNull { it.id == itemId } ?: return@mutateFitted original
+            val order = WidgetStacks.order(source)
+            if (order.size <= 1) return@mutateFitted original
+            val primary = order.first()
+            val primaryId = primary.appWidgetId ?: return@mutateFitted original
+            var working = original.copy(
+                items = original.items.map {
+                    if (it.id == source.id) {
+                        it.copy(
+                            appWidgetId = primaryId,
+                            widgetProvider = primary.provider,
+                            userSerial = primary.userSerial,
+                            widgetStack = emptyList(),
+                            widgetStackFront = 0
+                        )
+                    } else it
+                }
+            )
+            val baseRect = WorkspaceGeometry.itemRect(source, cols, rows)
+            val (spanX, spanY) = WorkspaceGeometry.wholeSpans(baseRect)
+            for (member in order.drop(1)) {
+                val appWidgetId = member.appWidgetId ?: return@mutateFitted original
+                val memberItem = source.copy(
+                    id = id(),
+                    appWidgetId = appWidgetId,
+                    widgetProvider = member.provider,
+                    userSerial = member.userSerial,
+                    widgetStack = emptyList(),
+                    widgetStackFront = 0,
+                    popupWidget = null,
+                    nativeWidgetKind = "",
+                    page = source.page,
+                    cellX = 0,
+                    cellY = 0,
+                    workspaceX = null,
+                    workspaceY = null,
+                    halfCells = false
+                )
+                val free = WorkspaceGeometry.nearestFreeCell(
+                    working, source.page,
+                    (baseRect.left + baseRect.right) / 2f,
+                    (baseRect.top + baseRect.bottom) / 2f,
+                    spanX, spanY, cols, rows
+                )
+                val placed = if (free != null) {
+                    WorkspaceGeometry.widgetOn(
+                        memberItem,
+                        WorkspaceGeometry.cellRect(free.first, free.second, spanX, spanY)
+                    )
+                } else {
+                    val page = working.pageCount
+                    if (page >= MAX_PAGES) return@mutateFitted original
+                    WorkspaceGeometry.widgetOn(
+                        memberItem.copy(page = page),
+                        WorkspaceGeometry.cellRect(0, 0, spanX, spanY)
+                    )
+                }
+                working = working.copy(
+                    items = working.items + placed,
+                    pageCount = maxOf(working.pageCount, placed.page + 1)
+                )
+            }
+            ok = true
+            working
+        }
+        return ok
+    }
+
+        // Drops one single widget onto another widget: appends its bound widget
     // view to the target stack and removes the source item. A source that is
     // already a stack is refused, so no member is silently discarded.
     @Suppress("ComplexCondition")

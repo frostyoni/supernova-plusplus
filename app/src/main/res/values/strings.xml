@@ -28,6 +28,7 @@
     <string name="widget_add_to_stack">Add to stack</string>
     <string name="widget_remove_from_stack">Remove from stack</string>
     <string name="widget_manage_stack">Manage stack</string>
+    <string name="widget_unstack">Unstack widgets</string>
     <!-- Manage stack: the sheet that lists a widget stack and reorders it. -->
     <string name="stack_manage_title">Stack (%1$d)</string>
     <string name="stack_manage_front">Front</string>
@@ -1047,6 +1048,14 @@
     <string name="search_contacts">Search contacts</string>
     <string name="search_shortcuts">Search app shortcuts</string>
     <string name="search_calculator">Calculator</string>
+    <string name="settings_section_apps">Apps</string>
+    <string name="hide_suspended_apps">Hide suspended apps</string>
+    <string name="hide_suspended_apps_summary">Keep suspended apps out of the drawer and search; off shows them muted.</string>
+    <string name="allow_launch_suspended">Allow launching suspended apps</string>
+    <string name="allow_launch_suspended_summary">Try to launch an app that Android has suspended. The system may still refuse it.</string>
+    <string name="hide_system_apps">Hide system apps</string>
+    <string name="hide_system_apps_summary">Keep system packages out of the drawer and search.</string>
+    <string name="suspended_app_blocked">%1$s is suspended; allow launch in Apps settings</string>
     <string name="search_bangs">Local bangs</string>
     <string name="search_bangs_summary">Scope search with !a, !fol, !c, !s, !card or !calc. No web bangs.</string>
     <string name="search_bangs_guide">How local bangs work</string>

@@ -621,6 +621,7 @@ class AppDrawerAdapter(
 
         fun bind(app: LaunchableApp) {
             applyTileWidth(binding.root)
+            binding.root.alpha = if (app.suspended) 0.45f else 1f
             binding.appLabel.text = app.label
             labelPrefs?.let { LabelStyler.apply(binding.appLabel, it, onWallpaper = false, context = LabelContext.DRAWER) }
             binding.appLabel.visibility = if (showLabels && !app.hideLabel) View.VISIBLE else View.GONE
@@ -640,6 +641,7 @@ class AppDrawerAdapter(
         private val baseIconPx = binding.appIcon.layoutParams.width
 
         fun bind(app: LaunchableApp) {
+            binding.root.alpha = if (app.suspended) 0.45f else 1f
             binding.appLabel.text = app.label
             labelPrefs?.let {
                 LabelStyler.apply(

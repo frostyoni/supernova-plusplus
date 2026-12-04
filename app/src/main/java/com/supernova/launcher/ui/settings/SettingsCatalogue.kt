@@ -1226,6 +1226,29 @@ object SettingsCatalogue {
             )
         ),
         SettingsSection(
+            R.string.settings_section_apps,
+            listOf(
+                SettingItem.Toggle(
+                    R.string.hide_suspended_apps,
+                    get = { it.hideSuspendedApps },
+                    set = { viewModel.set(Pref.hideSuspendedApps, it) },
+                    subtitle = R.string.hide_suspended_apps_summary
+                ),
+                SettingItem.Toggle(
+                    R.string.allow_launch_suspended,
+                    get = { it.allowLaunchSuspended },
+                    set = { viewModel.set(Pref.allowLaunchSuspended, it) },
+                    subtitle = R.string.allow_launch_suspended_summary
+                ),
+                SettingItem.Toggle(
+                    R.string.hide_system_apps,
+                    get = { it.hideSystemApps },
+                    set = { viewModel.set(Pref.hideSystemApps, it) },
+                    subtitle = R.string.hide_system_apps_summary
+                )
+            )
+        ),
+        SettingsSection(
             R.string.settings_section_search,
             listOf(
                 SettingItem.Preview(PreviewKind.SEARCH),

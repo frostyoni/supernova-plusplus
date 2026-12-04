@@ -514,6 +514,9 @@ data class LauncherPrefs(
     val searchWebProvider: WebProvider = WebProvider.GOOGLE,
     // The search URL for the Custom engine, %s where the query goes.
     val searchWebCustomUrl: String = "",
+    val hideSuspendedApps: Boolean = false,
+    val allowLaunchSuspended: Boolean = false,
+    val hideSystemApps: Boolean = false,
     val searchBangs: Boolean = false,
     val searchContacts: Boolean = false,
     val searchShortcuts: Boolean = true,
@@ -821,7 +824,11 @@ data class LaunchableApp(
     val privateSpace: Boolean = false,
     // In a work profile: the drawer's Work tab. A clone profile's apps
     // (dual apps) are not work apps and stay on the personal list.
-    val work: Boolean = false
+    val work: Boolean = false,
+    // Suspended by an administrator or the system; keep the entry visible
+    // but muted unless the user hides suspended apps.
+    val suspended: Boolean = false,
+    val systemApp: Boolean = false
 )
 
 data class PrivateSpace(

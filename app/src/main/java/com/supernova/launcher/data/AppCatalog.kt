@@ -127,7 +127,9 @@ class AppCatalog(
                     userSerial = serial,
                     installTime = info.firstInstallTime,
                     privateSpace = isPrivate,
-                    work = isWork
+                    work = isWork,
+                    suspended = info.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUSPENDED != 0,
+                    systemApp = info.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
                 )
             }
         }.let { apps -> LabelOrder.sorted(apps) { it.label } }
@@ -697,7 +699,9 @@ class AppCatalog(
             className = info.componentName.className,
             label = info.label?.toString().orEmpty(),
             userSerial = userSerial,
-            installTime = info.firstInstallTime
+            installTime = info.firstInstallTime,
+            suspended = info.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUSPENDED != 0,
+            systemApp = info.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
         )
     }
 
