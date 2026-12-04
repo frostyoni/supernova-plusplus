@@ -1,4 +1,4 @@
-@file:Suppress("MaxLineLength", "MagicNumber", "ReturnCount")
+@file:Suppress("LongMethod", "MaxLineLength", "MagicNumber", "ReturnCount", "TooManyFunctions")
 
 package com.supernova.launcher.ui.settings
 

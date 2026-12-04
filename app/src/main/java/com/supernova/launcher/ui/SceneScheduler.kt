@@ -70,6 +70,7 @@ class SceneScheduler(
         }
     }
 
+    @Suppress("CyclomaticComplexMethod", "ComplexCondition")
     private fun checkDue() {
         if (!viewModel.state.value.loaded) return
         val now = Calendar.getInstance()

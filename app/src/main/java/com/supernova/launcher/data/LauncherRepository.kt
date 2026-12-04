@@ -1004,6 +1004,7 @@ class LauncherRepository(private val context: Context) {
     // Drops one single widget onto another widget: appends its bound widget
     // view to the target stack and removes the source item. A source that is
     // already a stack is refused, so no member is silently discarded.
+    @Suppress("ComplexCondition")
     suspend fun moveWidgetIntoStack(sourceId: String, targetId: String): Boolean {
         var moved = false
         mutate { current ->

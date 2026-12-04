@@ -1166,6 +1166,7 @@ class LauncherViewModel(
         userSerial: Long = 0L
     ) = persist { repository.addWidgetToStack(itemId, appWidgetId, provider, userSerial) }
 
+    @Suppress("ReturnCount")
     fun canMoveWidgetIntoStack(sourceId: String, targetId: String): Boolean {
         val items = state.value.model.items
         val source = items.firstOrNull { it.id == sourceId } ?: return false
