@@ -196,7 +196,10 @@ class LauncherViewModel(
     // One look refresh at a time, so one change redraws once however many
     // signals bring it.
     private val lookRefresh = kotlinx.coroutines.sync.Mutex()
+    // Set while the session's snapshot is written and once it is in; a
+    // failed write clears it, and the tries are counted.
     private var autoBackupWritten = false
+    private var autoBackupTries = 0
     private var shortcutsRepinned = false
 
     // Whether each of the two icon-configuration collectors has applied its
@@ -1977,13 +1980,15 @@ class LauncherViewModel(
     suspend fun restoreAutoBackup(file: java.io.File): LauncherRepository.ImportResult =
         importBackup(withContext(Dispatchers.IO) { file.readText() })
 
-    // One snapshot per session, taken once the real layout has loaded.
+    // One snapshot per session, taken once the real layout has loaded. A
+    // failed write gets one more try on a later change.
     fun writeAutoBackupOnce() {
-        if (autoBackupWritten) return
+        if (autoBackupWritten || autoBackupTries >= AUTO_BACKUP_TRIES) return
         autoBackupWritten = true
+        autoBackupTries++
         viewModelScope.launch {
             val prefs = state.value.prefs
-            withContext(Dispatchers.Default) { repository.writeAutoBackup(prefs) }
+            autoBackupWritten = withContext(Dispatchers.Default) { repository.writeAutoBackup(prefs) }
         }
     }
 
@@ -2099,6 +2104,8 @@ class LauncherViewModel(
     }
 
     private companion object {
+        // The session's automatic backup: the first write and one retry.
+        const val AUTO_BACKUP_TRIES = 2
         // The icon size settings' top.
         const val MAX_ICON_RESOLUTION = 2f
         // A large icon fills its 2x2 block (largeIconBoxPx), about two and a
