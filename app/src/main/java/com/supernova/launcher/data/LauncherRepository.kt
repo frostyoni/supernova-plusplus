@@ -1001,6 +1001,34 @@ class LauncherRepository(private val context: Context) {
         return added
     }
 
+    // Drops one single widget onto another widget: appends its bound widget
+    // view to the target stack and removes the source item. A source that is
+    // already a stack is refused, so no member is silently discarded.
+    suspend fun moveWidgetIntoStack(sourceId: String, targetId: String): Boolean {
+        var moved = false
+        mutate { current ->
+            val source = current.items.firstOrNull { it.id == sourceId } ?: return@mutate current
+            val target = current.items.firstOrNull { it.id == targetId } ?: return@mutate current
+            val appWidgetId = source.appWidgetId ?: return@mutate current
+            val provider = source.widgetProvider ?: return@mutate current
+            if (source.itemType != ItemType.WIDGET || source.widgetStack.isNotEmpty() ||
+                target.itemType != ItemType.WIDGET || !canAddNewStackMember(target, appWidgetId)
+            ) {
+                return@mutate current
+            }
+            moved = true
+            val newTarget = target.copy(
+                widgetStack = target.widgetStack + WidgetStackMember(appWidgetId, provider, source.userSerial),
+                widgetStackFront = 0
+            )
+            current.copy(
+                items = current.items.filterNot { it.id == sourceId }
+                    .map { if (it.id == targetId) newTarget else it }
+            )
+        }
+        return moved
+    }
+
     // Removes the stack member at its index in the combined order, keeping
     // the front on its own widget. Returns the id removed, if any, so the
     // caller can release its host id.

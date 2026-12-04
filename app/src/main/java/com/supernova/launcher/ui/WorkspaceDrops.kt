@@ -91,6 +91,14 @@ class WorkspaceDrops(
             is DragPayload.ExistingItem -> {
                 val movingItem = model.items.firstOrNull { it.id == payload.itemId } ?: return false
                 val widget = movingItem.itemType == ItemType.WIDGET
+                if (widget && movingItem.widgetStack.isEmpty()) {
+                    val target = stackTargetAt(page, rawCellX, rawCellY, movingItem.id)
+                    if (target != null) {
+                        viewModel.moveWidgetIntoStack(movingItem.id, target.id)
+                        pulseFolderTarget(page, rawCellX, rawCellY, movingItem.id)
+                        return true
+                    }
+                }
                 if (folderHover(payload, page, rawCellX, rawCellY)) {
                     // Centre-of-icon drop: the classic merge path, with the
                     // icon the hover showed, not whatever is stored at the
@@ -224,6 +232,24 @@ class WorkspaceDrops(
     // its top-left on the hovered cell, or with subgrid positioning on the
     // nearest half cell. rawCellX is the drop point, half a cell in from the
     // picture's top-left.
+    private fun stackTargetAt(
+        page: Int,
+        rawCellX: Float,
+        rawCellY: Float,
+        excludeId: String
+    ): LauncherItem? {
+        val state = viewModel.state.value
+        val prefs = state.prefs
+        return state.model.items.firstOrNull { item ->
+            item.id != excludeId && item.page == page && item.container == ContainerType.WORKSPACE &&
+                item.itemType == ItemType.WIDGET && com.supernova.launcher.data.WidgetStacks.canAdd(item) &&
+                WorkspaceGeometry.itemRect(item, prefs.gridCols, prefs.gridRows).let { rect ->
+                    rawCellX >= rect.left && rawCellX < rect.right &&
+                        rawCellY >= rect.top && rawCellY < rect.bottom
+                }
+        }
+    }
+
     private fun widgetDropRect(
         item: LauncherItem,
         cellX: Int,

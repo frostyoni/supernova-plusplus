@@ -1166,6 +1166,9 @@ class LauncherViewModel(
         userSerial: Long = 0L
     ) = persist { repository.addWidgetToStack(itemId, appWidgetId, provider, userSerial) }
 
+    fun moveWidgetIntoStack(sourceId: String, targetId: String) =
+        persist { repository.moveWidgetIntoStack(sourceId, targetId) }
+
     fun setWidgetStackFront(itemId: String, frontIndex: Int) =
         persist { repository.setWidgetStackFront(itemId, frontIndex) }
 
