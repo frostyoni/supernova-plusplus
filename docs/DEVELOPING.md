@@ -28,6 +28,14 @@ If the repository lives on a filesystem that makes Gradle’s daemon JVM configu
 
 Release signing is configured outside the repository. Never commit a keystore, password or `keystore.properties`.
 
+## Versioning
+
+- `major.minor.feature.micro`: tiny fixes take a fourth component, e.g. `1.1.0.1`.
+- A notable feature takes a feature bump, e.g. `1.1.1` for the transition work.
+- A larger release takes a minor bump, e.g. `1.2.0`.
+- `versionCode` increments monotonically for every published build; never reset it.
+- GitHub release tags mirror `versionName` without the leading `v` if one is used.
+
 ## Package identity
 
 - Release: `com.frostyoni.supernovaplusplus`
