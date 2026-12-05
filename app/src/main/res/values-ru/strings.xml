@@ -1059,6 +1059,8 @@
     <string name="restart_link">Перезапустить</string>
     <string name="restart_supernova_subtitle">Закрыть и снова открыть лаунчер</string>
     <string name="restart_launcher_q">Перезапустить Supernova++?</string>
+    <string name="app_language">Язык</string>
+    <string name="app_language_system">Как в системе</string>
     <string name="restart_launcher_message">Настройки и главный экран закроются и откроются снова. Ничего не будет потеряно.</string>
     <string name="restart">Перезапустить</string>
     <string name="widgets_row">Виджеты</string>
