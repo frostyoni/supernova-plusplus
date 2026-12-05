@@ -23,6 +23,9 @@ import kotlinx.coroutines.withContext
 // fields; the swipe switch and actions commit at once, as the app sheet's
 // swipe rows do.
 object FolderEditSheet {
+    private const val ROTATION_HALF = 45
+    private const val ROTATION_FULL = 90
+
 
     fun show(
         context: Context,
@@ -56,7 +59,7 @@ object FolderEditSheet {
         var rotation = folder.folderIconRotation
         fun renderRotation() {
             val degrees = rotation ?: viewModel.state.value.prefs.iconRotation
-            binding.rotationSeek.progress = (degrees + 45).coerceIn(0, 90)
+            binding.rotationSeek.progress = (degrees + ROTATION_HALF).coerceIn(0, ROTATION_FULL)
             binding.rotationValue.text = binding.root.context.getString(R.string.icon_rotation_value, degrees)
             binding.rotationDial.setAngle(degrees)
         }
@@ -64,8 +67,8 @@ object FolderEditSheet {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
                 if (!fromUser) return
                 rotation = value - 45
-                binding.rotationDial.setAngle(rotation ?: 0)
-                binding.rotationValue.text = binding.root.context.getString(R.string.icon_rotation_value, rotation ?: 0)
+                binding.rotationDial.setAngle(rotation)
+                binding.rotationValue.text = binding.root.context.getString(R.string.icon_rotation_value, rotation)
             }
             override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
             override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
