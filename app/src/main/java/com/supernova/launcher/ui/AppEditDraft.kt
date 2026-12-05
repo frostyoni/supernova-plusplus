@@ -205,6 +205,7 @@ internal class AppEditDraft(
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
                 if (!fromUser) return
                 rotation = value - 45
+                binding.rotationDial.setAngle(rotation ?: 0)
                 refresh()
             }
             override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit

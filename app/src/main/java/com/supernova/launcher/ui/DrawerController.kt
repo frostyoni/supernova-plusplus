@@ -94,6 +94,7 @@ class DrawerController(
 
     private fun newCellAdapter(): AppDrawerAdapter = AppDrawerAdapter(
         appCatalog = viewModel.appCatalog(),
+        iconOverride = { app -> viewModel.overrideFor(app) },
         decorateIcon = decorateIcon,
         decorateFolderIcon = { icon, folder -> decorateFolderIcon(icon, folder.members) },
         onClick = { view, app -> onAppClick(view, app) },

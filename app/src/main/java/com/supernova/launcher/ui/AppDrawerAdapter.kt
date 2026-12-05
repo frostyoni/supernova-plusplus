@@ -20,6 +20,7 @@ private const val SUSPENDED_ALPHA = 0.45f
 
 class AppDrawerAdapter(
     private val appCatalog: AppCatalog,
+    private val iconOverride: (LaunchableApp) -> com.supernova.launcher.data.AppOverride? = { null },
     private val decorateIcon: (Drawable?, LaunchableApp) -> Drawable?,
     private val decorateFolderIcon: (Drawable, FolderEntry) -> Drawable = { icon, _ -> icon },
     private val onClick: (View, LaunchableApp) -> Unit,
@@ -601,7 +602,8 @@ class AppDrawerAdapter(
     // icon setting changed) or shows none (recycled from another app).
     private fun bindIcon(view: android.widget.ImageView, app: LaunchableApp) {
         val key = "${app.userSerial}/${app.packageName}/${app.className}"
-        val cached = appCatalog.cachedIcon(app)
+        val edit = iconOverride(app)
+        val cached = appCatalog.cachedIcon(app, edit)
         if (cached != null) {
             view.setTag(R.id.tag_icon_app, key)
             view.setImageDrawable(decorateIcon(cached, app))
@@ -609,11 +611,11 @@ class AppDrawerAdapter(
         }
         if (view.getTag(R.id.tag_icon_app) != key) view.setImageDrawable(null)
         view.setTag(R.id.tag_icon_app, key)
-        IconThread.render(appCatalog, app) { icon ->
+        IconThread.render(appCatalog, app, edit) { icon ->
             // The cache wins over a render that an icon change has since
             // evicted and redrawn.
             if (view.getTag(R.id.tag_icon_app) == key) {
-                view.setImageDrawable(decorateIcon(appCatalog.cachedIcon(app) ?: icon, app))
+                view.setImageDrawable(decorateIcon(appCatalog.cachedIcon(app, edit) ?: icon, app))
             }
         }
     }

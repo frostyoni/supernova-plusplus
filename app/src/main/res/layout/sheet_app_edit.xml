@@ -259,6 +259,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:max="90"
+                    android:thumbTint="@android:color/transparent"
                     android:contentDescription="@string/icon_rotation" />
             </LinearLayout>
 
