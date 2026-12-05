@@ -292,8 +292,8 @@ class LauncherViewModel(
                 val nightChanged = night != appliedNight
                 val changes = listOf(
                     packChanged, shapeChanged, normalizeChanged, sizeNormalizeChanged, shadowChanged,
-                    rotationChanged, fitRotatedChanged, shadowLightChanged, glassChanged, themedChanged, resolutionChanged,
-                    largeResolutionChanged, nightChanged
+                    rotationChanged, fitRotatedChanged, shadowLightChanged, glassChanged,
+                    themedChanged, resolutionChanged, largeResolutionChanged, nightChanged
                 )
                 if (changes.none { it }) return@collect
                 appliedResolution = resolution
