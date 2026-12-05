@@ -3434,6 +3434,7 @@ class LauncherActivity :
         menu.makeModal()
     }
 
+    @Suppress("ReturnCount")
     private fun appForItem(item: LauncherItem): LaunchableApp? {
         val pkg = item.packageName ?: return null
         val cls = item.className ?: return null
@@ -3442,6 +3443,7 @@ class LauncherActivity :
         } ?: item.toLaunchableApp()
     }
 
+    @Suppress("ReturnCount")
     private fun launchShortcut(
         packageName: String,
         shortcutId: String,
