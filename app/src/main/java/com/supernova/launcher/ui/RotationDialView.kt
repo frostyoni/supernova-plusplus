@@ -1,9 +1,10 @@
+@file:Suppress("MagicNumber")
+
 package com.supernova.launcher.ui
 
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
 import com.supernova.launcher.R
@@ -21,7 +22,6 @@ class RotationDialView @JvmOverloads constructor(
         color = context.getColor(R.color.textSecondary)
     }
     private val accent = CustomAccent.of(this)
-    private val arrow = Path()
     private var angle = 0
 
     fun setAngle(value: Int) {
