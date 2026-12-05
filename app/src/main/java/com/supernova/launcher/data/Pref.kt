@@ -1,6 +1,5 @@
-package com.supernova.launcher.data
 
-private const val ICON_ROTATION_MAX = 45
+package com.supernova.launcher.data
 
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -44,6 +43,8 @@ import kotlinx.serialization.encoding.AbstractEncoder
 import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.modules.EmptySerializersModule
 import kotlinx.serialization.modules.SerializersModule
+
+private const val ICON_ROTATION_MAX = 45
 
 // One setting's new value, for writing several in a single store edit
 // (LauncherPreferences.setAll): one emission, so the icons re-render once.

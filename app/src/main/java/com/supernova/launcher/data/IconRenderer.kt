@@ -629,6 +629,7 @@ class IconRenderer(context: Context) {
         private const val SHAPED_PLATE_CONTENT = 0.94f
         private const val SHADOW_BLUR_DP = 2f
         private const val SHADOW_OFFSET_Y_DP = 1f
+        private const val SHADOW_OFFSET_X_DP = 1f
         private const val SHADOW_COLOR = 0x4D000000
     }
 }

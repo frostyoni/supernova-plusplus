@@ -142,10 +142,16 @@ data class LauncherItem(
 // drawer entry's. A placed copy of the app draws its icon too unless it has
 // an icon of its own (LauncherItem.appEdit); names and hidden labels are each
 // copy's own.
-@Serializable
-@Serializable
-enum class IconShadowLight { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT, CENTER }
+@Serializable(with = IconShadowLight.Names::class)
+enum class IconShadowLight {
+    TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT, CENTER;
 
+    object Names : SettingEnumSerializer<IconShadowLight>(
+        "IconShadowLight", entries, BOTTOM_RIGHT
+    )
+}
+
+@Serializable
 data class AppOverride(
     val customLabel: String? = null,
     val hideLabel: Boolean = false,
