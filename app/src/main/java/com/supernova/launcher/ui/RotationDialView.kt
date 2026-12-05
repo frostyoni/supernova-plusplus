@@ -23,11 +23,48 @@ class RotationDialView @JvmOverloads constructor(
     }
     private val accent = CustomAccent.of(this)
     private var angle = 0
+    private var startX = 0f
+    private var startAngle = 0
+    var onAngleChanged: ((Int) -> Unit)? = null
+
+    init {
+        isClickable = true
+    }
 
     fun setAngle(value: Int) {
         if (angle == value) return
         angle = value
         invalidate()
+    }
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                startX = event.x
+                startAngle = angle
+                return true
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val next = (startAngle + (event.x - startX) / width.coerceAtLeast(1) * 90f)
+                    .toInt().coerceIn(-45, 45)
+                if (next != angle) {
+                    angle = next
+                    invalidate()
+                    onAngleChanged?.invoke(next)
+                }
+                return true
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                performClick()
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
     }
 
     override fun onDraw(canvas: Canvas) {
