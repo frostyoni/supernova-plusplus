@@ -1,5 +1,7 @@
 package com.supernova.launcher.data
 
+private const val ICON_ROTATION_MAX = 45
+
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -277,7 +279,7 @@ object Pref {
     val reshapeLegacy = text("reshape_legacy")
     val iconNormalization = bool("icon_normalization")
     val iconShadow = bool("icon_shadow")
-    val iconRotation = int("icon_rotation", -45..45)
+    val iconRotation = int("icon_rotation", -ICON_ROTATION_MAX..ICON_ROTATION_MAX)
     val iconShadowLight = choice("icon_shadow_light", IconShadowLight.entries)
     val iconGlass = choice("icon_glass", IconGlass.entries)
     val iconSwipeIndicator = bool("icon_swipe_indicator")
