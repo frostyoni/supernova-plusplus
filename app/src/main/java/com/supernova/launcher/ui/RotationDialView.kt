@@ -37,6 +37,7 @@ class RotationDialView @JvmOverloads constructor(
         invalidate()
     }
 
+    @Suppress("ReturnCount")
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
         when (event.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> {

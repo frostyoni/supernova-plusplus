@@ -10,7 +10,6 @@ class RotatedIconDrawable(
     private val base: Drawable,
     private val degrees: Int
 ) : Drawable() {
-    private val radians = Math.toRadians(degrees.toDouble())
     private val fit = 1f
 
     override fun getIntrinsicWidth(): Int = base.intrinsicWidth
