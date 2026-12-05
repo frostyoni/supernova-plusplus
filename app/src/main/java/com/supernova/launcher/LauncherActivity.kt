@@ -1506,7 +1506,14 @@ class LauncherActivity :
 
             override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
                 val realPage = workspaceAdapter.realPage(position)
-                updateWallpaperOffset(realPage + positionOffset)
+                updateWallpaperOffset(
+                    WallpaperScrollMode.scrollPosition(
+                        realPage,
+                        positionOffset,
+                        workspaceAdapter.realPageCount,
+                        workspaceAdapter.wrapsAfter(position),
+                    )
+                )
                 binding.pageIndicator.onPageScrolled(realPage, positionOffset)
                 workspaceAdapter.claimWidgetsInView()
             }
