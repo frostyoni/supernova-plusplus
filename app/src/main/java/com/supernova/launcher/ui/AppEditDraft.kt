@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 // once: the preview of the icon as it will look, the chips naming what
 // differs from the default, the style switch, the row of shapes, and Save's
 // count of what changed since the sheet opened.
+@Suppress("TooManyFunctions", "MagicNumber")
 internal class AppEditDraft(
     val binding: SheetAppEditBinding,
     private val scope: CoroutineScope,
