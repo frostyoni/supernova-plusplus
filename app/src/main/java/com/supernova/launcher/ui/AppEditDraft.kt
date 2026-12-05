@@ -39,6 +39,7 @@ internal class AppEditDraft(
     var icon: String? = saved.iconDrawableName
     var photo: String? = saved.iconBase64
     var variant: String? = saved.iconVariant
+    var rotation: Int? = saved.iconRotation
 
     private val context = binding.root.context
     private val prefs: LauncherPrefs = viewModel.state.value.prefs
@@ -58,7 +59,8 @@ internal class AppEditDraft(
             iconPackPackage = if (icon != null) pack else null,
             iconDrawableName = icon,
             iconBase64 = photo,
-            iconVariant = variant
+            iconVariant = variant,
+            iconRotation = rotation
         )
     }
 
@@ -71,9 +73,11 @@ internal class AppEditDraft(
         this.icon = icon.iconDrawableName
         photo = icon.iconBase64
         variant = icon.iconVariant
+        rotation = icon.iconRotation
         binding.editLabel.setText(defaultLabel)
         binding.hideLabelSwitch.isChecked = false
         binding.variantGroup.check(VARIANT_IDS[variant] ?: R.id.variantDefault)
+        binding.rotationSeek.progress = ((rotation ?: prefs.iconRotation) + 45).coerceIn(0, 90)
         refresh()
     }
 
@@ -84,6 +88,7 @@ internal class AppEditDraft(
     fun bind() {
         bindVariants()
         bindShapes()
+        bindRotation()
         binding.editLabel.doAfterTextChanged { refresh() }
         binding.hideLabelSwitch.setOnCheckedChangeListener { _, _ -> refresh() }
         savedEdit = edit()
@@ -95,6 +100,9 @@ internal class AppEditDraft(
             ?: icon?.let { IconPickerSheet.pickLabel(viewModel, pack, it) }
             ?: context.getString(R.string.option_default)
         binding.shapeValue.text = shapeLabel(shape?.let(IconShape::fromName))
+        binding.rotationValue.text = context.getString(
+            R.string.icon_rotation_value, rotation ?: prefs.iconRotation
+        )
         binding.variantHint.setText(
             when (variant) {
                 THEMED -> R.string.variant_themed_hint
@@ -167,7 +175,8 @@ internal class AppEditDraft(
             now.iconPackPackage != before.iconPackPackage || now.iconDrawableName != before.iconDrawableName ||
                 now.iconBase64 != before.iconBase64,
             now.iconVariant != before.iconVariant,
-            now.iconShape != before.iconShape
+            now.iconShape != before.iconShape,
+            now.iconRotation != before.iconRotation
         ).count { it }
         binding.saveButton.text = if (count == 0) {
             context.getString(R.string.save)
@@ -188,6 +197,20 @@ internal class AppEditDraft(
 
     // Default first, drawn as an outline of the launcher's own shape, then
     // every shape.
+    private fun bindRotation() {
+        val progress = (rotation ?: prefs.iconRotation) + 45
+        binding.rotationSeek.progress = progress.coerceIn(0, 90)
+        binding.rotationSeek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                rotation = value - 45
+                refresh()
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+        })
+    }
+
     private fun bindShapes() {
         val custom = CustomShapeSpec.decode(prefs.iconShapeCustom)
         val size = (SWATCH_DP * context.resources.displayMetrics.density).toInt()

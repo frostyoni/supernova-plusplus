@@ -222,6 +222,40 @@
                     android:textSize="@dimen/text_secondary" />
             </LinearLayout>
 
+            <LinearLayout
+                android:id="@+id/rotationRow"
+                style="@style/SheetRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="@dimen/space_sm"
+                android:paddingBottom="@dimen/space_sm">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        style="@style/SheetRowTitle"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:text="@string/icon_rotation" />
+
+                    <TextView
+                        android:id="@+id/rotationValue"
+                        style="@style/SheetRowValue" />
+                </LinearLayout>
+
+                <SeekBar
+                    android:id="@+id/rotationSeek"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="90"
+                    android:contentDescription="@string/icon_rotation" />
+            </LinearLayout>
+
             <!-- Icon shape: every shape in a row, the pick ringed; Default,
                  drawn as an outline, follows the launcher's shape. -->
             <LinearLayout

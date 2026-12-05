@@ -300,6 +300,8 @@
     <string name="label_shadow">Label shadow</string>
     <string name="icon_shadow">Icon shadow</string>
     <string name="icon_rotation">Icon rotation</string>
+    <string name="icon_rotation_value">%1$d°</string>
+    <string name="edit_change_rotated">Rotated %1$d°</string>
     <string name="icon_rotation_summary">Tilt icons inside their space.</string>
     <string name="icon_shadow_light">Shadow light</string>
     <string name="shadow_light_top_left">Top left</string>
