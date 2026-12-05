@@ -243,6 +243,12 @@
                         android:layout_weight="1"
                         android:text="@string/icon_rotation" />
 
+                    <com.supernova.launcher.ui.RotationDialView
+                        android:id="@+id/rotationDial"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="@dimen/space_sm" />
+
                     <TextView
                         android:id="@+id/rotationValue"
                         style="@style/SheetRowValue" />

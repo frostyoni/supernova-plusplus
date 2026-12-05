@@ -11,16 +11,17 @@ object AppItemEdits {
     // The icon fields: the icon picked, and the shape and style picked for it.
     fun AppOverride.hasIcon(): Boolean =
         iconPackPackage != null || iconDrawableName != null || iconBase64 != null ||
-            iconShape != null || iconVariant != null
+            iconShape != null || iconVariant != null || iconRotation != null
 
     fun AppOverride.withoutIcon(): AppOverride = copy(
         iconPackPackage = null, iconDrawableName = null, iconBase64 = null,
-        iconShape = null, iconVariant = null
+        iconShape = null, iconVariant = null, iconRotation = null
     )
 
     private fun AppOverride.iconOf(source: AppOverride?): AppOverride = copy(
         iconPackPackage = source?.iconPackPackage, iconDrawableName = source?.iconDrawableName,
-        iconBase64 = source?.iconBase64, iconShape = source?.iconShape, iconVariant = source?.iconVariant
+        iconBase64 = source?.iconBase64, iconShape = source?.iconShape,
+        iconVariant = source?.iconVariant, iconRotation = source?.iconRotation
     )
 
     fun appKey(item: LauncherItem): String? {

@@ -101,9 +101,9 @@ internal class AppEditDraft(
             ?: icon?.let { IconPickerSheet.pickLabel(viewModel, pack, it) }
             ?: context.getString(R.string.option_default)
         binding.shapeValue.text = shapeLabel(shape?.let(IconShape::fromName))
-        binding.rotationValue.text = context.getString(
-            R.string.icon_rotation_value, rotation ?: prefs.iconRotation
-        )
+        val shownRotation = rotation ?: prefs.iconRotation
+        binding.rotationValue.text = context.getString(R.string.icon_rotation_value, shownRotation)
+        binding.rotationDial.setAngle(shownRotation)
         binding.variantHint.setText(
             when (variant) {
                 THEMED -> R.string.variant_themed_hint
