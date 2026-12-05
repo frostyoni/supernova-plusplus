@@ -4561,6 +4561,12 @@ class LauncherActivity :
                 }
                 is com.supernova.launcher.ui.ActionPick.Shortcut ->
                     save("${pick.app.packageName}|${pick.shortcutId}@${pick.app.userSerial}", pick.label)
+                is com.supernova.launcher.ui.ActionPick.Activity -> {
+                    val target = com.supernova.launcher.gesture.ActionShortcut.encode(
+                        GestureAction.LAUNCH_ACTIVITY, pick.component.flattenToString()
+                    )
+                    save(target, pick.label)
+                }
                 is com.supernova.launcher.ui.ActionPick.Legacy -> {
                     pendingSwipeShortcut = PendingSwipeShortcut(item.id, down, onPicked)
                     val create = Intent(Intent.ACTION_CREATE_SHORTCUT).setComponent(pick.component)

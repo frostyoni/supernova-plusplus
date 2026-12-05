@@ -1007,6 +1007,8 @@
     <string name="scene_full_layout">Full home layout</string>
     <string name="scene_apply_failed">Could not apply %1$s</string>
     <string name="action_apply_scene">Apply a scene</string>
+    <string name="action_open_scenes">Open Scenes</string>
+    <string name="action_launch_activity">Launch an activity</string>
     <string name="scene_picker_title">Apply a scene</string>
     <string name="scene_picker_none">No scenes yet. Create one in Settings → Scenes.</string>
     <string name="scene_unreadable">Scenes could not be read</string>

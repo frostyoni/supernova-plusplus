@@ -15,6 +15,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.ComponentActivity
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.withStyledAttributes
 import androidx.core.view.updateLayoutParams
@@ -41,6 +42,7 @@ sealed class ActionPick {
     data class App(val app: LaunchableApp) : ActionPick()
     data class Shortcut(val app: LaunchableApp, val shortcutId: String, val label: String) : ActionPick()
     data class Legacy(val component: ComponentName, val label: String) : ActionPick()
+    data class Activity(val component: ComponentName, val label: String) : ActionPick()
 }
 
 // The action picker for gestures and icon swipes: three tabs, each a list
@@ -187,7 +189,17 @@ class ActionPickerSheet private constructor(
         val offered = com.supernova.launcher.gesture.ActionShortcut.offered(
             actions, viewModel.appCatalog().hasPrivateSpace()
         )
-        return listOf(none) + offered.flatMap { action ->
+        val activityRow = (context as? ComponentActivity)?.let { activity ->
+            Row(
+                AppCompatResources.getDrawable(context, R.drawable.ic_menu_widgets),
+                context.getString(R.string.action_launch_activity)
+            ) {
+                ActivitiesPickerSheet.show(activity, WidgetPickerIcons.of(viewModel.appCatalog())) { pick ->
+                    picked(ActionPick.Activity(pick.component, pick.label))
+                }
+            }
+        }
+        return listOfNotNull(none, activityRow) + offered.flatMap { action ->
             // A folder's own swipes pick a position inside it, so one
             // action row becomes one row per item offered.
             if (action == GestureAction.LAUNCH_FOLDER_ITEM) folderItemRows() else listOf(actionRow(action))

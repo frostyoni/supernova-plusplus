@@ -84,6 +84,8 @@ object EnumLabels {
         GestureAction.PRIVATE_SPACE -> R.string.action_private_space
         GestureAction.LAUNCH_INTENT -> R.string.action_launch_shortcut
         GestureAction.APPLY_SCENE -> R.string.action_apply_scene
+        GestureAction.OPEN_SCENES -> R.string.action_open_scenes
+        GestureAction.LAUNCH_ACTIVITY -> R.string.action_launch_activity
     }
 
     @StringRes

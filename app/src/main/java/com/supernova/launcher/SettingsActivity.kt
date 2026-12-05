@@ -1575,6 +1575,11 @@ class SettingsActivity : AppCompatActivity() {
                 // Only a folder's own swipe rows offer this: there is no
                 // folder for a gesture to open an item of.
                 is com.supernova.launcher.ui.ActionPick.FolderItem -> return@show
+                is com.supernova.launcher.ui.ActionPick.Activity -> GestureBinding(
+                    GestureAction.LAUNCH_ACTIVITY,
+                    payload = pick.component.flattenToString(),
+                    label = pick.label
+                )
                 is com.supernova.launcher.ui.ActionPick.Legacy -> {
                     pendingShortcutPick = save
                     runLogged("open shortcut creator") {

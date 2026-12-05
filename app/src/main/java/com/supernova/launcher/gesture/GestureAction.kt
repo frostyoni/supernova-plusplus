@@ -69,6 +69,12 @@ enum class GestureAction {
     // Opens a scene picker and applies the chosen scene.
     APPLY_SCENE,
 
+    // Opens the Scenes section directly.
+    OPEN_SCENES,
+
+    // Launches an explicit activity. Payload = ComponentName flattened.
+    LAUNCH_ACTIVITY,
+
     // Re-runs a saved query in the search overlay. The payload is the query
     // itself, so this only ever comes from a pinned recent search - never from
     // the gesture pickers, which have no query to offer.
@@ -77,7 +83,7 @@ enum class GestureAction {
     // Actions that mean nothing without a target.
     val needsPayload: Boolean
         get() = this == LAUNCH_APP || this == LAUNCH_SHORTCUT || this == JUMP_TO_PAGE ||
-            this == SEARCH_QUERY || this == LAUNCH_INTENT
+            this == SEARCH_QUERY || this == LAUNCH_INTENT || this == LAUNCH_ACTIVITY
 
     companion object {
         fun fromName(name: String): GestureAction =
@@ -99,7 +105,8 @@ object HomeButtonAction {
         GestureAction.OPEN_DRAWER,
         GestureAction.EXPAND_NOTIFICATIONS,
         GestureAction.DEFAULT_PAGE,
-        GestureAction.APPLY_SCENE
+        GestureAction.APPLY_SCENE,
+        GestureAction.OPEN_SCENES
     )
 
     fun effective(homeButtonAction: String, homeSearch: Boolean): GestureBinding =

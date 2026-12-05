@@ -2,6 +2,7 @@ package com.supernova.launcher.ui
 
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.speech.RecognizerIntent
@@ -90,6 +91,14 @@ class ActionRunner(
                 activity.startActivity(Intent(activity, SettingsActivity::class.java))
                 true
             }
+            GestureAction.OPEN_SCENES -> {
+                activity.startActivity(
+                    Intent(activity, SettingsActivity::class.java).putExtra(
+                        SettingsActivity.EXTRA_SECTION_TITLE_RES, R.string.settings_section_scenes
+                    )
+                )
+                true
+            }
             GestureAction.LOCK_SCREEN -> lockScreen()
             GestureAction.DEFAULT_PAGE -> {
                 val model = viewModel.state.value.model
@@ -133,6 +142,15 @@ class ActionRunner(
             GestureAction.LAUNCH_INTENT -> {
                 bound.payload?.let(host::launchIntentUri)
                 bound.payload != null
+            }
+            GestureAction.LAUNCH_ACTIVITY -> {
+                val component = bound.payload?.let(ComponentName::unflattenFromString)
+                if (component == null) {
+                    false
+                } else {
+                    host.launchIntentUri(Intent().setComponent(component).toUri(Intent.URI_INTENT_SCHEME))
+                    true
+                }
             }
             GestureAction.TOGGLE_STATUS_BAR -> {
                 viewModel.set(Pref.hideStatusBar, !viewModel.state.value.prefs.hideStatusBar)
