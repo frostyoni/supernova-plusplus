@@ -1847,6 +1847,17 @@ object SettingsCatalogue {
                     get = { it.iconShadow },
                     set = { viewModel.set(Pref.iconShadow, it) }
                 ),
+                SettingItem.Slider(
+                    R.string.icon_rotation,
+                    min = -45, max = 45, step = 5,
+                    get = { it.iconRotation },
+                    set = { viewModel.set(Pref.iconRotation, it) },
+                    subtitle = R.string.icon_rotation_summary
+                ),
+                rows.choice(
+                    R.string.icon_shadow_light, com.supernova.launcher.data.IconShadowLight.entries,
+                    { it.iconShadowLight }, { context.getString(EnumLabels.of(it)) }
+                ) { viewModel.set(Pref.iconShadowLight, it) },
                 SettingItem.Toggle(
                     R.string.icon_swipe_indicator,
                     get = { it.iconSwipeIndicator },

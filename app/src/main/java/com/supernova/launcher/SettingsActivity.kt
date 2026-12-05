@@ -2712,6 +2712,7 @@ class SettingsActivity : AppCompatActivity() {
         // Each root section's icon and the blurb under its title.
         private val ROOT_SECTIONS: Map<Int, Pair<Int, Int>> = mapOf(
             R.string.settings_section_home to (R.drawable.ic_settings_home to R.string.section_home_subtitle),
+            R.string.settings_section_apps to (R.drawable.ic_settings_apps to R.string.section_apps_subtitle),
             R.string.settings_section_dock to (R.drawable.ic_settings_dock to R.string.section_dock_subtitle),
             R.string.settings_section_drawer to (R.drawable.ic_settings_drawer to R.string.section_drawer_subtitle),
             R.string.settings_section_search to (R.drawable.ic_settings_search to R.string.section_search_subtitle),

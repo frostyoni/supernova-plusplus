@@ -42,6 +42,7 @@ class AppCatalog(
         context.getSystemService(android.app.ActivityManager::class.java).launcherLargeIconDensity
     )
     private var iconShape: IconShape = IconShape.SYSTEM
+    private var iconRotation: Int = 0
     // Decoded once per pref change; render never re-parses the JSON.
     private var customShapeSpec: CustomShapeSpec? = null
     // Themed (monochrome) icons on API 33+: draw each adaptive icon's
@@ -227,7 +228,9 @@ class AppCatalog(
         // thread, and the resolve below is a binder call when the app isn't
         // in the enumeration yet. An icon is cached under its own key, or a
         // date icon under today's (yesterday's no longer matches).
-        (iconCache.get(baseKey) ?: iconCache.get("$baseKey@cal${today()}"))?.let { return it }
+        (iconCache.get(baseKey) ?: iconCache.get("$baseKey@cal${today()}"))?.let {
+            return rotated(it, own)
+        }
         if (cachedOnly) return null
         val user = userForSerial(app.userSerial) ?: return null
         // An app's own date icon (#266) is cached under the day too, so the
@@ -235,17 +238,17 @@ class AppCatalog(
         val info = resolveActivity(app.packageName, app.className, user)
         val dated = info?.let(dynamicIcons::has) == true
         val cacheKey = if (dated) "$baseKey@cal${today()}" else baseKey
-        iconCache.get(cacheKey)?.let { return it }
+        iconCache.get(cacheKey)?.let { return rotated(it, own) }
 
         synchronized(renderLock) {
             // A pre-warm may have rendered it while we waited for the lock.
-            iconCache.get(cacheKey)?.let { return it }
+            iconCache.get(cacheKey)?.let { return rotated(it, own) }
             val job = RenderJob(app, own, user, cacheKey, dated, info)
-            if (!large) return renderLocked(job)
+            if (!large) return rotated(renderLocked(job), own)
             val normal = iconRenderer.resolutionScale
             iconRenderer.resolutionScale = largeResolution
             try {
-                return renderLocked(job)
+                return rotated(renderLocked(job), own)
             } finally {
                 iconRenderer.resolutionScale = normal
             }
@@ -597,6 +600,25 @@ class AppCatalog(
         } else {
             null
         }
+    }
+
+    private fun rotated(drawable: Drawable?, own: AppOverride?): Drawable? {
+        val degrees = own?.iconRotation ?: iconRotation
+        return if (drawable != null && degrees != 0) RotatedIconDrawable(drawable, degrees) else drawable
+    }
+
+    fun applyIconRotation(value: Int) = synchronized(renderLock) {
+        if (iconRotation == value) return
+        iconRotation = value
+        iconCache.evictAll()
+        dominantColors.clear()
+    }
+
+    fun applyIconShadowLight(value: IconShadowLight) = synchronized(renderLock) {
+        if (iconRenderer.shadowLight == value) return
+        iconRenderer.shadowLight = value
+        iconCache.evictAll()
+        dominantColors.clear()
     }
 
     fun applyIconShadow(value: Boolean) = synchronized(renderLock) {

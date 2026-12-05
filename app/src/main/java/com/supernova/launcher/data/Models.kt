@@ -143,6 +143,9 @@ data class LauncherItem(
 // an icon of its own (LauncherItem.appEdit); names and hidden labels are each
 // copy's own.
 @Serializable
+@Serializable
+enum class IconShadowLight { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT, CENTER }
+
 data class AppOverride(
     val customLabel: String? = null,
     val hideLabel: Boolean = false,
@@ -156,12 +159,13 @@ data class AppOverride(
     val iconBase64: String? = null,
     // Per-app icon variant when no explicit icon is set: THEMED (system
     // monochrome) or ORIGINAL (the app's own icon, unshaped); null = default.
-    val iconVariant: String? = null
+    val iconVariant: String? = null,
+    val iconRotation: Int? = null
 ) {
     fun isEmpty(): Boolean =
         customLabel == null && !hideLabel && iconShape == null &&
             iconPackPackage == null && iconDrawableName == null && iconBase64 == null &&
-            iconVariant == null
+            iconVariant == null && iconRotation == null
 }
 
 const val CURRENT_MODEL_VERSION = 6
@@ -379,6 +383,8 @@ data class LauncherPrefs(
     // On by default. The shadow falls outside the icon, which keeps
     // its size (ShadowedIconDrawable).
     val iconShadow: Boolean = true,
+    val iconRotation: Int = 0,
+    val iconShadowLight: IconShadowLight = IconShadowLight.BOTTOM_RIGHT,
     // IconGlass name (OFF/FROSTED/CLEAR/SMOKED): icon backgrounds as glass.
     val iconGlass: IconGlass = IconGlass.OFF,
     // A short bar under any icon that has a swipe action bound. An icon swipe

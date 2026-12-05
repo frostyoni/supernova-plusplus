@@ -5,6 +5,7 @@ import com.supernova.launcher.R
 import com.supernova.launcher.data.CornerCut
 import com.supernova.launcher.data.DrawerGroupType
 import com.supernova.launcher.data.IconShape
+import com.supernova.launcher.data.IconShadowLight
 import com.supernova.launcher.data.SmartCategory
 import com.supernova.launcher.gesture.Gesture
 import com.supernova.launcher.gesture.GestureAction
@@ -39,6 +40,15 @@ import com.supernova.launcher.ui.theme.ThemeMode
 // purpose: a new enum constant fails compilation here until it gets a
 // localizable string, and the data layer stays resource-free.
 object EnumLabels {
+    @StringRes
+    fun of(light: IconShadowLight): Int = when (light) {
+        IconShadowLight.TOP_LEFT -> R.string.shadow_light_top_left
+        IconShadowLight.TOP_RIGHT -> R.string.shadow_light_top_right
+        IconShadowLight.BOTTOM_LEFT -> R.string.shadow_light_bottom_left
+        IconShadowLight.BOTTOM_RIGHT -> R.string.shadow_light_bottom_right
+        IconShadowLight.CENTER -> R.string.shadow_light_center
+    }
+
 
     @StringRes
     fun of(gesture: Gesture): Int = when (gesture) {

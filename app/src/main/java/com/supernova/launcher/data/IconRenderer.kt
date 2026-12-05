@@ -117,6 +117,7 @@ class IconRenderer(context: Context) {
     // shadow falls outside the icon (ShadowedIconDrawable), which keeps its
     // full size.
     var shadow: Boolean = false
+    var shadowLight: IconShadowLight = IconShadowLight.BOTTOM_RIGHT
 
     // iconGlass pref (IconGlass): adaptive icons, and the legacy plate, get a
     // glass pane in place of their background.
@@ -478,10 +479,17 @@ class IconRenderer(context: Context) {
         val output = Bitmap.createBitmap(size + 2 * margin, size + 2 * margin, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SHADOW_COLOR }
+        val (lightX, lightY) = when (shadowLight) {
+            IconShadowLight.TOP_LEFT -> -1f to -1f
+            IconShadowLight.TOP_RIGHT -> 1f to -1f
+            IconShadowLight.BOTTOM_LEFT -> -1f to 1f
+            IconShadowLight.BOTTOM_RIGHT -> 1f to 1f
+            IconShadowLight.CENTER -> 0f to 0f
+        }
         canvas.drawBitmap(
             silhouette,
-            (margin + offsets[0]).toFloat(),
-            margin + offsets[1] + SHADOW_OFFSET_Y_DP * density,
+            (margin + offsets[0] + lightX * SHADOW_OFFSET_X_DP * density).toFloat(),
+            margin + offsets[1] + lightY * SHADOW_OFFSET_Y_DP * density,
             shadowPaint
         )
         silhouette.recycle()

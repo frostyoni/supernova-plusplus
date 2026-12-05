@@ -277,6 +277,8 @@ object Pref {
     val reshapeLegacy = text("reshape_legacy")
     val iconNormalization = bool("icon_normalization")
     val iconShadow = bool("icon_shadow")
+    val iconRotation = int("icon_rotation", -45..45)
+    val iconShadowLight = choice("icon_shadow_light", IconShadowLight.entries)
     val iconGlass = choice("icon_glass", IconGlass.entries)
     val iconSwipeIndicator = bool("icon_swipe_indicator")
     val themedIcons = bool("themed_icons")

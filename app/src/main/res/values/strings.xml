@@ -299,6 +299,14 @@
     <string name="label_color">Label color</string>
     <string name="label_shadow">Label shadow</string>
     <string name="icon_shadow">Icon shadow</string>
+    <string name="icon_rotation">Icon rotation</string>
+    <string name="icon_rotation_summary">Tilt icons inside their space.</string>
+    <string name="icon_shadow_light">Shadow light</string>
+    <string name="shadow_light_top_left">Top left</string>
+    <string name="shadow_light_top_right">Top right</string>
+    <string name="shadow_light_bottom_left">Bottom left</string>
+    <string name="shadow_light_bottom_right">Bottom right</string>
+    <string name="shadow_light_center">Center</string>
     <string name="icon_glass">Glass background</string>
     <string name="icon_glass_frosted">Frosted</string>
     <string name="icon_glass_clear">Clear</string>
@@ -1051,6 +1059,7 @@
     <string name="search_shortcuts">Search app shortcuts</string>
     <string name="search_calculator">Calculator</string>
     <string name="settings_section_apps">Apps</string>
+    <string name="section_apps_subtitle">Suspended and system apps</string>
     <string name="hide_suspended_apps">Hide suspended apps</string>
     <string name="hide_suspended_apps_summary">Keep suspended apps out of the drawer and search; off shows them muted.</string>
     <string name="allow_launch_suspended">Allow launching suspended apps</string>

@@ -27,8 +27,8 @@ object ActionIcons {
         GestureAction.VOICE_SEARCH -> R.drawable.ic_action_voice
         GestureAction.PRIVATE_SPACE -> R.drawable.ic_action_private_space
         GestureAction.SEARCH_QUERY -> R.drawable.ic_action_search
-        GestureAction.APPLY_SCENE -> R.drawable.ic_settings_scenes
-        GestureAction.OPEN_SCENES -> R.drawable.ic_settings_scenes
+        GestureAction.APPLY_SCENE -> R.drawable.ic_action_apply_scene
+        GestureAction.OPEN_SCENES -> R.drawable.ic_action_open_scenes
         GestureAction.LAUNCH_ACTIVITY -> R.drawable.ic_menu_widgets
         // Not offered as standalone home icons (they need a specific gesture
         // context or a payload target), but map to something sensible.
