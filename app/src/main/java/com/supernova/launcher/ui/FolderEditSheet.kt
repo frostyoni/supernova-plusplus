@@ -66,7 +66,7 @@ object FolderEditSheet {
         binding.rotationSeek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
                 if (!fromUser) return
-                rotation = value - 45
+                rotation = value - ROTATION_HALF
                 binding.rotationDial.setAngle(rotation)
                 binding.rotationValue.text = binding.root.context.getString(R.string.icon_rotation_value, rotation)
             }
