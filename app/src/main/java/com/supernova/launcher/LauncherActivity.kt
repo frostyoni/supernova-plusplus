@@ -5452,9 +5452,10 @@ class LauncherActivity :
     ): android.graphics.drawable.Drawable? {
         val catalog = viewModel.appCatalog()
         val large = item.isLargeIcon
-        return catalog.cachedIcon(app, item.appEdit, large) ?: run {
+        val edit = if (item.itemType == ItemType.APP) viewModel.overrideFor(item) else item.appEdit
+        return catalog.cachedIcon(app, edit, large) ?: run {
             com.supernova.launcher.data.IconThread.renderAll(
-                listOf { catalog.iconFor(app, item.appEdit, large) }, onLate
+                listOf { catalog.iconFor(app, edit, large) }, onLate
             )
             null
         }
