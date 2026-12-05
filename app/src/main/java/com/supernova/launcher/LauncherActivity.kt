@@ -3362,7 +3362,7 @@ class LauncherActivity :
         when (item.itemType) {
             ItemType.FOLDER -> showFolderPopup(anchor ?: binding.root, item)
             ItemType.WIDGET -> Unit
-            ItemType.APP -> item.toLaunchableApp()?.let { launchApp(it, anchor, nudge, nudgeUp) }
+            ItemType.APP -> appForItem(item)?.let { launchApp(it, anchor, nudge, nudgeUp) }
             ItemType.SHORTCUT -> {
                 val uri = item.intentUri
                 when {
@@ -3372,7 +3372,7 @@ class LauncherActivity :
                     }
                     item.packageName != null && item.shortcutId != null ->
                         launchShortcut(item.packageName, item.shortcutId, item.userSerial, anchor, nudge, nudgeUp)
-                    else -> item.toLaunchableApp()?.let { launchApp(it, anchor, nudge, nudgeUp) }
+                    else -> appForItem(item)?.let { launchApp(it, anchor, nudge, nudgeUp) }
                 }
             }
         }
@@ -3434,6 +3434,14 @@ class LauncherActivity :
         menu.makeModal()
     }
 
+    private fun appForItem(item: LauncherItem): LaunchableApp? {
+        val pkg = item.packageName ?: return null
+        val cls = item.className ?: return null
+        return viewModel.state.value.apps.firstOrNull {
+            it.packageName == pkg && it.className == cls && it.userSerial == item.userSerial
+        } ?: item.toLaunchableApp()
+    }
+
     private fun launchShortcut(
         packageName: String,
         shortcutId: String,
@@ -3446,6 +3454,15 @@ class LauncherActivity :
         // system's own prompt): offer to turn work apps back on instead.
         if (userSerial in viewModel.state.value.pausedWorkProfiles) {
             offerTurnOnWorkApps()
+            return
+        }
+        val suspended = viewModel.state.value.apps.firstOrNull {
+            it.packageName == packageName && it.userSerial == userSerial && it.suspended
+        }
+        if (suspended != null && !viewModel.state.value.prefs.allowLaunchSuspended) {
+            Toast.makeText(
+                this, getString(R.string.suspended_app_blocked, suspended.label), Toast.LENGTH_SHORT
+            ).show()
             return
         }
         val launcherApps = getSystemService(LauncherApps::class.java) ?: return

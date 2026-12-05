@@ -43,6 +43,7 @@ class AppCatalog(
     )
     private var iconShape: IconShape = IconShape.SYSTEM
     private var iconRotation: Int = 0
+    @Volatile private var iconVersion: Int = 0
     // Decoded once per pref change; render never re-parses the JSON.
     private var customShapeSpec: CustomShapeSpec? = null
     // Themed (monochrome) icons on API 33+: draw each adaptive icon's
@@ -145,6 +146,7 @@ class AppCatalog(
     fun applyOverrides(next: Map<String, AppOverride>) = synchronized(renderLock) {
         val changed = (overrides.keys + next.keys).filter { overrides[it] != next[it] }
         if (changed.isEmpty()) return
+        iconVersion++
         changed.forEach {
             iconCache.remove(it)
             iconCache.remove("$it$LARGE_KEY")
@@ -466,6 +468,7 @@ class AppCatalog(
         // the first has warmed.
         if (iconPacks.isLoaded(packageName)) return
         iconPacks.load(packageName)
+        iconVersion++
         packStamp = packageName?.let { runCatching { pm.getPackageInfo(it, 0).lastUpdateTime }.getOrNull() } ?: 0L
         iconCache.evictAll()
         dominantColors.clear()
@@ -488,6 +491,7 @@ class AppCatalog(
     fun clearIconCache() = synchronized(renderLock) {
         iconPacks.reload()
         diskIcons.clear()
+        iconVersion++
         iconCache.evictAll()
         dominantColors.clear()
     }
@@ -496,6 +500,7 @@ class AppCatalog(
         if (shape == iconShape && custom == customShapeSpec) return
         iconShape = shape
         customShapeSpec = custom
+        iconVersion++
         iconCache.evictAll()
         dominantColors.clear()
     }
@@ -607,9 +612,12 @@ class AppCatalog(
         return if (drawable != null && degrees != 0) RotatedIconDrawable(drawable, degrees) else drawable
     }
 
+    fun iconVersion(): Int = iconVersion
+
     fun applyIconRotation(value: Int) = synchronized(renderLock) {
         if (iconRotation == value) return
         iconRotation = value
+        iconVersion++
         iconCache.evictAll()
         dominantColors.clear()
     }
@@ -617,6 +625,7 @@ class AppCatalog(
     fun applyIconShadowLight(value: IconShadowLight) = synchronized(renderLock) {
         if (iconRenderer.shadowLight == value) return
         iconRenderer.shadowLight = value
+        iconVersion++
         iconCache.evictAll()
         dominantColors.clear()
     }
@@ -624,6 +633,7 @@ class AppCatalog(
     fun applyIconShadow(value: Boolean) = synchronized(renderLock) {
         if (iconRenderer.shadow == value) return
         iconRenderer.shadow = value
+        iconVersion++
         iconCache.evictAll()
         dominantColors.clear()
     }

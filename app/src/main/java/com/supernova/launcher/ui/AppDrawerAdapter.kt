@@ -604,18 +604,17 @@ class AppDrawerAdapter(
     private fun bindIcon(view: android.widget.ImageView, app: LaunchableApp) {
         val key = "${app.userSerial}/${app.packageName}/${app.className}"
         val edit = iconOverride(app)
+        val token = "$key#${edit?.hashCode()}#${appCatalog.iconVersion()}"
         val cached = appCatalog.cachedIcon(app, edit)
         if (cached != null) {
-            view.setTag(R.id.tag_icon_app, key)
+            view.setTag(R.id.tag_icon_app, token)
             view.setImageDrawable(decorateIcon(cached, app))
             return
         }
-        if (view.getTag(R.id.tag_icon_app) != key) view.setImageDrawable(null)
-        view.setTag(R.id.tag_icon_app, key)
+        if (view.getTag(R.id.tag_icon_app) != token) view.setImageDrawable(null)
+        view.setTag(R.id.tag_icon_app, token)
         IconThread.render(appCatalog, app, edit) { icon ->
-            // The cache wins over a render that an icon change has since
-            // evicted and redrawn.
-            if (view.getTag(R.id.tag_icon_app) == key) {
+            if (view.getTag(R.id.tag_icon_app) == token) {
                 view.setImageDrawable(decorateIcon(appCatalog.cachedIcon(app, edit) ?: icon, app))
             }
         }
