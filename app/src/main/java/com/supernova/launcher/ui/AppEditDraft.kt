@@ -78,7 +78,7 @@ internal class AppEditDraft(
         binding.editLabel.setText(defaultLabel)
         binding.hideLabelSwitch.isChecked = false
         binding.variantGroup.check(VARIANT_IDS[variant] ?: R.id.variantDefault)
-        binding.rotationDial.setAngle(rotation ?: prefs.iconRotation)
+        binding.rotationSeek.progress = ((rotation ?: prefs.iconRotation) + 45).coerceIn(0, 90)
         refresh()
     }
 
@@ -199,11 +199,18 @@ internal class AppEditDraft(
     // Default first, drawn as an outline of the launcher's own shape, then
     // every shape.
     private fun bindRotation() {
-        binding.rotationDial.setAngle(rotation ?: prefs.iconRotation)
-        binding.rotationDial.onAngleChanged = { value ->
-            rotation = value
-            refresh()
-        }
+        val progress = (rotation ?: prefs.iconRotation) + 45
+        binding.rotationSeek.progress = progress.coerceIn(0, 90)
+        binding.rotationSeek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                rotation = value - 45
+                binding.rotationDial.setAngle(rotation ?: 0)
+                refresh()
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+        })
     }
 
     private fun bindShapes() {
