@@ -1,9 +1,1 @@
-New Glass look: frosted, clear or smoked backgrounds for icons, folders and search bars.
-
-- Search bars hold their own buttons, and each has its own settings page
-- Redesigned settings with grouped cards
-- Recents row matches the drawer's icons, labels and badges
-- Home button opens the app drawer by default
-- Swipe up follows the drawer's transition
-- Empty home pages are removed
-- Fixes for badges and drawer header icons
+Supernova++ v1.1.2: per-icon and folder rotation, directional icon shadows, explicit activity launches, Open Scenes action, suspended-app controls, widget unstacking, menu action reordering, scene conditions, eight languages and local bangs.
