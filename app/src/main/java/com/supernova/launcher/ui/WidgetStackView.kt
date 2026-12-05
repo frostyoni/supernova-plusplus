@@ -426,6 +426,7 @@ class WidgetStackView(
                 hostView.animate().cancel()
                 hostView.alpha = 1f
                 hostView.translationX = 0f
+                hostView.visibility = View.VISIBLE
                 (hostView as? com.supernova.launcher.widget.SupernovaWidgetHostView)?.updatesPaused = false
             }
         }

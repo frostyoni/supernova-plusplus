@@ -1110,6 +1110,9 @@ class WidgetController(
             }
         // Rebound every bind: the closure must see the item's current cell
         // and spans, not the ones from when the view was first created.
+        hostView.alpha = 1f
+        hostView.translationX = 0f
+        hostView.visibility = View.VISIBLE
         hostView.setOnLongClickListener { v ->
             host.onWidgetLongPress(v, item)
             true
