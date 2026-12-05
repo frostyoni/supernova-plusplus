@@ -18,6 +18,7 @@ import kotlin.math.roundToInt
 
 private const val SUSPENDED_ALPHA = 0.45f
 
+@Suppress("LongParameterList")
 class AppDrawerAdapter(
     private val appCatalog: AppCatalog,
     private val iconOverride: (LaunchableApp) -> com.supernova.launcher.data.AppOverride? = { null },
