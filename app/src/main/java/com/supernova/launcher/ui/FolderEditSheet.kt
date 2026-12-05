@@ -53,6 +53,24 @@ object FolderEditSheet {
         hideAppRows(binding)
         bindIconRows(scope, viewModel, binding, icon, pickPhoto, folderApps(viewModel, folder))
         val isFolder = folder.itemType == ItemType.FOLDER
+        var rotation = folder.folderIconRotation
+        fun renderRotation() {
+            val degrees = rotation ?: viewModel.state.value.prefs.iconRotation
+            binding.rotationSeek.progress = (degrees + 45).coerceIn(0, 90)
+            binding.rotationValue.text = binding.root.context.getString(R.string.icon_rotation_value, degrees)
+            binding.rotationDial.setAngle(degrees)
+        }
+        binding.rotationSeek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, value: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                rotation = value - 45
+                binding.rotationDial.setAngle(rotation ?: 0)
+                binding.rotationValue.text = binding.root.context.getString(R.string.icon_rotation_value, rotation ?: 0)
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+        })
+        renderRotation()
 
         // Read live, so a re-open shows what a just-committed pick left.
         fun live(): LauncherItem? = viewModel.state.value.model.items.firstOrNull { it.id == folder.id }
@@ -103,6 +121,7 @@ object FolderEditSheet {
                 }
             }
             if (icon.savedRaw != originalRaw) viewModel.setFolderIconRaw(folder.id, icon.savedRaw)
+            if (rotation != folder.folderIconRotation) viewModel.setFolderIconRotation(folder.id, rotation)
             dialog.dismiss()
         }
 
@@ -127,6 +146,7 @@ object FolderEditSheet {
         binding.editTitle.text = group.name
         binding.editLabel.setText(group.name)
         hideAppRows(binding)
+        binding.rotationRow.visibility = View.GONE
         binding.swipeToOpenRow.visibility = View.GONE
         binding.swipeUpRow.visibility = View.GONE
         binding.swipeDownRow.visibility = View.GONE

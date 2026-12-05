@@ -1491,6 +1491,9 @@ class LauncherViewModel(
 
     fun setFolderIconRaw(folderId: String, raw: Boolean) = persist { repository.setFolderIconRaw(folderId, raw) }
 
+    fun setFolderIconRotation(folderId: String, rotation: Int?) =
+        persist { repository.setFolderIconRotation(folderId, rotation) }
+
     fun customIcons(): CustomIcons.Count {
         val count = CustomIcons.count(state.value.model)
         return count.copy(folders = count.folders + drawerGroups().count { it.hasCustomIcon })

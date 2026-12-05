@@ -159,13 +159,23 @@ class ItemIcons(private val context: Context, private val viewModel: LauncherVie
         customFolderIcon(
             folder.iconBase64, folder.customIconPack, folder.customIconName, folder.iconRaw, isFolder = true
         )
-            ?.let { return it }
+            ?.let { return rotatedFolder(folder, it) }
         val late = onLate?.let { LateIcons() }
         val memberIcons = previewMembers(viewModel.folderMembers(folder.id)).mapNotNull { member ->
             PausedIcon.of(previewMemberIcon(member, onLate, late), viewModel.state.value, member.userSerial)
         }
         val pending = onLate != null && late?.start(viewModel.appCatalog(), onLate) == true
-        return if (pending && pendingAsNull) null else composedFolderIcon(memberIcons)
+        val icon = if (pending && pendingAsNull) null else composedFolderIcon(memberIcons)
+        return rotatedFolder(folder, icon)
+    }
+
+    private fun rotatedFolder(folder: LauncherItem, icon: Drawable?): Drawable? {
+        val degrees = folder.folderIconRotation ?: viewModel.state.value.prefs.iconRotation
+        return if (icon != null && degrees != 0) {
+            com.supernova.launcher.data.RotatedIconDrawable(icon, degrees)
+        } else {
+            icon
+        }
     }
 
     // One member's place in a folder preview: rendered now without `late`,

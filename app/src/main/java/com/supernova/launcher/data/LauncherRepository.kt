@@ -804,6 +804,18 @@ class LauncherRepository(private val context: Context) {
         mutate { FolderSort.reordered(it, folderId, orderedIds) }
     }
 
+    suspend fun setFolderIconRotation(folderId: String, rotation: Int?) {
+        mutate { current ->
+            current.copy(items = current.items.map { item ->
+                if (item.id == folderId && item.itemType == ItemType.FOLDER) {
+                    item.copy(folderIconRotation = rotation)
+                } else {
+                    item
+                }
+            })
+        }
+    }
+
     suspend fun setFolderIconRaw(folderId: String, raw: Boolean) {
         mutate { current ->
             current.copy(items = current.items.map { item ->
