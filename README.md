@@ -15,7 +15,7 @@ Download the latest APK from [Releases](https://github.com/frostyoni/supernova-p
 - Coming from the legacy `com.abrah.supernova` package? Follow [docs/MIGRATION.md](docs/MIGRATION.md): export a backup, install the new app, then import it.
 - Set Supernova++ as your default home app after installing; Android does not switch it automatically.
 
-`v1.1.2` is the current release under the new package. The earlier `v1.0.0` release uses the legacy package.
+`v1.1.2.1` is the current release under the new package. The earlier `v1.0.0` release uses the legacy package.
 
 ## What it adds
 

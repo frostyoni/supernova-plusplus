@@ -73,7 +73,7 @@ edges known · **dropped** = considered and deliberately not done.
 
 ## Look
 
-- **Icon rotation and light direction** — *stable*. Global and per-icon rotation, kept full-size, and five shadow light directions. Applies to apps, shortcuts and placed folders; each Edit preserves its own value.
+- **Icon rotation and light direction** — *stable*. Global and per-icon rotation, kept full-size by default with an optional **Allow icon resize** fit, and five shadow light directions. Applies to apps, shortcuts and placed folders; each Edit preserves its own value.
 - **Action picker** — *stable*. Launch any app activity, Apply a scene, Open Scenes, and reorder optional popup rows from Settings → Popup menu rows.
 - **App states** — optional suspended/system-app visibility, muted suspended entries and guarded launching.
 - **Scenes** — time/day schedules can require charging, battery-full/not-charging and a calendar keyword. All selected conditions must match.
