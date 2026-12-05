@@ -172,7 +172,9 @@ class ItemIcons(private val context: Context, private val viewModel: LauncherVie
     private fun rotatedFolder(folder: LauncherItem, icon: Drawable?): Drawable? {
         val degrees = folder.folderIconRotation ?: viewModel.state.value.prefs.iconRotation
         return if (icon != null && degrees != 0) {
-            com.supernova.launcher.data.RotatedIconDrawable(icon, degrees)
+            com.supernova.launcher.data.RotatedIconDrawable(
+                icon, degrees, resizeToFit = viewModel.state.value.prefs.allowIconResize
+            )
         } else {
             icon
         }

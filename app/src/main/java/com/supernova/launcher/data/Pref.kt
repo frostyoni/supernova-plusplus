@@ -281,6 +281,7 @@ object Pref {
     val iconNormalization = bool("icon_normalization")
     val iconShadow = bool("icon_shadow")
     val iconRotation = int("icon_rotation", -ICON_ROTATION_MAX..ICON_ROTATION_MAX)
+    val allowIconResize = bool("allow_icon_resize")
     val iconShadowLight = choice("icon_shadow_light", IconShadowLight.entries)
     val iconGlass = choice("icon_glass", IconGlass.entries)
     val iconSwipeIndicator = bool("icon_swipe_indicator")

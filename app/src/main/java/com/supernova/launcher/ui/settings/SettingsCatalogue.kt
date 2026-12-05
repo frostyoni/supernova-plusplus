@@ -1855,6 +1855,12 @@ object SettingsCatalogue {
                     display = { "$it°" },
                     note = { context.getString(R.string.icon_rotation_summary) }
                 ),
+                SettingItem.Toggle(
+                    R.string.allow_icon_resize,
+                    get = { it.allowIconResize },
+                    set = { viewModel.set(Pref.allowIconResize, it) },
+                    subtitle = R.string.allow_icon_resize_summary
+                ),
                 rows.choice(
                     R.string.icon_shadow_light, com.supernova.launcher.data.IconShadowLight.entries,
                     { it.iconShadowLight }, { EnumLabels.of(it) }

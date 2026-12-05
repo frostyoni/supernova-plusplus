@@ -392,6 +392,7 @@ data class LauncherPrefs(
     // its size (ShadowedIconDrawable).
     val iconShadow: Boolean = true,
     val iconRotation: Int = 0,
+    val allowIconResize: Boolean = false,
     val iconShadowLight: IconShadowLight = IconShadowLight.BOTTOM_RIGHT,
     // IconGlass name (OFF/FROSTED/CLEAR/SMOKED): icon backgrounds as glass.
     val iconGlass: IconGlass = IconGlass.OFF,

@@ -5,12 +5,21 @@ import android.graphics.ColorFilter
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 class RotatedIconDrawable(
     private val base: Drawable,
-    private val degrees: Int
+    private val degrees: Int,
+    resizeToFit: Boolean = false
 ) : Drawable() {
-    private val fit = 1f
+    private val fit = if (resizeToFit) {
+        val radians = Math.toRadians(degrees.toDouble())
+        1f / (abs(cos(radians)) + abs(sin(radians))).toFloat()
+    } else {
+        1f
+    }
 
     override fun getIntrinsicWidth(): Int = base.intrinsicWidth
     override fun getIntrinsicHeight(): Int = base.intrinsicHeight

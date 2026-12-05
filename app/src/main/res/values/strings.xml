@@ -301,6 +301,8 @@
     <string name="icon_shadow">Icon shadow</string>
     <string name="icon_rotation">Icon rotation</string>
     <string name="icon_rotation_value">%1$d°</string>
+    <string name="allow_icon_resize">Allow icon resize</string>
+    <string name="allow_icon_resize_summary">Shrink rotated icons enough to keep their corners inside the icon space. Off keeps them full size.</string>
     <string name="edit_change_rotated">Rotated %1$d°</string>
     <string name="icon_rotation_summary">Tilt icons inside their space.</string>
     <string name="icon_shadow_light">Shadow light</string>

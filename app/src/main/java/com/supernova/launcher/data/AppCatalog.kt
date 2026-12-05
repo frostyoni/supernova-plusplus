@@ -43,6 +43,7 @@ class AppCatalog(
     )
     private var iconShape: IconShape = IconShape.SYSTEM
     private var iconRotation: Int = 0
+    private var fitRotatedIcons: Boolean = false
     @Volatile private var iconVersion: Int = 0
     // Decoded once per pref change; render never re-parses the JSON.
     private var customShapeSpec: CustomShapeSpec? = null
@@ -609,10 +610,22 @@ class AppCatalog(
 
     private fun rotated(drawable: Drawable?, own: AppOverride?): Drawable? {
         val degrees = own?.iconRotation ?: iconRotation
-        return if (drawable != null && degrees != 0) RotatedIconDrawable(drawable, degrees) else drawable
+        return if (drawable != null && degrees != 0) {
+            RotatedIconDrawable(drawable, degrees, resizeToFit = fitRotatedIcons)
+        } else {
+            drawable
+        }
     }
 
     fun iconVersion(): Int = iconVersion
+
+    fun applyFitRotatedIcons(value: Boolean) = synchronized(renderLock) {
+        if (fitRotatedIcons == value) return
+        fitRotatedIcons = value
+        iconVersion++
+        iconCache.evictAll()
+        dominantColors.clear()
+    }
 
     fun applyIconRotation(value: Int) = synchronized(renderLock) {
         if (iconRotation == value) return

@@ -186,6 +186,7 @@ class LauncherViewModel(
     private var appliedSizeNormalize: Boolean? = null
     private var appliedShadow: Boolean? = null
     private var appliedRotation: Int? = null
+    private var appliedFitRotatedIcons: Boolean? = null
     private var appliedShadowLight: com.supernova.launcher.data.IconShadowLight? = null
     private var appliedGlass: com.supernova.launcher.data.IconGlass? = null
     // Themed-icon colors depend on the whole palette, so track a signature.
@@ -278,6 +279,7 @@ class LauncherViewModel(
                 val sizeNormalizeChanged = prefs.iconNormalization != appliedSizeNormalize
                 val shadowChanged = prefs.iconShadow != appliedShadow
                 val rotationChanged = prefs.iconRotation != appliedRotation
+                val fitRotatedChanged = prefs.allowIconResize != appliedFitRotatedIcons
                 val shadowLightChanged = prefs.iconShadowLight != appliedShadowLight
                 val glassChanged = prefs.iconGlass != appliedGlass
                 val themedSig = themedIconSignature(prefs)
@@ -290,7 +292,7 @@ class LauncherViewModel(
                 val nightChanged = night != appliedNight
                 val changes = listOf(
                     packChanged, shapeChanged, normalizeChanged, sizeNormalizeChanged, shadowChanged,
-                    rotationChanged, shadowLightChanged, glassChanged, themedChanged, resolutionChanged,
+                    rotationChanged, fitRotatedChanged, shadowLightChanged, glassChanged, themedChanged, resolutionChanged,
                     largeResolutionChanged, nightChanged
                 )
                 if (changes.none { it }) return@collect
@@ -303,6 +305,7 @@ class LauncherViewModel(
                 appliedSizeNormalize = prefs.iconNormalization
                 appliedShadow = prefs.iconShadow
                 appliedRotation = prefs.iconRotation
+                appliedFitRotatedIcons = prefs.allowIconResize
                 appliedShadowLight = prefs.iconShadowLight
                 appliedGlass = prefs.iconGlass
                 appliedThemedSig = themedSig
@@ -325,6 +328,7 @@ class LauncherViewModel(
                     }
                     if (shadowChanged) catalog.applyIconShadow(prefs.iconShadow)
                     if (rotationChanged) catalog.applyIconRotation(prefs.iconRotation)
+                    if (fitRotatedChanged) catalog.applyFitRotatedIcons(prefs.allowIconResize)
                     if (shadowLightChanged) catalog.applyIconShadowLight(prefs.iconShadowLight)
                     if (glassChanged) {
                         catalog.applyIconGlass(prefs.iconGlass)
@@ -332,7 +336,7 @@ class LauncherViewModel(
                     if (resolutionChanged) catalog.applyIconResolution(resolution)
                     if (largeResolutionChanged) catalog.applyLargeIconResolution(largeResolution)
                     lookChanged || packChanged || shapeChanged || normalizeChanged ||
-                        sizeNormalizeChanged || shadowChanged || rotationChanged ||
+                        sizeNormalizeChanged || shadowChanged || rotationChanged || fitRotatedChanged ||
                         shadowLightChanged || glassChanged || resolutionChanged || largeResolutionChanged
                 }
                 // The first emission is the startup configuration: it applies
