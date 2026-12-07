@@ -41,6 +41,17 @@ class LauncherPreferences(private val context: Context) {
         private const val SMART_ID_PREFIX = "smart:"
         const val MAX_RECENT_SEARCHES = 8
 
+        // updateDrawerGroups inside an edit that writes more than the groups.
+        internal fun editDrawerGroups(
+            prefs: MutablePreferences,
+            transform: (List<DrawerGroup>) -> List<DrawerGroup>
+        ) {
+            val stored = prefs[Pref.drawerGroups.key].orEmpty()
+            val undecodable = stored.filter { DrawerGroup.decode(it) == null }
+            val groups = stored.mapNotNull { DrawerGroup.decode(it) }
+            prefs[Pref.drawerGroups.key] = (undecodable + transform(groups).map { it.encode() }).toSet()
+        }
+
         // Every LauncherPrefs field to its key (see Pref), so a setting that
         // reads also restores. homePromptShown and the other gate flags are
         // device-local state, not settings, and stay out of both.
@@ -121,12 +132,7 @@ class LauncherPreferences(private val context: Context) {
     // checklist quickly and the second save, built on a copy without the
     // first app, took it back out. Entries that don't decode are kept.
     suspend fun updateDrawerGroups(transform: (List<DrawerGroup>) -> List<DrawerGroup>) {
-        context.supernovaStore.edit { prefs ->
-            val stored = prefs[Pref.drawerGroups.key].orEmpty()
-            val undecodable = stored.filter { DrawerGroup.decode(it) == null }
-            val groups = stored.mapNotNull { DrawerGroup.decode(it) }
-            prefs[Pref.drawerGroups.key] = (undecodable + transform(groups).map { it.encode() }).toSet()
-        }
+        context.supernovaStore.edit { prefs -> editDrawerGroups(prefs, transform) }
     }
 
     suspend fun setGestureBinding(gesture: String, encoded: String) {
