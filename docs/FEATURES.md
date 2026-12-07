@@ -98,8 +98,8 @@ edges known · **dropped** = considered and deliberately not done.
   touch point, retract toward the nearest corner, and give every row an icon:
   outlined launcher glyphs at menu-text tint, app/store art in full colour.
   The shortcut/app menu calls and choice menus share the same motion; folder
-  windows and the Pages sheet keep their existing behaviour. **Bordered** is
-  available alongside Block, Pills and Android 12.
+  windows and the Pages sheet keep their existing behaviour. A popup border
+  colour is available in Style → Popup menu → Border.
 
 - **Icon rotation and light direction** — *stable*. Global and per-icon rotation, kept full-size by default with an optional **Allow icon resize** fit, and five shadow light directions. Applies to apps, shortcuts and placed folders; each Edit preserves its own value.
 - **Action picker** — *stable*. Launch any app activity, Apply a scene, Open Scenes, and reorder optional popup rows from Settings → Popup menu rows.

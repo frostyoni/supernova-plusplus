@@ -51,7 +51,7 @@ object StylePickerSheet {
         "#FF43A047", "#FF00ACC1", "#FF1E88E5", "#FF8E24AA"
     )
 
-    private enum class Slot { SURFACE, TEXT, ACCENT }
+    private enum class Slot { SURFACE, TEXT, ACCENT, BORDER }
 
     // The home bar's opacity is on its own page, with its radius.
     private val OPACITY_SURFACES = setOf(
@@ -108,6 +108,7 @@ object StylePickerSheet {
             Slot.SURFACE -> style.surface
             Slot.TEXT -> style.text
             Slot.ACCENT -> style.accent
+            Slot.BORDER -> style.border
         }
 
         fun setActiveSpec(spec: ColorSpec) {
@@ -115,6 +116,7 @@ object StylePickerSheet {
                 Slot.SURFACE -> style.copy(surface = spec)
                 Slot.TEXT -> style.copy(text = spec)
                 Slot.ACCENT -> style.copy(accent = spec)
+                Slot.BORDER -> style.copy(border = spec)
             }
         }
 
@@ -142,6 +144,13 @@ object StylePickerSheet {
             )
             binding.stripText.setTextColor(resolved.text)
             stripDot.setColor(resolved.accent)
+            binding.stripSurface.foreground = resolved.borderColor?.let { color ->
+                GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT)
+                    cornerRadius = context.dp(14).toFloat()
+                    setStroke(context.dp(1), color)
+                }
+            }
         }
 
         lateinit var renderSwatches: () -> Unit
@@ -154,6 +163,7 @@ object StylePickerSheet {
                 Slot.SURFACE -> resolved.surface
                 Slot.TEXT -> resolved.text
                 Slot.ACCENT -> resolved.accent
+                Slot.BORDER -> resolved.borderColor ?: resolved.text
             }
             custom.show(color or OPAQUE)
         }
@@ -197,6 +207,7 @@ object StylePickerSheet {
             Slot.SURFACE -> R.id.slotSurface
             Slot.TEXT -> R.id.slotText
             Slot.ACCENT -> R.id.slotAccent
+            Slot.BORDER -> R.id.slotBorder
         }
 
         fun renderSlotButtons() {
@@ -344,6 +355,8 @@ object StylePickerSheet {
             binding.opacityRow.visibility = android.view.View.GONE
         }
 
+        binding.slotBorder.visibility =
+            if (surfaceId == SurfaceId.POPUP) android.view.View.VISIBLE else android.view.View.GONE
         if (surfaceId == SurfaceId.HOME) {
             // A background behind the icons: a color and how much of the
             // wallpaper it hides, and nothing that needs text.

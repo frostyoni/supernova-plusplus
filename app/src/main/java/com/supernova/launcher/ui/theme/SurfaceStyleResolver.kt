@@ -14,6 +14,8 @@ class ResolvedSurface(
     val surface: Int,
     val text: Int,
     val accent: Int,
+    // A border colour, or null when the surface has no border.
+    val borderColor: Int? = null,
     // [topLeft, topRight, bottomRight, bottomLeft] in dp, or null for the
     // surface's built-in shape.
     val cornerRadiiDp: FloatArray?,
@@ -145,6 +147,7 @@ object Styles {
                 text = autoText(styledText, surfaceBase, alpha, textFor, style.minContrast)
                     ?: Contrast.ensure(styledText ?: defaultText, surfaceBase, style.minContrast),
                 accent = colorFor(style.accent, palette) ?: defaultAccent,
+                borderColor = colorFor(style.border, palette),
                 // Only the folder window has a radius, on the Folders page. One
                 // an older Style tab stored for another surface goes unread.
                 cornerRadiiDp = style.cornerRadii?.takeIf { id == SurfaceId.FOLDER }?.let { radii ->

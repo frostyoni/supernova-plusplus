@@ -95,6 +95,14 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/style_slot_accent" />
+            <Button
+                android:id="@+id/slotBorder"
+                style="@style/Widget.Supernova.Button.Segment"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:visibility="gone"
+                android:text="@string/style_slot_border" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
         <!-- Opacity, then minimum contrast, over the color rows. -->

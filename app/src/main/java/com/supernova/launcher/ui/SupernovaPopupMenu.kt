@@ -85,8 +85,7 @@ object PopupRows {
 enum class PopupMenuStyle {
     BLOCK,
     PILLS,
-    ANDROID12,
-    BORDER;
+    ANDROID12;
 
     // "Visually group shortcuts" splits a group into tiles; pills are
     // one row each already, so there it has nothing to do.
@@ -127,7 +126,7 @@ class SupernovaPopupMenu(
     private val textColor = surface.text
     private val subTextColor = (0xB3 shl 24) or (surface.text and 0xFFFFFF)
     private val dividerColor = (0x33 shl 24) or (surface.text and 0xFFFFFF)
-    private val borderColor = (BORDER_ALPHA shl 24) or (surface.text and 0xFFFFFF)
+    private val borderColor = surface.borderColor
 
     private val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -135,7 +134,7 @@ class SupernovaPopupMenu(
         when (style) {
             // Pills carry the surface per row; the container stays bare.
             PopupMenuStyle.PILLS -> setPadding(0, 0, 0, 0)
-            PopupMenuStyle.BLOCK, PopupMenuStyle.ANDROID12, PopupMenuStyle.BORDER -> {
+            PopupMenuStyle.BLOCK, PopupMenuStyle.ANDROID12 -> {
                 // Rows and action buttons carry their own padding; the card
                 // itself is only the surface behind them.
                 setPadding(0, 0, 0, 0)
@@ -170,12 +169,12 @@ class SupernovaPopupMenu(
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
-        if (style == PopupMenuStyle.BORDER) {
+        if (borderColor != null && style != PopupMenuStyle.PILLS) {
             // Draw the outline above the rows: a background stroke on a
             // clipped scroll container can disappear under the content.
             foreground = GradientDrawable().apply {
                 setColor(android.graphics.Color.TRANSPARENT)
-                cornerRadius = context.dp(20).toFloat()
+                cornerRadius = context.dp(if (style == PopupMenuStyle.ANDROID12) 28 else 20).toFloat()
                 setStroke(context.dp(POPUP_BORDER_DP), borderColor)
             }
         }
@@ -300,6 +299,12 @@ class SupernovaPopupMenu(
         buttons.forEachIndexed { index, button -> actionStrips[index / perRow].addView(button) }
     }
 
+    private fun pillBackground(): GradientDrawable = GradientDrawable().apply {
+        setColor(surfaceColor)
+        cornerRadius = context.dp(24).toFloat()
+        borderColor?.let { setStroke(context.dp(POPUP_BORDER_DP), it) }
+    }
+
     // An action as an icon alone: its name is its tooltip (held) and what a
     // screen reader says.
     private fun addActionIcon(label: CharSequence, @DrawableRes icon: Int, onClick: () -> Unit) {
@@ -308,10 +313,7 @@ class SupernovaPopupMenu(
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 0)
             if (style == PopupMenuStyle.PILLS) {
-                background = GradientDrawable().apply {
-                    setColor(surfaceColor)
-                    cornerRadius = context.dp(24).toFloat()
-                }
+                background = pillBackground()
                 elevation = ELEVATION_DP * density
             }
             layoutParams = LinearLayout.LayoutParams(
@@ -568,10 +570,7 @@ class SupernovaPopupMenu(
                 context.dp(MenuIcon.ROW_END_DP), context.dp(vPad)
             )
             if (style == PopupMenuStyle.PILLS) {
-                background = GradientDrawable().apply {
-                    setColor(surfaceColor)
-                    cornerRadius = context.dp(24).toFloat()
-                }
+                background = pillBackground()
                 clipToOutline = true
                 elevation = ELEVATION_DP * density
             }
@@ -637,7 +636,6 @@ class SupernovaPopupMenu(
         private const val ELEVATION_DP = 8
         private const val SHADOW_PAD_DP = 22
         private const val POPUP_BORDER_DP = 1
-        private const val BORDER_ALPHA = 0xAA
         // The action icons: a 48dp touch target round a 20dp glyph, five a row.
         private const val ACTION_ICON_DP = 48
         private const val ACTION_ICON_PAD_DP = 14

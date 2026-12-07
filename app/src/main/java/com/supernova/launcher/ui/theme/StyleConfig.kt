@@ -37,6 +37,8 @@ data class SurfaceStyle(
     val surface: ColorSpec = ColorSpec(),
     val text: ColorSpec = ColorSpec(),
     val accent: ColorSpec = ColorSpec(),
+    // A border colour; default means no border. Width is one dp.
+    val border: ColorSpec = ColorSpec(),
     // null = keep the surface's legacy/default opacity.
     val alpha: Float? = null,
     // Corner radii in dp, [topLeft, topRight, bottomRight, bottomLeft];
@@ -47,7 +49,7 @@ data class SurfaceStyle(
     val minContrast: Int? = null
 ) {
     fun isEmpty(): Boolean =
-        surface.isDefault && text.isDefault && accent.isDefault &&
+        surface.isDefault && text.isDefault && accent.isDefault && border.isDefault &&
             alpha == null && cornerRadii == null && minContrast == null
 }
 
