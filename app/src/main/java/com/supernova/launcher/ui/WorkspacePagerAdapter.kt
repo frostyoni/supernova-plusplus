@@ -357,6 +357,20 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
         val items = pageItems
             .sortedBy { it.id }
             .joinToString(";") { itemSignature(state, it) }
+        return "$items|$stack|$common"
+    }
+
+    private fun itemSignature(state: LauncherUiState, item: LauncherItem): String =
+        "${item.id}:${item.hashCode()}:" +
+            stackSignature(item) +
+            PausedIcon.mark(state, item.userSerial) +
+            FolderIconDrawable.customIconKey(item) +
+            (if (item.itemType == ItemType.FOLDER) folderSignature(state, item.id) else "")
+
+    private fun itemViewSignature(state: LauncherUiState, item: LauncherItem, common: String): String =
+        itemSignature(state, item) + "|" + common
+
+    private fun commonSignature(state: LauncherUiState): String {
         val prefs = state.prefs
         return "${prefs.gridRows}x${prefs.gridCols}|${prefs.iconScale}|" +
             "${prefs.showLabels}|${prefs.subgrid}|${prefs.desktopPaddingH},${prefs.desktopPaddingV}|" +
