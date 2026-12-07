@@ -139,15 +139,11 @@ class SupernovaPopupMenu(
                 // Rows and action buttons carry their own padding; the card
                 // itself is only the surface behind them.
                 setPadding(0, 0, 0, 0)
-                val card = com.supernova.launcher.ui.theme.SurfaceShapes.background(
+                background = com.supernova.launcher.ui.theme.SurfaceShapes.background(
                     surface.surface,
                     null,
                     context.dp(if (style == PopupMenuStyle.ANDROID12) 28 else 20).toFloat()
                 )
-                if (style == PopupMenuStyle.BORDER && card is GradientDrawable) {
-                    card.setStroke(context.dp(POPUP_BORDER_DP), borderColor)
-                }
-                background = card
                 clipToOutline = true
             }
         }
@@ -174,6 +170,15 @@ class SupernovaPopupMenu(
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
+        if (style == PopupMenuStyle.BORDER) {
+            // Draw the outline above the rows: a background stroke on a
+            // clipped scroll container can disappear under the content.
+            foreground = GradientDrawable().apply {
+                setColor(android.graphics.Color.TRANSPARENT)
+                cornerRadius = context.dp(20).toFloat()
+                setStroke(context.dp(POPUP_BORDER_DP), borderColor)
+            }
+        }
     }
 
     // A transparent gutter for the shadow to fall into. The popup window is
@@ -632,7 +637,7 @@ class SupernovaPopupMenu(
         private const val ELEVATION_DP = 8
         private const val SHADOW_PAD_DP = 22
         private const val POPUP_BORDER_DP = 1
-        private const val BORDER_ALPHA = 0x66
+        private const val BORDER_ALPHA = 0xAA
         // The action icons: a 48dp touch target round a 20dp glyph, five a row.
         private const val ACTION_ICON_DP = 48
         private const val ACTION_ICON_PAD_DP = 14
