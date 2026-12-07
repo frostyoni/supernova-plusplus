@@ -400,6 +400,21 @@
                     android:layout_marginStart="@dimen/space_ms" />
             </LinearLayout>
 
+            <!-- Folders only: which member a swipe-to-open tap launches. -->
+            <LinearLayout
+                android:id="@+id/folderOpenItemRow"
+                android:visibility="gone"
+                style="@style/SheetRow">
+
+                <TextView
+                    style="@style/SheetRowTitle"
+                    android:text="@string/folder_open_item" />
+
+                <TextView
+                    android:id="@+id/folderOpenItemValue"
+                    style="@style/SheetRowValue" />
+            </LinearLayout>
+
             <!-- Per-item swipe gestures. Shown only when editing a placed
                  workspace item (drawer edits are app-level and have no swipe
                  target). -->
