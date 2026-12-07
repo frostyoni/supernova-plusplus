@@ -85,7 +85,8 @@ object PopupRows {
 enum class PopupMenuStyle {
     BLOCK,
     PILLS,
-    ANDROID12;
+    ANDROID12,
+    BORDER;
 
     // "Visually group shortcuts" splits a group into tiles; pills are
     // one row each already, so there it has nothing to do.
@@ -126,6 +127,7 @@ class SupernovaPopupMenu(
     private val textColor = surface.text
     private val subTextColor = (0xB3 shl 24) or (surface.text and 0xFFFFFF)
     private val dividerColor = (0x33 shl 24) or (surface.text and 0xFFFFFF)
+    private val borderColor = (BORDER_ALPHA shl 24) or (surface.text and 0xFFFFFF)
 
     private val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -133,15 +135,19 @@ class SupernovaPopupMenu(
         when (style) {
             // Pills carry the surface per row; the container stays bare.
             PopupMenuStyle.PILLS -> setPadding(0, 0, 0, 0)
-            PopupMenuStyle.BLOCK, PopupMenuStyle.ANDROID12 -> {
+            PopupMenuStyle.BLOCK, PopupMenuStyle.ANDROID12, PopupMenuStyle.BORDER -> {
                 // Rows and action buttons carry their own padding; the card
                 // itself is only the surface behind them.
                 setPadding(0, 0, 0, 0)
-                background = com.supernova.launcher.ui.theme.SurfaceShapes.background(
+                val card = com.supernova.launcher.ui.theme.SurfaceShapes.background(
                     surface.surface,
                     null,
                     context.dp(if (style == PopupMenuStyle.ANDROID12) 28 else 20).toFloat()
                 )
+                if (style == PopupMenuStyle.BORDER && card is GradientDrawable) {
+                    card.setStroke(context.dp(POPUP_BORDER_DP), borderColor)
+                }
+                background = card
                 clipToOutline = true
             }
         }
@@ -625,6 +631,8 @@ class SupernovaPopupMenu(
         // gutter is transparent and may hang off the screen.
         private const val ELEVATION_DP = 8
         private const val SHADOW_PAD_DP = 22
+        private const val POPUP_BORDER_DP = 1
+        private const val BORDER_ALPHA = 0x66
         // The action icons: a 48dp touch target round a 20dp glyph, five a row.
         private const val ACTION_ICON_DP = 48
         private const val ACTION_ICON_PAD_DP = 14

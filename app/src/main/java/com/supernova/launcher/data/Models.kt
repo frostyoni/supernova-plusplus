@@ -597,7 +597,7 @@ data class LauncherPrefs(
     // The menu's own actions (Remove, Widgets, App info...) as one row of
     // icons, named by their tooltips, instead of a labelled row each.
     val popupActionIcons: Boolean = false,
-    // Long-press menu layout (ui/PopupMenuStyle name): BLOCK/PILLS/ANDROID12.
+    // Long-press menu layout (ui/PopupMenuStyle name): BLOCK/PILLS/ANDROID12/BORDER.
     val popupStyle: PopupMenuStyle = PopupMenuStyle.BLOCK,
     // Optional popup rows (ui/SupernovaPopupMenu PopupRows tokens, comma
     // joined). "" = defaults; "NONE" = explicitly none.

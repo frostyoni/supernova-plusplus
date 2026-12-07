@@ -59,10 +59,10 @@ object AppLanguage {
         return locale.getDisplayName(locale).replaceFirstChar { it.titlecase(locale) }
     }
 
-    // Settings offers the choice on Android 12 and older only: 13 and
-    // later have it in the phone's own app settings (App language), from
-    // the generated locale config.
-    val offered: Boolean get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+    // Offered on every version. Android 13+ also exposes the generated
+    // locale config in the phone's app settings; this row is the in-app way
+    // to reach the same choice.
+    val offered: Boolean get() = true
 
     // Puts Supernova in `tag`, or back on the phone's language for null.
     // AppCompat makes every open screen again in it.

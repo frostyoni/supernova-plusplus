@@ -98,13 +98,15 @@ edges known · **dropped** = considered and deliberately not done.
   touch point, retract toward the nearest corner, and give every row an icon:
   outlined launcher glyphs at menu-text tint, app/store art in full colour.
   The shortcut/app menu calls and choice menus share the same motion; folder
-  windows and the Pages sheet keep their existing behaviour.
+  windows and the Pages sheet keep their existing behaviour. **Bordered** is
+  available alongside Block, Pills and Android 12.
 
 - **Icon rotation and light direction** — *stable*. Global and per-icon rotation, kept full-size by default with an optional **Allow icon resize** fit, and five shadow light directions. Applies to apps, shortcuts and placed folders; each Edit preserves its own value.
 - **Action picker** — *stable*. Launch any app activity, Apply a scene, Open Scenes, and reorder optional popup rows from Settings → Popup menu rows.
 - **App states** — optional suspended/system-app visibility, muted suspended entries and guarded launching.
 - **Scenes** — time/day schedules can require charging, battery-full/not-charging and a calendar keyword. All selected conditions must match.
-- **Languages** — eight locale resources with Android 13+ per-app language via generated locale config.
+- **Languages** — nine locale resources, an in-app picker on every Android
+  version, and Android 13+ per-app language via the generated locale config.
 - **Local bangs** — `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`, plus `!settings` and `!scenes`.
 
 

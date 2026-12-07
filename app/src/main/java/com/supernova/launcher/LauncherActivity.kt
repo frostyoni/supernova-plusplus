@@ -4709,7 +4709,7 @@ class LauncherActivity :
         member: LauncherItem,
         applied: (com.supernova.launcher.data.LauncherModel) -> Unit
     ) {
-        menu.addRow(getString(R.string.remove_from_folder), R.drawable.ic_action_home) {
+        menu.addRow(getString(R.string.remove_from_folder), R.drawable.ic_menu_home) {
             placeTapped(pageForFolderMembers(folder)) { spot ->
                 val before = viewModel.state.value.model
                 // The move a drag onto that free cell makes, so a folder

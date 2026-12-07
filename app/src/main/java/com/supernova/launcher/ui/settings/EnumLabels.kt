@@ -370,6 +370,7 @@ object EnumLabels {
         com.supernova.launcher.ui.PopupMenuStyle.BLOCK -> R.string.popup_style_block
         com.supernova.launcher.ui.PopupMenuStyle.PILLS -> R.string.popup_style_pills
         com.supernova.launcher.ui.PopupMenuStyle.ANDROID12 -> R.string.popup_style_android12
+        com.supernova.launcher.ui.PopupMenuStyle.BORDER -> R.string.popup_style_border
     }
 
     @StringRes
