@@ -129,7 +129,7 @@ class SupernovaPopupMenu(
 
     private val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        minimumWidth = context.dp(216)
+        minimumWidth = context.dp(ACTION_ICON_DP * MIN_ACTION_COLUMNS)
         when (style) {
             // Pills carry the surface per row; the container stays bare.
             PopupMenuStyle.PILLS -> setPadding(0, 0, 0, 0)
@@ -625,10 +625,11 @@ class SupernovaPopupMenu(
         // gutter is transparent and may hang off the screen.
         private const val ELEVATION_DP = 8
         private const val SHADOW_PAD_DP = 22
-        // The action icons: a 48dp touch target round a 24dp glyph, five a row.
+        // The action icons: a 48dp touch target round a 20dp glyph, five a row.
         private const val ACTION_ICON_DP = 48
-        private const val ACTION_ICON_PAD_DP = 12
+        private const val ACTION_ICON_PAD_DP = 14
         private const val ACTION_ICONS_PER_ROW = 5
+        private const val MIN_ACTION_COLUMNS = 3
         private const val NOTIFICATION_ICON_DP = 18
         // How far the shortcut card and tile groups sit in from the edge.
         private const val GROUP_INSET_DP = 8
