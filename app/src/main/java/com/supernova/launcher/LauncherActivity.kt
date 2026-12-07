@@ -4070,7 +4070,10 @@ class LauncherActivity :
             return menu
         }
 
-        menu.show(anchor, menuTouchX)
+        // A home icon's menu hangs off the icon's cell, not the finger: a
+        // long press often lands near the middle of a wide cell, which put
+        // the card well to the right of the icon it belongs to.
+        menu.show(anchor)
         return menu
     }
 
