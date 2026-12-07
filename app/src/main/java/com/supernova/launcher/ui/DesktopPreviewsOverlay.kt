@@ -269,12 +269,12 @@ class DesktopPreviewsOverlay(
         }
         // Prefer a live page view for the page in the pager's window; the
         // small cache is for pages that have been visited but are no longer
-        // attached.
-        val preview = if (host.pageViewFor(page) != null) {
-            capturePage(page, tileHeight)
-        } else {
-            host.pagePreview(page)
-        }
+        // attached. Copy a cached bitmap: a page move/removal recycles the
+        // cache while this sheet is still showing, and an ImageView must not
+        // hold a bitmap the cache owns.
+        val livePreview = if (host.pageViewFor(page) != null) capturePage(page, tileHeight) else null
+        val preview = livePreview ?: host.pagePreview(page)?.copy(Bitmap.Config.ARGB_8888, false)
+        if (preview != null && preview !== livePreview) previews[page] = preview
         if (preview != null) {
             tile.addView(
                 ImageView(context).apply {
