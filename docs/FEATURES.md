@@ -17,6 +17,11 @@ edges known · **dropped** = considered and deliberately not done.
   The action is only offered on folder icons; home gestures and standalone action
   icons cannot select it.
 
+- **Folder open item** — *new*. A placed folder's Edit has **Open item**:
+  First, Second, Last, or a custom 1-based number (negative means Last).
+  It applies when Swipe to open folder taps through. An out-of-range position
+  falls back to First; an empty folder still opens its window.
+
 - **Nested folder motion** — *new*. The parent card can zoom out, dim, tilt and
   blur while a subfolder is open. Tilt anchors bottom-left for right-handed layouts and bottom-right for
   left-handed ones, snapping to the nearest bottom corner near a screen edge; the controls live under
@@ -49,6 +54,20 @@ edges known · **dropped** = considered and deliberately not done.
   card already sits below the status bar); the card is sized by its list and
   stops above the keyboard instead of being a screen-tall box. The immersive
   style keeps upstream's navigation-button strip.
+
+## Pages
+
+- **Up to 100 pages** — *new*. The desktop supports 100 pages. The indicator
+  stays tappable dots up to 10 pages; past that it becomes a compact
+  `current / total` pill.
+- **Pages sheet** — *new*. Tap the pill, or use the Desktop previews action,
+  for a scrollable sheet with a number strip and two-column page tiles. Tiles
+  open a page; their menu sets the home page, moves it left/right or removes
+  it. An Add page tile sits at the end and is disabled at the limit.
+- **Previews are bounded** — *new*. A tile draws a small preview only for a page
+  the pager has actually visited; the rest are numbered placeholders. The
+  cache holds 12 small bitmaps, so opening the sheet never keeps 100 page views
+  or full-size previews alive.
 
 ## Page transitions
 

@@ -35,12 +35,16 @@ class DesktopPreviewsOverlay(
     private val host: Host
 ) {
 
+    @Suppress("TooManyFunctions")
     interface Host {
         fun pageCount(): Int
         fun currentPage(): Int
         fun defaultPage(): Int
         // The live view rendering this page, when the pager still has one.
         fun pageViewFor(page: Int): View?
+        // A small preview captured when the page was last in view; null for a
+        // page never visited.
+        fun pagePreview(page: Int): Bitmap?
         fun accentColor(): Int
         fun jumpToPage(page: Int)
         fun addPage()
@@ -241,7 +245,7 @@ class DesktopPreviewsOverlay(
         flushRow()
     }
 
-    @Suppress("LongMethod", "LongParameterList")
+    @Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
     private fun buildTile(
         page: Int,
         pages: Int,
@@ -263,7 +267,14 @@ class DesktopPreviewsOverlay(
                 dismiss()
             }
         }
-        val preview = capturePage(page, tileHeight)
+        // Prefer a live page view for the page in the pager's window; the
+        // small cache is for pages that have been visited but are no longer
+        // attached.
+        val preview = if (host.pageViewFor(page) != null) {
+            capturePage(page, tileHeight)
+        } else {
+            host.pagePreview(page)
+        }
         if (preview != null) {
             tile.addView(
                 ImageView(context).apply {

@@ -20,6 +20,7 @@ Download the latest APK from [Releases](https://github.com/frostyoni/supernova-p
 ## What it adds
 
 - **Scenes** — save a whole home setup: pages, folders, widgets, wallpaper and safe settings. Apply it manually or on a weekday/time schedule.
+- **Up to 100 pages** — tappable dots up to 10 pages, then a compact page pill that opens a two-column Pages sheet with previews, add, remove, reorder and home-page controls.
 - **Custom page transitions** — a visual builder, validated JSON, a full-screen editor and a copyable prompt for an external AI. Nothing is sent from the app.
 - **Nested folders** — open folders inside folders, with stacked folder windows and parent zoom, dim, tilt and blur.
 - **Widgets** — stacks, pop-up widgets, per-widget styling and a native Device status widget.

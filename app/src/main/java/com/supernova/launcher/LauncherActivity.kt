@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
@@ -638,6 +639,21 @@ class LauncherActivity :
         }
     }
 
+    // Small previews of pages the pager has actually shown. The Pages sheet
+    // can then draw a real thumbnail for a visited page without keeping 100
+    // full page views alive. Evicted bitmaps are recycled here.
+    private val pagePreviewCache = object : java.util.LinkedHashMap<Int, Bitmap>(
+        PAGE_PREVIEW_CACHE_INITIAL,
+        PAGE_PREVIEW_CACHE_LOAD,
+        true
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Bitmap>): Boolean {
+            if (size <= PAGE_PREVIEW_CACHE) return false
+            eldest.value.recycle()
+            return true
+        }
+    }
+
     // Desktop previews overlay (DESKTOP_PREVIEWS action). Lazy: costs nothing
     // until the action first runs; views exist only while shown.
     private val desktopPreviews by lazy {
@@ -646,6 +662,7 @@ class LauncherActivity :
             override fun currentPage(): Int = viewModel.state.value.currentPage
             override fun defaultPage(): Int = viewModel.state.value.model.defaultPage
             override fun pageViewFor(page: Int): View? = attachedPageView(page)
+            override fun pagePreview(page: Int): Bitmap? = pagePreviewCache[page]
             override fun accentColor(): Int =
                 ThemeEngine.accentColor(this@LauncherActivity, viewModel.state.value.prefs.accentColor)
             override fun jumpToPage(page: Int) {
@@ -661,6 +678,7 @@ class LauncherActivity :
             }
             override fun removePage(page: Int) {
                 if (com.supernova.launcher.ui.DesktopLock.refused(this@LauncherActivity, viewModel)) return
+                clearPagePreviews()
                 if (viewModel.workspaceItems(page).isEmpty()) {
                     viewModel.removePage(page)
                 } else {
@@ -670,6 +688,7 @@ class LauncherActivity :
             }
             override fun movePage(from: Int, to: Int) {
                 if (com.supernova.launcher.ui.DesktopLock.refused(this@LauncherActivity, viewModel)) return
+                clearPagePreviews()
                 viewModel.movePage(from, to)
                 refreshPreviewsSoon()
             }
@@ -1011,6 +1030,7 @@ class LauncherActivity :
         // It takes itself off once the dock has settled; a destroy can come
         // first, and the window it is on may be handed to the next instance.
         if (::binding.isInitialized) binding.root.viewTreeObserver.removeOnPreDrawListener(dockChromeWatch)
+        clearPagePreviews()
         super.onDestroy()
     }
 
@@ -1540,6 +1560,7 @@ class LauncherActivity :
                 setPageHardwareLayers(!idle && appliedScrollEffect != ScrollEffect.NONE)
                 if (idle) {
                     workspaceAdapter.onPagerIdle(binding.workspacePager)
+                    cachePagePreviews(workspaceAdapter.realPage(binding.workspacePager.currentItem))
                     removeEmptyPages()
                 }
             }
@@ -4333,6 +4354,7 @@ class LauncherActivity :
     // has gone, `onUndo` once Undo is tapped.
     private fun removePageWithUndo(page: Int, onUndo: () -> Unit = {}, onRemoved: () -> Unit = {}) {
         val count = workspaceAdapter.realPageCount
+        clearPagePreviews()
         viewModel.removePageWithItems(page) { removed ->
             onRemoved()
             removed.widgets.forEach(widgets::onWidgetItemRemoved)
@@ -4344,6 +4366,7 @@ class LauncherActivity :
             val snackbar = Snackbar.make(binding.root, R.string.page_removed, UNDO_DURATION_MS)
                 .setAction(R.string.undo) {
                     viewModel.restorePage(removed)
+                    clearPagePreviews()
                     followRemovedPages(count, removed.page)
                     onUndo()
                 }
@@ -6197,6 +6220,40 @@ class LauncherActivity :
         return taken
     }
 
+    // Page indices shift when a page is removed or moved, so previews cached
+    // by index cannot be trusted afterwards.
+    private fun clearPagePreviews() {
+        pagePreviewCache.values.forEach { it.recycle() }
+        pagePreviewCache.clear()
+    }
+
+    // Refresh the small previews for a page and its neighbours after the pager
+    // settles. Only attached views are drawn; other pages keep their last
+    // preview until visited again.
+    private fun cachePagePreviews(page: Int) {
+        if (!::workspaceAdapter.isInitialized) return
+        binding.root.post {
+            for (candidate in listOf(page - 1, page, page + 1)) {
+                val view = attachedPageView(candidate)
+                if (candidate in 0 until workspaceAdapter.realPageCount && view != null) {
+                    cachePagePreview(candidate, view)
+                }
+            }
+        }
+    }
+
+    private fun cachePagePreview(page: Int, view: View) {
+        if (view.width <= 0 || view.height <= 0) return
+        val width = dp(PAGE_PREVIEW_WIDTH_DP)
+        val height = (width.toFloat() * view.height / view.width).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.scale(width / view.width.toFloat(), height / view.height.toFloat())
+        runLogged("cache page preview") { view.draw(canvas) }
+        pagePreviewCache[page]?.recycle()
+        pagePreviewCache[page] = bitmap
+    }
+
     // The live view rendering this page, when the pager still has one: with
     // infinite scroll, the copy nearest the one in view.
     private fun attachedPageView(page: Int): View? {
@@ -6243,6 +6300,7 @@ class LauncherActivity :
                 override fun animationMs(baseMs: Long): Long =
                     Animations.duration(viewModel.state.value.prefs, baseMs)
                 override fun commit(from: Int, to: Int, done: () -> Unit) {
+                    clearPagePreviews()
                     val before = viewModel.state.value.model
                     viewModel.movePage(from, to)
                     lifecycleScope.launch {
@@ -6297,6 +6355,7 @@ class LauncherActivity :
                     val count = workspaceAdapter.realPageCount
                     val follow = { followRemovedPages(count - 1, (page - 1).coerceAtLeast(0)) }
                     if (viewModel.workspaceItems(page).isEmpty()) {
+                        clearPagePreviews()
                         viewModel.removePage(page, follow)
                     } else {
                         removePageWithUndo(page) { follow() }
@@ -6481,6 +6540,11 @@ class LauncherActivity :
         // How long a folder member action waits for its change to be saved.
         private const val FOLDER_SAVE_WAIT_MS = 1_000L
         private const val PAGE_REBIND_WAIT_MS = 100L
+        // Pages sheet previews: a small cache for pages actually visited.
+        private const val PAGE_PREVIEW_CACHE = 12
+        private const val PAGE_PREVIEW_CACHE_INITIAL = 8
+        private const val PAGE_PREVIEW_CACHE_LOAD = 0.75f
+        private const val PAGE_PREVIEW_WIDTH_DP = 240
         // How long the window must have held focus for a home press to count
         // as made on the home screen.
         private const val HOME_FOCUS_SETTLE_MS = 100L
