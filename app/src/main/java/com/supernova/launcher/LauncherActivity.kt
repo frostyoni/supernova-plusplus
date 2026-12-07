@@ -3434,7 +3434,7 @@ class LauncherActivity :
                 widgets.restoreBuiltInSearchBar()
             }
         }
-        menu.addRow(getString(R.string.search_bar_settings), R.drawable.ic_tab_settings) {
+        menu.addRow(getString(R.string.search_bar_settings), R.drawable.ic_menu_settings) {
             startActivity(
                 Intent(this, SettingsActivity::class.java)
                     .putExtra(SettingsActivity.EXTRA_OPEN_SEARCH_BAR, true)
@@ -3465,7 +3465,7 @@ class LauncherActivity :
                 if (!text.isNullOrBlank()) drawer.pasteIntoSearch(text)
             }
         }
-        menu.addRow(getString(R.string.search_bar_settings), R.drawable.ic_tab_settings) {
+        menu.addRow(getString(R.string.search_bar_settings), R.drawable.ic_menu_settings) {
             startActivity(
                 Intent(this, SettingsActivity::class.java)
                     .putExtra(SettingsActivity.EXTRA_SECTION_TITLE_RES, R.string.drawer_search_bar)
@@ -3580,7 +3580,7 @@ class LauncherActivity :
     // a row of icons (popupActionIcons); the smaller menus keep their labels.
     private fun newItemPopup(forItem: Boolean = false): SupernovaPopupMenu {
         val menu = SupernovaPopupMenu(
-            this, popupSurface(), Animations.enabled(viewModel.state.value.prefs),
+            this, popupSurface(), Animations.factor(viewModel.state.value.prefs),
             cardBackground = viewModel.state.value.prefs.popupCardBg,
             style = viewModel.state.value.prefs.popupStyle,
             groupShortcuts = viewModel.state.value.prefs.popupGroupShortcuts
@@ -3620,7 +3620,7 @@ class LauncherActivity :
                 PopupExtraRow.HIDE -> Unit
                 PopupExtraRow.UNINSTALL -> addUninstallRow(menu, app.packageName, app.userSerial)
                 PopupExtraRow.PLAY_STORE -> menu.addRow(
-                    getString(R.string.popup_row_store), R.drawable.ic_play_store
+                    getString(R.string.popup_row_store), R.drawable.ic_menu_store
                 ) { openPlayStore(app.packageName) }
                 PopupExtraRow.CLOSE_APP -> menu.addRow(
                     getString(R.string.popup_row_close_app), R.drawable.ic_menu_close_app
@@ -3842,7 +3842,7 @@ class LauncherActivity :
         // apps, and Delete.
         menu.addRow(getString(R.string.edit), R.drawable.ic_menu_edit) { openDrawerGroupSettings(group.id) }
         // The Drawer groups list, as a tab's menu has it.
-        menu.addRow(getString(R.string.group_settings), R.drawable.ic_tab_settings) { openDrawerGroupSettings(null) }
+        menu.addRow(getString(R.string.group_settings), R.drawable.ic_menu_settings) { openDrawerGroupSettings(null) }
         menu.show(anchor, menuTouchX)
         return menu
     }
@@ -5235,7 +5235,7 @@ class LauncherActivity :
             }
             menu.addRow(getString(R.string.edit), R.drawable.ic_menu_edit) { openDrawerGroupSettings(group.id) }
         }
-        menu.addRow(getString(R.string.group_settings), R.drawable.ic_tab_settings) { openDrawerGroupSettings(null) }
+        menu.addRow(getString(R.string.group_settings), R.drawable.ic_menu_settings) { openDrawerGroupSettings(null) }
         // Tracked as the item menus are, so back and home close it.
         drag.activeItemPopup = menu
         menu.show(anchor)

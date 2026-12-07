@@ -55,8 +55,9 @@ class FeedCardOrder(
             else -> return
         }
         val anchor = holder.itemView
-        ChoiceMenu.showActions(
-            anchor, viewModel.state.value.prefs, listOf(anchor.context.getString(R.string.card_menu_remove))
+        val remove = ChoiceMenu.Action(
+            anchor.context.getString(R.string.card_menu_remove),
+            MenuIcon.Glyph(R.drawable.ic_menu_remove_item)
         ) {
             viewModel.set(pref, false)
             com.google.android.material.snackbar.Snackbar
@@ -64,6 +65,7 @@ class FeedCardOrder(
                 .setAction(R.string.undo) { viewModel.set(pref, true) }
                 .show()
         }
+        ChoiceMenu.showActions(anchor, viewModel.state.value.prefs, listOf(remove))
     }
 }
 

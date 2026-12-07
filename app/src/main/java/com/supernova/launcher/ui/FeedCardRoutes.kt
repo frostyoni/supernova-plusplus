@@ -129,15 +129,20 @@ class FeedCardRoutes(
     // The card menu: Edit, Pin to top (or Unpin), Remove with an Undo. Cards
     // move by dragging.
     private fun showCardMenu(card: FeedCard, anchor: View) {
-        val entries = listOf<Pair<Int, () -> Unit>>(
-            R.string.card_menu_edit to { edit(card) },
-            (if (card.pinned) R.string.card_menu_unpin else R.string.card_menu_pin) to
-                { viewModel.setFeedCardPinned(card.id, !card.pinned) },
-            R.string.card_menu_remove to { remove(card, anchor) }
+        val actions = listOf(
+            ChoiceMenu.Action(activity.getString(R.string.card_menu_edit), MenuIcon.Glyph(R.drawable.ic_menu_edit)) {
+                edit(card)
+            },
+            ChoiceMenu.Action(
+                activity.getString(if (card.pinned) R.string.card_menu_unpin else R.string.card_menu_pin),
+                MenuIcon.Glyph(if (card.pinned) R.drawable.ic_menu_to_back else R.drawable.ic_menu_to_front)
+            ) { viewModel.setFeedCardPinned(card.id, !card.pinned) },
+            ChoiceMenu.Action(
+                activity.getString(R.string.card_menu_remove),
+                MenuIcon.Glyph(R.drawable.ic_menu_remove_item)
+            ) { remove(card, anchor) }
         )
-        ChoiceMenu.showActions(
-            anchor, viewModel.state.value.prefs, entries.map { activity.getString(it.first) }
-        ) { which -> entries[which].second() }
+        ChoiceMenu.showActions(anchor, viewModel.state.value.prefs, actions)
     }
 
     // Undo puts the card back in the slot it had, not at the end.

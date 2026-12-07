@@ -68,6 +68,21 @@
         <item name="android:windowExitAnimation">@anim/folder_out</item>
     </style>
 
+    <!-- A menu's close, by the corner it goes into (MenuMotion). Its open is
+         animated in its own views. -->
+    <style name="Animation.Supernova.Menu.TopLeft" parent="">
+        <item name="android:windowExitAnimation">@anim/menu_out_top_left</item>
+    </style>
+    <style name="Animation.Supernova.Menu.TopRight" parent="">
+        <item name="android:windowExitAnimation">@anim/menu_out_top_right</item>
+    </style>
+    <style name="Animation.Supernova.Menu.BottomLeft" parent="">
+        <item name="android:windowExitAnimation">@anim/menu_out_bottom_left</item>
+    </style>
+    <style name="Animation.Supernova.Menu.BottomRight" parent="">
+        <item name="android:windowExitAnimation">@anim/menu_out_bottom_right</item>
+    </style>
+
     <!-- Drawer group tabs: title case at label weight, not Material's
          all-caps micro-type. -->
     <style name="TextAppearance.Supernova.DrawerTab" parent="TextAppearance.MaterialComponents.Button">
