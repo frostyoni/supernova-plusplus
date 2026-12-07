@@ -6,6 +6,10 @@
     <string name="settings">Settings</string>
     <string name="default_launcher">Default launcher</string>
     <string name="add_page">Add page</string>
+    <string name="pages_title">Pages</string>
+    <string name="page_options">Page options</string>
+    <string name="page_pill">%1$d / %2$d</string>
+    <string name="page_limit_reached">Page limit reached</string>
     <string name="remove_page">Remove this page</string>
     <string name="page_removed">Page removed</string>
     <string name="set_default_page">Make this the home page</string>

@@ -1458,6 +1458,15 @@ class LauncherActivity :
     private fun setupWorkspace() {
         workspaceAdapter = WorkspacePagerAdapter(this)
         binding.workspacePager.adapter = workspaceAdapter
+        // A page indicator tap goes straight to that page; once there are
+        // more pages than dots, the whole pill opens the Pages sheet.
+        binding.pageIndicator.onPageTap = { page ->
+            binding.workspacePager.setCurrentItem(
+                workspaceAdapter.centerPosition(page),
+                Animations.scrollPages(viewModel.state.value.prefs)
+            )
+        }
+        binding.pageIndicator.onOpenPages = { desktopPreviews.show() }
         // Build the neighbour page before the fling starts instead of during
         // it, and stop the default cross-fade on page rebinds.
         binding.workspacePager.offscreenPageLimit = 1

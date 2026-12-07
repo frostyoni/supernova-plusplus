@@ -7,13 +7,17 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import androidx.core.animation.doOnCancel
 import androidx.core.animation.doOnEnd
 import androidx.viewpager2.widget.ViewPager2
+import com.supernova.launcher.R
 import com.supernova.launcher.data.SettingEnumSerializer
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 @kotlinx.serialization.Serializable(with = IndicatorStyle.Names::class)
 enum class IndicatorStyle {
@@ -46,12 +50,14 @@ enum class IndicatorStyle {
 // rest. The fade goes through the paint and never the view's alpha, which the
 // drawer, the feed and edit mode use to fade the home screen away - a page
 // moving under them must not bring the indicator back.
+@Suppress("TooManyFunctions")
 class PageIndicatorView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val span = FloatArray(2)
     private val density = resources.displayMetrics.density
@@ -63,6 +69,14 @@ class PageIndicatorView @JvmOverloads constructor(
     // The animation-speed factor; 0 with animations off.
     private var motion = 1f
     private var configured = false
+
+    // A tap on a dot jumps to that page; above DOT_LIMIT the whole indicator
+    // is a current/total pill that opens the Pages sheet.
+    var onPageTap: ((Int) -> Unit)? = null
+    var onOpenPages: (() -> Unit)? = null
+    private var downX = 0f
+    private var downY = 0f
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     // The pager's position in pages, as it reports it.
     private var scroll = 0f
@@ -106,6 +120,12 @@ class PageIndicatorView @JvmOverloads constructor(
         // A style picked in settings shows itself for a moment on the way back.
         if (restyled && visibility == VISIBLE) show()
         invalidate()
+    }
+
+    init {
+        isClickable = true
+        pillTextPaint.textSize = dp(PILL_TEXT_DP)
+        pillTextPaint.textAlign = Paint.Align.CENTER
     }
 
     // Straight from the pager's onPageScrolled: the page at the viewport's
@@ -201,6 +221,67 @@ class PageIndicatorView @JvmOverloads constructor(
         }
     }
 
+    private fun drawPill(canvas: Canvas) {
+        val current = scroll.roundToInt().coerceIn(0, pageCount - 1)
+        val label = context.getString(R.string.page_pill, current + 1, pageCount)
+        val textWidth = pillTextPaint.measureText(label)
+        val pillWidth = (textWidth + dp(PILL_TEXT_PADDING_DP) * 2)
+            .coerceAtMost((width - dp(PILL_SIDE_MARGIN_DP)).toFloat())
+        val pillHeight = dp(PILL_HEIGHT_DP).toFloat()
+        val left = (width - pillWidth) / 2f
+        val top = (height - pillHeight) / 2f
+        val baseAlpha = Color.alpha(color)
+        rect.set(left, top, left + pillWidth, top + pillHeight)
+        paint.color = color
+        paint.alpha = (baseAlpha * PILL_FILL_ALPHA).toInt()
+        canvas.drawRoundRect(rect, pillHeight / 2f, pillHeight / 2f, paint)
+        pillTextPaint.color = color
+        pillTextPaint.alpha = baseAlpha
+        val baseline = height / 2f - (pillTextPaint.ascent() + pillTextPaint.descent()) / 2f
+        canvas.drawText(label, width / 2f, baseline, pillTextPaint)
+    }
+
+    @Suppress("ReturnCount", "ComplexCondition")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (pageCount <= 1 || style == IndicatorStyle.NONE || shown < TOUCH_VISIBLE ||
+            (onPageTap == null && onOpenPages == null)
+        ) {
+            return false
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (abs(event.x - downX) <= touchSlop && abs(event.y - downY) <= touchSlop) {
+                    performedTap(event.x)
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> return true
+        }
+        return false
+    }
+
+    private fun performedTap(x: Float) {
+        performClick()
+        if (pageCount > DOT_LIMIT) {
+            onOpenPages?.invoke()
+            return
+        }
+        val index = if (style == IndicatorStyle.LINE) {
+            (x / width.coerceAtLeast(1) * (pageCount - 1)).roundToInt()
+        } else {
+            val radius = dp(DOT_RADIUS_DP)
+            val spacing = radius * DOT_SPACING_RADII
+            val firstX = (width - (pageCount - 1) * spacing) / 2f
+            ((x - firstX) / spacing).roundToInt()
+        }
+        onPageTap?.invoke(index.coerceIn(0, pageCount - 1))
+    }
+
     override fun onDetachedFromWindow() {
         removeCallbacks(hide)
         fade?.cancel()
@@ -215,12 +296,18 @@ class PageIndicatorView @JvmOverloads constructor(
         )
     }
 
+    @Suppress("CyclomaticComplexMethod")
     override fun onDraw(canvas: Canvas) {
         if (pageCount <= 1 || shown <= 0f || style == IndicatorStyle.NONE) return
         // Mid-fade the marks are drawn whole into a layer that fades as one,
         // or the current page's mark would show the dot under it through.
         val layered = shown < 1f
         if (layered) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (shown * 255).toInt())
+        if (pageCount > DOT_LIMIT) {
+            drawPill(canvas)
+            if (layered) canvas.restore()
+            return
+        }
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         if (rtl) {
             canvas.save()
@@ -272,8 +359,17 @@ class PageIndicatorView @JvmOverloads constructor(
         const val MARK_HEIGHT_DP = 12f
 
         private const val DOT_RADIUS_DP = 4f
+        // Past this many pages the row is unreadable, so it becomes a pill.
+        private const val DOT_LIMIT = 10
         // Launcher3's DOT_GAP_FACTOR: dot centres three radii apart.
         private const val DOT_SPACING_RADII = 3f
+        private const val PILL_HEIGHT_DP = 22f
+        private const val PILL_TEXT_DP = 11f
+        private const val PILL_TEXT_PADDING_DP = 14f
+        private const val PILL_SIDE_MARGIN_DP = 16
+        private const val PILL_FILL_ALPHA = 0.35f
+        // A tap only counts while the indicator is actually on screen.
+        private const val TOUCH_VISIBLE = 0.35f
         private const val CIRCLE_CURRENT_SCALE = 1.5f
         private const val LINE_HEIGHT_DP = 1f
         // The line is 70% of its color; Launcher3's resting dots half.
