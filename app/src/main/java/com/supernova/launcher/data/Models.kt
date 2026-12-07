@@ -124,6 +124,9 @@ data class LauncherItem(
     val iconBase64: String? = null,
     // Folders only: this folder's own icon rotation; null follows the global.
     val folderIconRotation: Int? = null,
+    // Folders only: the member a swipe-to-open tap launches, 0-based.
+    // -1 launches the last member; out-of-range falls back to the first.
+    val folderOpenIndex: Int = 0,
     // Folders only, Edit's Reshape switched off: the custom icon (a pack
     // drawable or a photo) is drawn as it is, not fitted to the icon shape.
     val iconRaw: Boolean = false,

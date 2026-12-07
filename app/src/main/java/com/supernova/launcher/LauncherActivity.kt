@@ -73,6 +73,7 @@ import com.supernova.launcher.data.ItemType
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.LaunchableApp
 import com.supernova.launcher.data.LARGE_ICON_SPAN
+import com.supernova.launcher.data.FolderOpenTarget
 import com.supernova.launcher.data.LauncherItem
 import com.supernova.launcher.data.isLargeIcon
 import com.supernova.launcher.data.launchFollowing
@@ -6072,7 +6073,8 @@ class LauncherActivity :
     // A swipe-to-open folder's tap: the first app its window shows, launched
     // from the folder's icon. A folder with nothing to launch opens instead.
     private fun launchFolderFirstItem(folder: LauncherItem, anchor: View) {
-        launchFolderItem(folder, 0, anchor)
+        val members = viewModel.folderMembers(folder.id)
+        launchFolderItem(folder, FolderOpenTarget.resolve(folder.folderOpenIndex, members.size), anchor)
     }
 
     // A folder's own swipe: the app at [index] in the order the folder shows.
