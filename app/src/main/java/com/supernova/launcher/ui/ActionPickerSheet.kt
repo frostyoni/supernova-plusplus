@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.text.InputType
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -16,6 +17,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.withStyledAttributes
 import androidx.core.view.updateLayoutParams
@@ -222,7 +224,9 @@ class ActionPickerSheet private constructor(
 
     private fun folderItemRows(): List<Row> = listOf(
         folderItemRow(0, R.string.action_first_item_in_folder),
-        folderItemRow(1, R.string.action_second_item_in_folder)
+        folderItemRow(1, R.string.action_second_item_in_folder),
+        folderItemRow(-1, R.string.action_last_item_in_folder),
+        customFolderItemRow()
     )
 
     private fun folderItemRow(index: Int, label: Int): Row {
@@ -230,6 +234,50 @@ class ActionPickerSheet private constructor(
         val tile = AppCompatResources.getDrawable(context, ActionIcons.of(GestureAction.LAUNCH_FOLDER_ITEM))
             ?.let { viewModel.appCatalog().renderActionTile(it) }
         return Row(tile, text) { picked(ActionPick.FolderItem(index, text)) }
+    }
+
+    private fun customFolderItemRow(): Row {
+        val text = context.getString(R.string.action_custom_item_in_folder)
+        val tile = AppCompatResources.getDrawable(context, ActionIcons.of(GestureAction.LAUNCH_FOLDER_ITEM))
+            ?.let { viewModel.appCatalog().renderActionTile(it) }
+        return Row(tile, text) { promptFolderItem() }
+    }
+
+    // Custom is 1-based in the folder's own order. The payload stays 0-based,
+    // matching the first/second rows and LAUNCH_FOLDER_ITEM's convention.
+    private fun promptFolderItem() {
+        val input = EditText(context).apply {
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_NUMBER
+            hint = context.getString(R.string.action_custom_item_hint)
+        }
+        val dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.action_custom_item_title)
+            .setView(DialogField.wrap(input))
+            .setPositiveButton(R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val number = input.text?.toString()?.trim()?.toIntOrNull()
+            if (number == null || number < 1) {
+                input.error = context.getString(R.string.action_custom_item_invalid)
+                return@setOnClickListener
+            }
+            val label = context.getString(R.string.action_item_in_folder, ordinal(number))
+            picked(ActionPick.FolderItem(number - 1, label))
+            dialog.dismiss()
+        }
+    }
+
+    private fun ordinal(value: Int): String {
+        val suffix = when {
+            value % ORDINAL_HUNDRED in ORDINAL_TEENS -> "th"
+            value % ORDINAL_TEN == 1 -> "st"
+            value % ORDINAL_TEN == 2 -> "nd"
+            value % ORDINAL_TEN == ORDINAL_THIRD -> "rd"
+            else -> "th"
+        }
+        return "$value$suffix"
     }
 
     private fun appRows(): List<Row> =
@@ -348,6 +396,10 @@ class ActionPickerSheet private constructor(
     }
 
     companion object {
+        private const val ORDINAL_HUNDRED = 100
+        private const val ORDINAL_TEN = 10
+        private const val ORDINAL_THIRD = 3
+        private val ORDINAL_TEENS = 11..13
         private const val LIST_HEIGHT_DP = 440
         private const val BOTTOM_PADDING_DP = 8
         private const val ROW_MIN_HEIGHT_DP = 56

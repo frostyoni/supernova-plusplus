@@ -17,10 +17,12 @@ edges known · **dropped** = considered and deliberately not done.
   The action is only offered on folder icons; home gestures and standalone action
   icons cannot select it.
 
-- **Folder open item** — *new*. A placed folder's Edit has **Open item**:
-  First, Second, Last, or a custom 1-based number (negative means Last).
-  It applies when Swipe to open folder taps through. An out-of-range position
-  falls back to First; an empty folder still opens its window.
+- **Folder swipe actions** — *new*. A placed folder's **Swipe up** and
+  **Swipe down** rows offer First, Second, Last or a custom 1-based position in
+  the folder's own order. Tap the folder normally to open it; the swipe action
+  launches the selected member. The optional **Swipe to open folder** switch is
+  separate: it makes a tap launch the first member and a swipe open the folder,
+  so turn it off to use both swipe rows for member shortcuts.
 
 - **Nested folder motion** — *new*. The parent card can zoom out, dim, tilt and
   blur while a subfolder is open. Tilt anchors bottom-left for right-handed layouts and bottom-right for

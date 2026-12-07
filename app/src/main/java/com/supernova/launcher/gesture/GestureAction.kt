@@ -38,7 +38,8 @@ enum class GestureAction {
     LAUNCH_APP,
     LAUNCH_SHORTCUT,
     // An app inside the folder whose icon was swiped, by position in the
-    // folder's own order. Payload = 0-based index; with none, the first.
+    // folder's own order. Payload = 0-based index, or -1 for the last;
+    // with none, the first.
     // Only offered on a placed folder's swipe rows, where the folder is the
     // icon the finger is on, so a home gesture has nothing to open.
     LAUNCH_FOLDER_ITEM,

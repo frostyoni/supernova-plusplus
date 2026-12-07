@@ -74,7 +74,6 @@ import com.supernova.launcher.data.ItemType
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.LaunchableApp
 import com.supernova.launcher.data.LARGE_ICON_SPAN
-import com.supernova.launcher.data.FolderOpenTarget
 import com.supernova.launcher.data.LauncherItem
 import com.supernova.launcher.data.isLargeIcon
 import com.supernova.launcher.data.launchFollowing
@@ -1128,6 +1127,9 @@ class LauncherActivity :
         // when the effect's own name did not change.
         if (::binding.isInitialized) {
             val prefs = viewModel.state.value.prefs
+            // The window can come back from an app with a different requested
+            // orientation; the home setting is still the authority.
+            requestedOrientation = homeOrientationRequest(prefs)
             applyScrollEffect(
                 if (Animations.pageEffects(prefs)) prefs.scrollEffect else ScrollEffect.NONE,
                 force = true
@@ -6096,8 +6098,7 @@ class LauncherActivity :
     // A swipe-to-open folder's tap: the first app its window shows, launched
     // from the folder's icon. A folder with nothing to launch opens instead.
     private fun launchFolderFirstItem(folder: LauncherItem, anchor: View) {
-        val members = viewModel.folderMembers(folder.id)
-        launchFolderItem(folder, FolderOpenTarget.resolve(folder.folderOpenIndex, members.size), anchor)
+        launchFolderItem(folder, 0, anchor)
     }
 
     // A folder's own swipe: the app at [index] in the order the folder shows.
@@ -6109,7 +6110,8 @@ class LauncherActivity :
         nudge: Boolean = false,
         nudgeUp: Boolean = true
     ) {
-        val member = viewModel.folderMembers(folder.id).getOrNull(index)
+        val members = viewModel.folderMembers(folder.id)
+        val member = if (index < 0) members.lastOrNull() else members.getOrNull(index)
         if (member == null) {
             showFolderPopup(anchor ?: binding.root, folder)
             return

@@ -282,15 +282,6 @@
     <string name="swipe_to_open_folder">Swipe to open folder</string>
     <string name="swipe_to_open_folder_summary">Tap opens the first app, swipe up opens the folder</string>
     <string name="open_folder">Open folder</string>
-    <string name="folder_open_item">Open item</string>
-    <string name="folder_open_first">First item</string>
-    <string name="folder_open_second">Second item</string>
-    <string name="folder_open_last">Last item</string>
-    <string name="folder_open_custom">Custom number…</string>
-    <string name="folder_open_custom_title">Open which item?</string>
-    <string name="folder_open_custom_hint">1-based number; negative opens the last</string>
-    <string name="folder_open_custom_invalid">Enter a non-zero number</string>
-    <string name="folder_open_nth">%1$s item</string>
     <string name="set_swipe_down_action">Set swipe down action</string>
     <string name="icon_row">Icon</string>
     <string name="icon_photo">Photo</string>
@@ -444,6 +435,12 @@
     <string name="action_folder_item">Item in folder</string>
     <string name="action_first_item_in_folder">First item in folder</string>
     <string name="action_second_item_in_folder">Second item in folder</string>
+    <string name="action_last_item_in_folder">Last item in folder</string>
+    <string name="action_custom_item_in_folder">Custom item in folder…</string>
+    <string name="action_custom_item_title">Which item?</string>
+    <string name="action_custom_item_hint">1-based position in the folder</string>
+    <string name="action_custom_item_invalid">Enter a number of 1 or more</string>
+    <string name="action_item_in_folder">%1$s item in folder</string>
     <string name="assistant_unavailable">No assistant app available</string>
 
     <string name="shape_system">System default</string>

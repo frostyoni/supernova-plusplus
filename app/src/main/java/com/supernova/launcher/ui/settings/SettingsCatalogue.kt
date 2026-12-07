@@ -1058,6 +1058,13 @@ object SettingsCatalogue {
                         viewModel.set(Pref.drawerFastScroller, it)
                     }
                 ).hiddenWhen { dependsOn(R.string.drawer_style, it.drawerStyle == DrawerStyle.PAGED_GRID) },
+                rows.color(
+                    R.string.drawer_scrubber_color, { it.drawerScrubberColor },
+                    // As the scroller's own switch, none in the paged style.
+                ) { viewModel.set(Pref.drawerScrubberColor, it) }.hiddenWhen {
+                    dependsOn(R.string.drawer_style, it.drawerStyle == DrawerStyle.PAGED_GRID)
+                        ?: needsOn(R.string.drawer_fast_scroller, !it.drawerFastScroller)
+                }.nested(),
                 SettingItem.Toggle(
                     R.string.alphabet_index,
                     subtitle = R.string.alphabet_index_sub,
@@ -1067,13 +1074,6 @@ object SettingsCatalogue {
                         viewModel.set(Pref.drawerAlphabetIndex, it)
                     }
                 ).hiddenWhen { dependsOn(R.string.drawer_style, it.drawerStyle == DrawerStyle.PAGED_GRID) },
-                rows.color(
-                    R.string.drawer_scrubber_color, { it.drawerScrubberColor },
-                    // As the scroller's own switch, none in the paged style.
-                ) { viewModel.set(Pref.drawerScrubberColor, it) }.hiddenWhen {
-                    dependsOn(R.string.drawer_style, it.drawerStyle == DrawerStyle.PAGED_GRID)
-                        ?: needsOn(R.string.drawer_fast_scroller, !it.drawerFastScroller)
-                }.nested(),
                 SettingItem.Toggle(
                     R.string.drawer_pull_to_search,
                     get = { it.drawerPullToSearch },

@@ -204,6 +204,7 @@
         <activity
             android:name=".LauncherActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustNothing"
             android:exported="true"
             android:launchMode="singleTask"

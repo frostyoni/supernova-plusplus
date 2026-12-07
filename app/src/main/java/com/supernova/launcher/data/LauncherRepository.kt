@@ -666,16 +666,6 @@ class LauncherRepository(private val context: Context) {
         }
     }
 
-    suspend fun setFolderOpenIndex(folderId: String, index: Int) {
-        mutate { current ->
-            current.copy(
-                items = current.items.map {
-                    if (it.id == folderId && it.itemType == ItemType.FOLDER) it.copy(folderOpenIndex = index) else it
-                }
-            )
-        }
-    }
-
     suspend fun setSwipeAction(itemId: String, component: String?, label: String?, down: Boolean = false) {
         mutate { current ->
             current.copy(
