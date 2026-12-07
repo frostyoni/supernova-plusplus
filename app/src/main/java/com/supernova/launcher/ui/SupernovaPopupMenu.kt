@@ -132,9 +132,11 @@ class SupernovaPopupMenu(
         minimumWidth = context.dp(216)
         when (style) {
             // Pills carry the surface per row; the container stays bare.
-            PopupMenuStyle.PILLS -> setPadding(0, context.dp(2), 0, context.dp(2))
+            PopupMenuStyle.PILLS -> setPadding(0, 0, 0, 0)
             PopupMenuStyle.BLOCK, PopupMenuStyle.ANDROID12 -> {
-                setPadding(0, context.dp(if (style == PopupMenuStyle.ANDROID12) 10 else 8), 0, context.dp(if (style == PopupMenuStyle.ANDROID12) 10 else 8))
+                // Rows and action buttons carry their own padding; the card
+                // itself is only the surface behind them.
+                setPadding(0, 0, 0, 0)
                 background = com.supernova.launcher.ui.theme.SurfaceShapes.background(
                     surface.surface,
                     null,
@@ -293,7 +295,7 @@ class SupernovaPopupMenu(
         val strip = actionStrip?.takeIf { it.childCount < ACTION_ICONS_PER_ROW } ?: LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(2))
+            setPadding(0, 0, 0, 0)
             if (style == PopupMenuStyle.PILLS) {
                 background = GradientDrawable().apply {
                     setColor(surfaceColor)
@@ -623,9 +625,9 @@ class SupernovaPopupMenu(
         // gutter is transparent and may hang off the screen.
         private const val ELEVATION_DP = 8
         private const val SHADOW_PAD_DP = 22
-        // The action icons: a 48dp touch target round a 20dp glyph, five a row.
+        // The action icons: a 48dp touch target round a 24dp glyph, five a row.
         private const val ACTION_ICON_DP = 48
-        private const val ACTION_ICON_PAD_DP = 14
+        private const val ACTION_ICON_PAD_DP = 12
         private const val ACTION_ICONS_PER_ROW = 5
         private const val NOTIFICATION_ICON_DP = 18
         // How far the shortcut card and tile groups sit in from the edge.
