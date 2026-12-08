@@ -23,6 +23,8 @@ Download the latest APK from [Releases](https://github.com/frostyoni/supernova-p
 - **Up to 100 pages** — tappable dots up to 10 pages, then a compact page pill that opens a two-column Pages sheet with previews, add, remove, reorder and home-page controls.
 - **Custom page transitions** — a visual builder, validated JSON, a full-screen editor and a copyable prompt for an external AI. Nothing is sent from the app.
 - **Nested folders** — open folders inside folders, with stacked folder windows and parent zoom, dim, tilt and blur.
+- **Menu overhaul** — menus grow from the touch point and retract toward the nearest corner, with icons on every row, compact action strips and a border colour under Style → Popup menu.
+- **Languages** — nine locales with an in-app picker on every Android version and Android 13+ per-app language support.
 - **Folder swipe shortcuts** — a placed folder can launch its First, Second, Last or a custom position on swipe up or down while a normal tap still opens the folder.
 - **Widgets** — stacks, pop-up widgets, per-widget styling and a native Device status widget.
 - **Search** — apps, folders, contacts, shortcuts, cards and calculations. Optional local scopes: `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`.
