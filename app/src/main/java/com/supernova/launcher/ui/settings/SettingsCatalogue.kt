@@ -1819,7 +1819,20 @@ object SettingsCatalogue {
                                 PrefWrite(Pref.nestedFolderBlur, values.blur)
                             )
                         )
+                        // Peak prefs are the settled look; wipe a custom timeline
+                        // so the look is linear again until the builder saves one.
+                        com.supernova.launcher.data.FolderMotionStore.clear(context)
                     }
+                ),
+                SettingItem.Row(
+                    R.string.folder_motion_builder,
+                    subtitle = { context.getString(R.string.folder_motion_builder_summary) },
+                    onClick = {
+                        context.startActivity(
+                            Intent(context, com.supernova.launcher.ui.FolderMotionBuilderActivity::class.java)
+                        )
+                    },
+                    look = SettingItem.RowLook()
                 ),
                 SettingItem.Slider(
                     R.string.folder_nested_zoom,

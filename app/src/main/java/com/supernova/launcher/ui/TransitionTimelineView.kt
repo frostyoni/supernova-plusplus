@@ -65,6 +65,17 @@ class TransitionTimelineView(context: Context) : View(context) {
             invalidate()
         }
 
+    // Nested-folder motion uses one lane; page transitions keep both.
+    var singleLane: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+            invalidate()
+        }
+
+    var laneLabel: String = "IN"
+
     // The width the unzoomed timeline should fill; the card sets it.
     var baseWidthPx: Int = 0
         set(value) {
@@ -232,11 +243,16 @@ class TransitionTimelineView(context: Context) : View(context) {
         rebuildRows()
         val width = max(1, (unzoomedWidth() * zoom).roundToInt())
         var top = rulerHeight
-        for (lane in 0..1) {
+        val lastLane = if (singleLane) 0 else 1
+        for (lane in 0..lastLane) {
             laneTop[lane] = top
             val rows = if (lane == 0) incomingRows.size else outgoingRows.size
             laneHeight[lane] = rows * (chipHeight + chipGap) - chipGap + lanePad * 2
             top += laneHeight[lane] + chipGap
+        }
+        if (singleLane) {
+            laneTop[1] = 0f
+            laneHeight[1] = 0f
         }
         setMeasuredDimension(width, resolveSize((top + side).roundToInt(), heightMeasureSpec))
     }
@@ -244,8 +260,8 @@ class TransitionTimelineView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         drawRuler(canvas)
-        drawLane(canvas, incoming = true, name = "IN")
-        drawLane(canvas, incoming = false, name = "OUT")
+        drawLane(canvas, incoming = true, name = laneLabel)
+        if (!singleLane) drawLane(canvas, incoming = false, name = "OUT")
         // The playhead rides over everything, so it is clear which chips are
         // acting at the moment the preview shows.
         val x = timeX(playhead)
@@ -366,7 +382,8 @@ class TransitionTimelineView(context: Context) : View(context) {
                 drag = null
                 // Body drag that ends over the other lane moves the chip
                 // across without retyping the inspector's lane list.
-                if (event.actionMasked == MotionEvent.ACTION_UP &&
+                if (!singleLane &&
+                    event.actionMasked == MotionEvent.ACTION_UP &&
                     current != null &&
                     current.edge == EDGE_BODY
                 ) {

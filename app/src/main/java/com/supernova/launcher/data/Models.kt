@@ -823,6 +823,9 @@ data class BackupPayload(
     val customTransitionPresets: String? = null,
     // Local bang macros (!work scene:…); null in older backups, blank clears.
     val bangMacros: String? = null,
+    // Nested-folder motion timeline JSON; null leaves the current one alone,
+    // blank clears it back to linear peaks from the prefs.
+    val folderMotion: String? = null,
     val sceneWallpapers: Map<String, String>? = null,
     val sceneLayouts: Map<String, String>? = null
 )

@@ -1330,6 +1330,7 @@ class LauncherRepository(private val context: Context) {
             // rather than whatever this install happens to have.
             customFontBase64 = withContext(Dispatchers.IO) { LabelFontStore.exportBase64(context) },
             bangMacros = com.supernova.launcher.search.BangMacros.raw(context),
+            folderMotion = FolderMotionStore.raw(context) ?: "",
             sceneWallpapers = withContext(Dispatchers.IO) {
                 SceneWallpapers.export(context, scenes.map { it.wallpaper })
             },
@@ -1489,6 +1490,9 @@ class LauncherRepository(private val context: Context) {
             }
             payload.bangMacros?.let { lines ->
                 com.supernova.launcher.search.BangMacros.save(context, lines)
+            }
+            payload.folderMotion?.let { spec ->
+                FolderMotionStore.restore(context, spec)
             }
         }
         // A backup from another install comes without its shortcut pins.

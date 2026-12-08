@@ -4756,23 +4756,20 @@ class LauncherActivity :
         stackFolderCard(folderWindows.lastOrNull(), stacked = false)
     }
 
-    // Pushes a folder card back (or brings it forward) for the stack: a
-    // short scale around its own centre, skipped when animations are off.
+    // Pushes a folder card back (or brings it forward) for the stack: samples
+    // the nested-folder motion timeline over 0..1 (prefs peaks when none saved).
     @Suppress("CyclomaticComplexMethod", "MagicNumber")
     private fun stackFolderCard(popup: android.widget.PopupWindow?, stacked: Boolean) {
         val card = popup?.contentView?.findViewById<View>(R.id.folderCard) ?: return
         val prefs = viewModel.state.value.prefs
         val leftHanded = prefs.leftHanded
-        val zoom = prefs.nestedFolderZoom.coerceIn(0, 20) / 100f
-        val targetScale = if (stacked) 1f - zoom else 1f
-        val tilt = if (stacked) prefs.nestedFolderTilt.coerceIn(0, 30).toFloat() else 0f
+        val motion = com.supernova.launcher.data.FolderMotionStore.resolve(this, prefs)
         val screenWidth = resources.displayMetrics.widthPixels
         val anchorLeft = when {
             card.left < screenWidth / 4 -> true
             card.right > screenWidth * 3 / 4 -> false
             else -> !leftHanded
         }
-        val rotation = if (anchorLeft) -tilt else tilt
         val dim = (card.foreground as? android.graphics.drawable.GradientDrawable)
             ?: android.graphics.drawable.GradientDrawable().apply {
                 setColor(android.graphics.Color.BLACK)
@@ -4780,41 +4777,43 @@ class LauncherActivity :
                 card.clipToOutline = true
                 card.foreground = this
             }
-        val dimTarget = if (stacked) prefs.nestedFolderDim.coerceIn(0, 60) * 255 / 100 else 0
         card.pivotX = if (anchorLeft) 0f else card.width.toFloat()
         card.pivotY = card.height.toFloat()
-        val blurred = stacked && prefs.nestedFolderBlur > 0 && !prefs.lowSpec &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            card.setRenderEffect(
-                if (blurred) {
-                    android.graphics.RenderEffect.createBlurEffect(
-                        dp(prefs.nestedFolderBlur).toFloat(), dp(prefs.nestedFolderBlur).toFloat(),
-                        android.graphics.Shader.TileMode.CLAMP
-                    )
-                } else {
-                    null
-                }
-            )
+        fun applyProgress(progress: Float) {
+            val frame = motion.sample(incomingLane = true, progress = progress.coerceIn(0f, 1f))
+            card.scaleX = frame.scale
+            card.scaleY = frame.scale
+            card.rotation = if (anchorLeft) -frame.roll else frame.roll
+            dim.alpha = ((1f - frame.alpha) * 255f).toInt().coerceIn(0, 255)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val blur = frame.blur
+                card.setRenderEffect(
+                    if (blur > 0.1f && !prefs.lowSpec) {
+                        android.graphics.RenderEffect.createBlurEffect(
+                            dp(blur.toInt().coerceAtLeast(1)).toFloat(),
+                            dp(blur.toInt().coerceAtLeast(1)).toFloat(),
+                            android.graphics.Shader.TileMode.CLAMP
+                        )
+                    } else {
+                        null
+                    }
+                )
+            }
         }
+        val from = if (stacked) 0f else 1f
+        val to = if (stacked) 1f else 0f
+        (card.getTag(R.id.tag_folder_stack_animator) as? android.animation.ValueAnimator)?.cancel()
+        card.animate().cancel()
         val duration = (FOLDER_STACK_ANIM_MS * Animations.factor(prefs)).toLong()
-        if (!Animations.enabled(prefs)) {
-            card.scaleX = targetScale
-            card.scaleY = targetScale
-            card.rotation = rotation
-            dim.alpha = dimTarget
+        if (!Animations.enabled(prefs) || duration <= 0L) {
+            applyProgress(to)
             return
         }
-        card.animate()
-            .scaleX(targetScale).scaleY(targetScale)
-            .rotation(rotation)
-            .setDuration(duration)
-            .setInterpolator(android.view.animation.DecelerateInterpolator())
-            .start()
-        android.animation.ValueAnimator.ofInt(dim.alpha, dimTarget).apply {
+        android.animation.ValueAnimator.ofFloat(from, to).apply {
             this.duration = duration
-            interpolator = android.view.animation.DecelerateInterpolator()
-            addUpdateListener { dim.alpha = it.animatedValue as Int }
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { applyProgress(it.animatedValue as Float) }
+            card.setTag(R.id.tag_folder_stack_animator, this)
             start()
         }
     }

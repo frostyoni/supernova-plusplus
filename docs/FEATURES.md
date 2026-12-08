@@ -27,8 +27,10 @@ edges known · **dropped** = considered and deliberately not done.
 - **Nested folder motion** — *stable*. The parent card can zoom out, dim, tilt and
   blur while a subfolder is open. Tilt anchors bottom-left for right-handed layouts and bottom-right for
   left-handed ones, snapping to the nearest bottom corner near a screen edge. Flat / Soft / Balanced /
-  Dramatic looks set all four at once; the sliders stay for a custom mix. Controls live under
-  Folders → Nested folder motion. Soft matches the old zoom/dim defaults.
+  Dramatic looks set all four at once; the sliders stay for a custom mix. A **Folder motion timeline**
+  reuses the transition chip model on one PARENT lane (scale/dim/tilt/blur over the stack animation)
+  and rides in backups. Controls live under Folders → Nested folder motion. Soft matches the old
+  zoom/dim defaults.
 - **Folder look** — *stable*. The window group controls the card's shadow
   spread (its elevation, 0–24dp) and colour, plus a border width and colour.
   *Different look inside folders* gives a folder opened inside another its own

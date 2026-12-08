@@ -874,6 +874,12 @@
     <string name="folder_nested_motion_balanced">Balanced</string>
     <string name="folder_nested_motion_dramatic">Dramatic</string>
     <string name="folder_nested_motion_custom">Custom</string>
+    <string name="folder_motion_builder">Folder motion timeline</string>
+    <string name="folder_motion_builder_summary">Chip timeline for zoom, dim, tilt and blur while a nested folder opens</string>
+    <string name="folder_motion_timeline_hint">One lane over the stack animation. Drag a chip to move it; ends resize it.</string>
+    <string name="folder_motion_lane">PARENT</string>
+    <string name="folder_motion_saved">Folder motion saved</string>
+    <string name="folder_motion_invalid">That is not a valid folder motion</string>
     <string name="folder_nested_zoom">Parent zoom out</string>
     <string name="folder_nested_dim">Parent dim</string>
     <string name="folder_nested_tilt">Parent tilt</string>

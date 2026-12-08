@@ -113,6 +113,11 @@
             android:label="@string/labs_custom_transition_builder"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".ui.FolderMotionBuilderActivity"
+            android:exported="false"
+            android:label="@string/folder_motion_builder"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".ui.CustomTransitionJsonActivity"
             android:exported="false"
             android:label="@string/custom_transition_json_title"
