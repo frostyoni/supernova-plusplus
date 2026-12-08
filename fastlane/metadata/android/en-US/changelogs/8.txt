@@ -1,8 +1,6 @@
-Search in Select apps, easier widget resizing, and widgets back after a restore.
-
-- Select apps: search, the folder's apps first, icons in drawer folders
-- Resize widgets from any edge or corner, down to half a cell
-- Icons up to 200%; older app icons fill the icon shape
-- Launcher actions get Supernova's own icon look
-- Folder photos and icon pack icons take glass
-- Fixed the bottom drawer bar under the keyboard, new apps missing from drawer tabs, and the keyboard after widget search
+Supernova++ v1.1.2.3
+- Up to 100 pages, with tappable dots, a current/total pill and a two-column Pages sheet.
+- Folder swipes can open the first, second, last or a custom folder member; tap still opens the folder.
+- New menu motion with icons, compact action strips and colour-controlled popup borders in Style.
+- Language is available in Settings on every Android version; app drawer fast-scroller colour and subgrid settings cleaned up.
+- Portrait lock now starts and resumes consistently without touching system rotation settings.

@@ -15,7 +15,7 @@ Download the latest APK from [Releases](https://github.com/frostyoni/supernova-p
 - Coming from the legacy `com.abrah.supernova` package? Follow [docs/MIGRATION.md](docs/MIGRATION.md): export a backup, install the new app, then import it.
 - Set Supernova++ as your default home app after installing; Android does not switch it automatically.
 
-`v1.1.2.2` is the current release under the new package. The earlier `v1.0.0` release uses the legacy package.
+`v1.1.2.3` is the current release under the new package. The earlier `v1.0.0` release uses the legacy package.
 
 ## What it adds
 
@@ -23,6 +23,7 @@ Download the latest APK from [Releases](https://github.com/frostyoni/supernova-p
 - **Up to 100 pages** — tappable dots up to 10 pages, then a compact page pill that opens a two-column Pages sheet with previews, add, remove, reorder and home-page controls.
 - **Custom page transitions** — a visual builder, validated JSON, a full-screen editor and a copyable prompt for an external AI. Nothing is sent from the app.
 - **Nested folders** — open folders inside folders, with stacked folder windows and parent zoom, dim, tilt and blur.
+- **Folder swipe shortcuts** — a placed folder can launch its First, Second, Last or a custom position on swipe up or down while a normal tap still opens the folder.
 - **Widgets** — stacks, pop-up widgets, per-widget styling and a native Device status widget.
 - **Search** — apps, folders, contacts, shortcuts, cards and calculations. Optional local scopes: `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`.
 - **Backups** — local export/import and rolling automatic snapshots.
