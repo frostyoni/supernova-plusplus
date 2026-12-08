@@ -17,6 +17,7 @@ import com.supernova.launcher.data.LabelFontStore
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.LockMethod
 import com.supernova.launcher.data.Pref
+import com.supernova.launcher.data.PrefWrite
 import com.supernova.launcher.data.VitalsMath
 import com.supernova.launcher.data.SearchWindowMode
 import kotlin.math.roundToInt
@@ -38,6 +39,7 @@ import com.supernova.launcher.ui.DrawerTabContent
 import com.supernova.launcher.ui.DrawerTabStyle
 import com.supernova.launcher.ui.FolderMode
 import com.supernova.launcher.ui.FolderScroll
+import com.supernova.launcher.ui.NestedFolderMotion
 import com.supernova.launcher.ui.DesktopSearchBarConfig
 import com.supernova.launcher.ui.DrawerBarPlacement
 import com.supernova.launcher.ui.DrawerSearchBarConfig
@@ -1796,6 +1798,28 @@ object SettingsCatalogue {
                     subtitle = { context.getString(R.string.folder_nested_effects_summary) },
                     onClick = {},
                     look = SettingItem.RowLook(end = 0, tappable = false)
+                ),
+                rows.choice(
+                    R.string.folder_nested_motion_preset,
+                    NestedFolderMotion.entries,
+                    {
+                        NestedFolderMotion.matching(
+                            it.nestedFolderZoom, it.nestedFolderDim,
+                            it.nestedFolderTilt, it.nestedFolderBlur
+                        )
+                    },
+                    { EnumLabels.of(it) },
+                    onPick = { look ->
+                        val values = look.valuesOrNull() ?: return@choice
+                        viewModel.setAll(
+                            listOf(
+                                PrefWrite(Pref.nestedFolderZoom, values.zoom),
+                                PrefWrite(Pref.nestedFolderDim, values.dim),
+                                PrefWrite(Pref.nestedFolderTilt, values.tilt),
+                                PrefWrite(Pref.nestedFolderBlur, values.blur)
+                            )
+                        )
+                    }
                 ),
                 SettingItem.Slider(
                     R.string.folder_nested_zoom,

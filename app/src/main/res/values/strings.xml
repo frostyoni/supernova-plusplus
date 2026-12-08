@@ -868,6 +868,12 @@
     <string name="launcher_resources_measuring">measuring…</string>
     <string name="folder_nested_effects">Nested folder motion</string>
     <string name="folder_nested_effects_summary">Applied to the parent card while a subfolder is open; tilt anchors bottom-left for right-handed and bottom-right for left-handed, moving to the nearest bottom corner near a screen edge</string>
+    <string name="folder_nested_motion_preset">Motion look</string>
+    <string name="folder_nested_motion_flat">Flat</string>
+    <string name="folder_nested_motion_soft">Soft</string>
+    <string name="folder_nested_motion_balanced">Balanced</string>
+    <string name="folder_nested_motion_dramatic">Dramatic</string>
+    <string name="folder_nested_motion_custom">Custom</string>
     <string name="folder_nested_zoom">Parent zoom out</string>
     <string name="folder_nested_dim">Parent dim</string>
     <string name="folder_nested_tilt">Parent tilt</string>

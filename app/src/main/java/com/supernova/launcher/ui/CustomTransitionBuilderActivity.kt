@@ -53,6 +53,7 @@ import com.supernova.launcher.data.TransitionPresets
 import com.supernova.launcher.data.TransitionPrompt
 import com.supernova.launcher.ui.settings.preview.MotionPreviewParts
 import com.supernova.launcher.ui.settings.preview.PageEffectPreviewView
+import com.supernova.launcher.ui.textSizeOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -499,19 +500,26 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
     // --- pieces ------------------------------------------------------------
 
     private fun card(title: String): LinearLayout {
+        // Match settings chrome: material surface + the shared card radius.
+        val fill = MaterialColors.getColor(
+            this,
+            com.google.android.material.R.attr.colorSurface,
+            ContextCompat.getColor(this, R.color.surface)
+        )
+        val radius = resources.getDimension(R.dimen.picker_card_radius)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(16))
             background = GradientDrawable().apply {
-                cornerRadius = dp(20).toFloat()
-                setColor(ContextCompat.getColor(this@CustomTransitionBuilderActivity, R.color.surface))
+                cornerRadius = radius
+                setColor(fill)
                 setStroke(density().toInt().coerceAtLeast(1), hairline)
             }
         }
         column.addView(
             TextView(this).apply {
                 text = title
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                textSizeOf(R.dimen.text_secondary)
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(inkSoft)
                 letterSpacing = 0.04f
@@ -526,7 +534,7 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
 
     private fun hint(text: String, top: Int = 0): TextView = TextView(this).apply {
         this.text = text
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        textSizeOf(R.dimen.text_secondary)
         setTextColor(inkSoft)
         setPadding(0, top, 0, 0)
     }
@@ -541,7 +549,7 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
         }
         return MaterialButton(this, null, attribute).apply {
             this.text = text
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            textSizeOf(R.dimen.text_secondary)
             insetTop = 0
             insetBottom = 0
             minHeight = dp(40)

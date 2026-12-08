@@ -17,6 +17,7 @@ import com.supernova.launcher.ui.DrawerTabBar
 import com.supernova.launcher.ui.FolderMode
 import com.supernova.launcher.ui.FolderPreviewStyle
 import com.supernova.launcher.ui.FolderScroll
+import com.supernova.launcher.ui.NestedFolderMotion
 import com.supernova.launcher.ui.DrawerStyle
 import com.supernova.launcher.ui.HomeOrientation
 import com.supernova.launcher.ui.IndicatorStyle
@@ -242,6 +243,15 @@ object EnumLabels {
     fun of(scroll: FolderScroll): Int = when (scroll) {
         FolderScroll.VERTICAL -> R.string.folder_scroll_vertical
         FolderScroll.HORIZONTAL -> R.string.folder_scroll_horizontal
+    }
+
+    @StringRes
+    fun of(look: NestedFolderMotion): Int = when (look) {
+        NestedFolderMotion.FLAT -> R.string.folder_nested_motion_flat
+        NestedFolderMotion.SOFT -> R.string.folder_nested_motion_soft
+        NestedFolderMotion.BALANCED -> R.string.folder_nested_motion_balanced
+        NestedFolderMotion.DRAMATIC -> R.string.folder_nested_motion_dramatic
+        NestedFolderMotion.CUSTOM -> R.string.folder_nested_motion_custom
     }
 
     @StringRes

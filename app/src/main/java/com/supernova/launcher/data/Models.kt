@@ -821,6 +821,8 @@ data class BackupPayload(
     // The Labs saved transition presets, as one JSON array; null in a backup
     // written before them, blank when there were none.
     val customTransitionPresets: String? = null,
+    // Local bang macros (!work scene:…); null in older backups, blank clears.
+    val bangMacros: String? = null,
     val sceneWallpapers: Map<String, String>? = null,
     val sceneLayouts: Map<String, String>? = null
 )

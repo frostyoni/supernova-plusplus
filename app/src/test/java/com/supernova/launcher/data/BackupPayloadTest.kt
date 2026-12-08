@@ -69,4 +69,24 @@ class BackupPayloadTest {
 
         assertEquals(layouts, decoded.sceneLayouts)
     }
+
+    @Test
+    fun bangMacrosRideInTheBackup() {
+        val source = BackupPayload(
+            exportedAtEpochMs = 1L,
+            model = LauncherModel(),
+            prefs = LauncherPrefs(),
+            bangMacros = "!work scene:Work\n!cam folder:Camera"
+        )
+        val decoded = json.decodeFromString<BackupPayload>(json.encodeToString(source))
+        assertEquals(source.bangMacros, decoded.bangMacros)
+    }
+
+    @Test
+    fun anOlderBackupLeavesBangMacrosAlone() {
+        val decoded = json.decodeFromString<BackupPayload>(
+            """{"exportedAtEpochMs":1,"model":{},"prefs":{}}"""
+        )
+        assertNull(decoded.bangMacros)
+    }
 }

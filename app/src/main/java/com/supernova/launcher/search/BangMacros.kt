@@ -3,8 +3,8 @@ package com.supernova.launcher.search
 import android.content.Context
 
 // Local user aliases: "!work scene:Work" or "!photos folder:Camera".
-// Stored in a small prefs file (rides backups only when exported with settings
-// that include this file later); no internet, no new permissions.
+// Stored in a small prefs file and exported with BackupPayload.bangMacros;
+// no internet, no new permissions.
 object BangMacros {
     private const val PREFS = "bang_macros"
     private const val KEY = "lines"

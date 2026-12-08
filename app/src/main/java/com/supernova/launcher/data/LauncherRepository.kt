@@ -1329,6 +1329,7 @@ class LauncherRepository(private val context: Context) {
             // The font's bytes, so a backup restores the labels it showed
             // rather than whatever this install happens to have.
             customFontBase64 = withContext(Dispatchers.IO) { LabelFontStore.exportBase64(context) },
+            bangMacros = com.supernova.launcher.search.BangMacros.raw(context),
             sceneWallpapers = withContext(Dispatchers.IO) {
                 SceneWallpapers.export(context, scenes.map { it.wallpaper })
             },
@@ -1485,6 +1486,9 @@ class LauncherRepository(private val context: Context) {
             payload.customTransitionPresets?.let { presets ->
                 if (presets.isBlank()) CustomTransitionStore.clearPresets(context)
                 else CustomTransitionStore.restorePresets(context, presets)
+            }
+            payload.bangMacros?.let { lines ->
+                com.supernova.launcher.search.BangMacros.save(context, lines)
             }
         }
         // A backup from another install comes without its shortcut pins.

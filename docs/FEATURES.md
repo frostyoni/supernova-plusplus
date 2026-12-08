@@ -24,10 +24,11 @@ edges known · **dropped** = considered and deliberately not done.
   separate: it makes a tap launch the first member and a swipe open the folder,
   so turn it off to use both swipe rows for member shortcuts.
 
-- **Nested folder motion** — *new*. The parent card can zoom out, dim, tilt and
+- **Nested folder motion** — *stable*. The parent card can zoom out, dim, tilt and
   blur while a subfolder is open. Tilt anchors bottom-left for right-handed layouts and bottom-right for
-  left-handed ones, snapping to the nearest bottom corner near a screen edge; the controls live under
-  Folders → Nested folder motion. Defaults keep the old zoom/dim.
+  left-handed ones, snapping to the nearest bottom corner near a screen edge. Flat / Soft / Balanced /
+  Dramatic looks set all four at once; the sliders stay for a custom mix. Controls live under
+  Folders → Nested folder motion. Soft matches the old zoom/dim defaults.
 - **Folder look** — *stable*. The window group controls the card's shadow
   spread (its elevation, 0–24dp) and colour, plus a border width and colour.
   *Different look inside folders* gives a folder opened inside another its own
@@ -110,6 +111,7 @@ edges known · **dropped** = considered and deliberately not done.
 - **Languages** — nine locale resources, an in-app picker on every Android
   version, and Android 13+ per-app language via the generated locale config.
 - **Local bangs** — `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`, plus `!settings` and `!scenes`.
+  User bang macros (`!work scene:…`) ride in the backup payload with the rest of settings.
 
 
 - **Liquid glass dock** — *stable*. The dock can use real optics instead of a stack
@@ -264,8 +266,6 @@ edges known · **dropped** = considered and deliberately not done.
   horizontally cannot scroll inside the stack — the stack swipe wins.
 - Liquid glass: an approximation on Android 13+ (no wallpaper pixels), dock only.
 - Reachability moves the workspace pager only; the page indicator stays.
-- Bang macros are stored in a local prefs file (`bang_macros`); they are not yet
-  part of the main backup payload.
 - Folder badges are upstream (Badges → Folder badges), not a fork addition.
 - Wallpaper-adaptive theming is upstream (`PaletteSource.WALLPAPER`), not a fork
   addition.
