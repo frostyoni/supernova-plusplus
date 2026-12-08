@@ -523,6 +523,25 @@ object SettingsCatalogue {
                     },
                     look = SettingItem.RowLook()
                 ).describedBy(R.string.labs_custom_transition_builder_summary),
+                SettingItem.Toggle(
+                    R.string.unlock_motion,
+                    get = { it.unlockMotion },
+                    set = { viewModel.set(Pref.unlockMotion, it) },
+                    subtitle = R.string.unlock_motion_summary
+                ).waitsOn(R.string.disable_animations, noAnimations),
+                SettingItem.Row(
+                    R.string.unlock_motion_builder,
+                    subtitle = { context.getString(R.string.unlock_motion_builder_summary) },
+                    onClick = {
+                        context.startActivity(
+                            Intent(context, com.supernova.launcher.ui.UnlockMotionBuilderActivity::class.java)
+                        )
+                    },
+                    look = SettingItem.RowLook()
+                ).describedBy(R.string.unlock_motion_builder_summary)
+                    .waitsOn(R.string.disable_animations, noAnimations)
+                    .hiddenWhen { needsOn(R.string.unlock_motion, !it.unlockMotion) }
+                    .nested(),
                 motionRows.choice(
                     R.string.launch_animation, ChoicePreview.Launch,
                     { it.launchAnimation }, { EnumLabels.of(it) }

@@ -96,6 +96,10 @@ edges known · **dropped** = considered and deliberately not done.
   JSON / Share / **transition packs** / Reset. Undo/redo are available; the
   preview uses coloured tiles when fewer than six launcher icons load. Entry
   lives under Desktop beside Scroll effect.
+- **Unlock motion** — *experimental*. Optional cold-open after unlock: one HOME
+  lane of chips (scale / fade / rise / roll / blur) over 0..1 with identity at
+  settled home. Soft / Rise / Flat looks, same chip timeline as page and folder
+  motion. Off by default; rides in backups. Desktop → Animations.
 
 ## Look
 

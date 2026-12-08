@@ -244,6 +244,8 @@ data class LauncherPrefs(
     val dockSuggestions: Boolean = false,
     // Fewer animations and no heavy glass: for older or slower phones.
     val lowSpec: Boolean = false,
+    // Optional authored reveal after unlock; off by default.
+    val unlockMotion: Boolean = false,
     // The drawer's fast scroller sits on the left.
     val leftHanded: Boolean = false,
     // The drawer list starts lower, leaving room above it.
@@ -826,6 +828,8 @@ data class BackupPayload(
     // Nested-folder motion timeline JSON; null leaves the current one alone,
     // blank clears it back to linear peaks from the prefs.
     val folderMotion: String? = null,
+    // Unlock cold-open timeline JSON; null leaves it, blank clears to default.
+    val unlockMotionSpec: String? = null,
     val sceneWallpapers: Map<String, String>? = null,
     val sceneLayouts: Map<String, String>? = null
 )

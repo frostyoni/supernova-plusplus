@@ -38,55 +38,35 @@ Shipped in substance (100-page ceiling, pill, Pages sheet, capped visited previe
 
 ---
 
-## Signature / novel (local-only)
+## Novel cuts (verdicts)
 
-Hard-to-copy ideas in the spirit of custom page transitions. No new dangerous permissions; page model stays primary. Ranked cut line for product: Feel packs → drawer timeline → scene choreography first.
+Authored motion in the spirit of custom page transitions and rotatable icons. Local-only; opt-in when it would annoy people who “just want their phone.”
 
-### Motion authorship
+### Building now
 
-- **Feel packs** — One shareable JSON bundling page transition, folder-motion timeline, glass optics, drawer curve into a named “feel.”
-- **Drawer open/close chip timeline** — Two-lane (sheet / home) builder over drawer progress; same chip language as page transitions.
-- **Scene apply choreography** — Chip timeline when a scene applies (wallpaper dissolve, tint settle, icon settle), interrupt-safe.
-- **Per-page transition override** — Soft on page 0, sharp on work; scenes can pin per-page feels.
-- **Gesture → motion binding** — A gesture’s reveal uses a named Feel, not only its action.
-- **Folder as portal** — Opening a folder morphs the page behind with a chip timeline, not only the parent card.
-- **Launch / return motion builder** — Chip timeline for swipe-launch nudge and return-to-home settle (graceful when the system owns the window anim).
-- **Popup-peek reveal timeline** — Author how a bound popup widget arrives from the icon pivot.
-- **Stack-switch motion timeline** — Chip lanes for front/back stack members (keep front±1 inflate).
-- **Menu / sheet motion packs** — Author long-press menus and Pages sheet grow/retract; few presets first.
-- **Page parallax layers** — Icons/widgets on 2–3 depth planes driven by swipe-progress chips (not free canvas).
-- **Edge peek of neighbor** — Authored sliver of the next page; still `offscreenPageLimit = 1`.
+- **Unlock / cold-open timeline** — *pass*. Optional chip timeline after unlock (home reconstructs: scale/fade/blur/roll over 0..1), same authorship language as page transitions. Off by default.
 
-### State / ritual
+### Soft maybe
 
-- **Focus modes** — One token (`!deep`) applies scene + feel + badge hide + page jump.
-- **Bang rituals / bang packs** — Multi-step local macros and shareable macro sets as text.
-- **Typed layout ops** — `!hide badges`, `!page 3`, `!stack next` as first-class local verbs.
-- **Recent ritual recall** — Last N bang/scene/feel applies, re-run from search; never leaves the device.
-- **Calendar-keyword theatre** — Scene keyword triggers short choreography, not only a pref dump.
-- **Undo stack for home edits** — Local timeline of place/move/resize; shareable as a session without cloud.
-- **Clock-driven light field** — Local time steers icon shadow + glass light angle at idle only (no location).
+- **Dock content reflection** — toggle + settings; likely heavy for a subtle look. Not a priority.
+- **Paper page-turn mesh** — hard under icons/widgets; easy to under-appreciate. Not a priority.
+- **Feel-as-QR (zipped)** — air-gap share is cool; camera permission, dense QR limits, and decode reliability make it a poor daily path. Prefer file/share packs if sharing matters.
 
-### Optics / material
+### Rejected
 
-- **Glass beyond the dock** — Same AGSL optics on folder/search/popup/Pages; glass packs like transition packs.
-- **Per-surface glass recipes** — Named looks per surface if full Feel packs are too heavy.
-- **Ink / paper modes** — Tonal recipes retargeting all `SurfaceId`s + label font as one pack.
-- **Widget matte vs glass frame** — Authored chrome around stacks without touching host content.
+- Idle gyro parallax (gimmick / unused).
+- Empty-cell grammar (empty space is for notifs / drawer).
+- Ephemeral pages.
+- Reach-weighted home (breaks “where I put it”).
+- Stillness labels.
+- Usage constellation, dust/frost, haptic page signatures, focus-mode theatre, and the rest of the brainstorm pile that was not listed as pass/maybe.
 
-### Spatial (still page-primary)
+### Additive (not novel; deferred)
 
-- **Icon orbit / constellation edit** — Optional non-grid placement *inside one page* in edit mode only.
-- **Minimap for many pages** — Evolve Pages sheet into a spatial overview without Lightning free pan.
+Packaging and extending the existing chip language — Feel packs, drawer open timeline, scene-apply choreography — remains useful infrastructure, but is not the creative wedge. Unlock authorship comes first.
 
-### Craft / tooling
+### Parked hard
 
-- **Motion lint** — Builder warns when a lane isn’t identity at rest or exceeds blur/overdraw budget.
-- **Perf budget badge in Labs** — Live “neighbor ready / far hosts paused / pin hits” for authors.
-- **Deterministic preview seeds** — Share a Feel with a fixed fake home so recipients see the same motion.
-
-### Parked
-
-- Full Lightning 2D canvas (see above).
+- Full Lightning 2D canvas.
 - Drag-widget-onto-widget stacking beyond current stacks.
-- Anything needing location, usage-stats, or network.
+- Anything needing location, usage-stats, network, or camera.

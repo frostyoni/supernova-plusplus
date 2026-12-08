@@ -1,5 +1,7 @@
 package com.supernova.launcher
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetProviderInfo
@@ -787,6 +789,14 @@ class LauncherActivity :
             android.content.IntentFilter(Intent.ACTION_SCREEN_OFF),
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        androidx.core.content.ContextCompat.registerReceiver(
+            this, userPresentReceiver,
+            android.content.IntentFilter(Intent.ACTION_USER_PRESENT),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+        )
+        // Cold start under the keyguard: play once when it goes away.
+        val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked == true) unlockRevealPending = true
     }
 
     // Short-and-wide window. Read from the live configuration rather than
@@ -1033,6 +1043,8 @@ class LauncherActivity :
         if (::feed.isInitialized) feed.release()
         WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperColorsListener)
         runCatching { unregisterReceiver(screenOffReceiver) }
+        runCatching { unregisterReceiver(userPresentReceiver) }
+        unlockRevealAnimator?.cancel()
         // It takes itself off once the dock has settled; a destroy can come
         // first, and the window it is on may be handed to the next instance.
         if (::binding.isInitialized) binding.root.viewTreeObserver.removeOnPreDrawListener(dockChromeWatch)
@@ -1072,11 +1084,24 @@ class LauncherActivity :
     private val screenOffReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: Intent) {
             privateSpaceCard.cancelPending()
+            unlockRevealPending = true
+            unlockRevealAnimator?.cancel()
+            resetUnlockRevealViews()
             val keepPage = !viewModel.state.value.prefs.homeReturnToDefaultPage
             resetToHome(animate = false, keepDrawer = drawerKeptBehindLaunch, keepPage = keepPage)
             if (drawerKeptBehindLaunch && ::drawer.isInitialized) drawer.resetPosition()
         }
     }
+
+    // Fires when the keyguard goes away; plays the optional unlock timeline.
+    private val userPresentReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            maybePlayUnlockReveal()
+        }
+    }
+
+    private var unlockRevealPending = false
+    private var unlockRevealAnimator: android.animation.ValueAnimator? = null
 
     override fun onStart() {
         sceneScheduler.start()
@@ -1141,6 +1166,89 @@ class LauncherActivity :
                 if (Animations.pageEffects(prefs)) prefs.scrollEffect else ScrollEffect.NONE,
                 force = true
             )
+            maybePlayUnlockReveal()
+        }
+    }
+
+    // Optional authored cold-open after unlock. Off by default; skipped when
+    // animations are disabled or low-spec. Only runs once per screen-off.
+    private fun maybePlayUnlockReveal() {
+        if (!unlockRevealPending || !::binding.isInitialized) return
+        val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked == true) return
+        unlockRevealPending = false
+        val prefs = viewModel.state.value.prefs
+        if (!prefs.unlockMotion || !Animations.enabled(prefs)) {
+            resetUnlockRevealViews()
+            return
+        }
+        playUnlockReveal(prefs)
+    }
+
+    private fun unlockRevealTargets(): List<View> = buildList {
+        if (::binding.isInitialized) {
+            add(binding.workspacePager)
+            add(binding.dockBar)
+            add(binding.pageIndicator)
+            if (binding.desktopSearchBar.visibility == View.VISIBLE) add(binding.desktopSearchBar)
+            if (binding.desktopSearchWidget.visibility == View.VISIBLE) add(binding.desktopSearchWidget)
+            if (binding.dockSwipeIndicator.visibility == View.VISIBLE) add(binding.dockSwipeIndicator)
+        }
+    }
+
+    private fun resetUnlockRevealViews() {
+        unlockRevealTargets().forEach { view ->
+            view.animate().cancel()
+            view.alpha = 1f
+            view.scaleX = 1f
+            view.scaleY = 1f
+            view.rotation = 0f
+            view.translationY = 0f
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) view.setRenderEffect(null)
+        }
+    }
+
+    @Suppress("MagicNumber")
+    private fun playUnlockReveal(prefs: com.supernova.launcher.data.LauncherPrefs) {
+        val motion = com.supernova.launcher.data.UnlockMotionStore.resolve(this)
+        val targets = unlockRevealTargets()
+        if (targets.isEmpty()) return
+        unlockRevealAnimator?.cancel()
+        fun apply(progress: Float) {
+            val frame = motion.sample(incomingLane = true, progress = progress.coerceIn(0f, 1f))
+            targets.forEach { view ->
+                view.pivotX = view.width / 2f
+                view.pivotY = view.height / 2f
+                view.alpha = frame.alpha
+                view.scaleX = frame.scale
+                view.scaleY = frame.scale
+                view.rotation = frame.roll
+                view.translationY = frame.moveY * view.height
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    view.setRenderEffect(
+                        if (frame.blur > 0.1f && !prefs.lowSpec) {
+                            android.graphics.RenderEffect.createBlurEffect(
+                                dp(frame.blur.toInt().coerceAtLeast(1)).toFloat(),
+                                dp(frame.blur.toInt().coerceAtLeast(1)).toFloat(),
+                                android.graphics.Shader.TileMode.CLAMP
+                            )
+                        } else null
+                    )
+                }
+            }
+        }
+        apply(0f)
+        val duration = (UNLOCK_REVEAL_MS * Animations.factor(prefs)).toLong().coerceAtLeast(1L)
+        unlockRevealAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            this.duration = duration
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { apply(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    resetUnlockRevealViews()
+                }
+            })
+            start()
         }
     }
 
@@ -6537,6 +6645,7 @@ class LauncherActivity :
         // and dims that card alone, so the two read as a stack rather than
         // one card. The dim is the card's foreground alpha (0-255).
         private const val FOLDER_STACK_ANIM_MS = 160L
+        private const val UNLOCK_REVEAL_MS = 420L
 
         // The smallest a pop-up widget card may be dragged, in dp: below the
         // provider's cell minimum, which is usually most of a phone screen.

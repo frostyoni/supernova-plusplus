@@ -175,6 +175,7 @@ object Pref {
     val dockSuggestions = bool("dock_suggestions")
     // Strip the heavy work: animations, wallpaper zoom, the glass shader.
     val lowSpec = bool("low_spec")
+    val unlockMotion = bool("unlock_motion")
     val lowRam = bool("low_ram")
     val widgetMemorySaver = bool("widget_memory_saver")
     val iconCacheKb = int("icon_cache_kb", 0..ICON_CACHE_KB_MAX)
