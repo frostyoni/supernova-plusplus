@@ -64,4 +64,30 @@ object CustomTransitionStore {
     fun clear(context: Context) {
         prefs(context).edit().remove(KEY).apply()
     }
+
+    // A shareable pack: the active spec plus every named preset, as one JSON
+    // list. Import merges by name (replacing matches) and optionally activates
+    // the first entry.
+    fun exportPack(context: Context): String {
+        val active = load(context)
+        val named = presets(context)
+        val pack = buildList {
+            if (active != null) add(active.copy(name = active.name.ifBlank { "Active" }))
+            addAll(named.filterNot { preset ->
+                active != null && preset.name.equals(active.name, ignoreCase = true)
+            })
+        }
+        return CustomTransition.encodeList(pack)
+    }
+
+    fun importPack(context: Context, raw: String, activateFirst: Boolean = true): Int {
+        val list = CustomTransition.parseList(raw)
+        if (list.isEmpty()) return 0
+        list.forEach { savePreset(context, it) }
+        if (activateFirst) {
+            val first = list.first()
+            save(context, CustomTransition.encode(first))
+        }
+        return list.size
+    }
 }

@@ -153,7 +153,8 @@ class TransitionTimelineView(context: Context) : View(context) {
         val index: Int,
         val edge: Int,
         val startTime: Float,
-        val original: CustomTransition.Chip
+        val original: CustomTransition.Chip,
+        val startY: Float
     )
 
     private fun lane(incoming: Boolean): List<CustomTransition.Chip> =
@@ -345,7 +346,7 @@ class TransitionTimelineView(context: Context) : View(context) {
                 }
                 onEditStart?.invoke()
                 selected = Selection(incoming, index)
-                drag = Drag(incoming, index, edge, xTime(event.x), chip)
+                drag = Drag(incoming, index, edge, xTime(event.x), chip, event.y)
                 parent?.requestDisallowInterceptTouchEvent(true)
                 return true
             }
@@ -361,7 +362,24 @@ class TransitionTimelineView(context: Context) : View(context) {
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val current = drag
                 drag = null
+                // Body drag that ends over the other lane moves the chip
+                // across without retyping the inspector's lane list.
+                if (event.actionMasked == MotionEvent.ACTION_UP &&
+                    current != null &&
+                    current.edge == EDGE_BODY
+                ) {
+                    val targetLane = laneAt(event.y)
+                    val targetIncoming = when (targetLane) {
+                        0 -> true
+                        1 -> false
+                        else -> null
+                    }
+                    if (targetIncoming != null && targetIncoming != current.incoming) {
+                        moveLane(current.incoming, current.index, targetIncoming)
+                    }
+                }
                 parent?.requestDisallowInterceptTouchEvent(false)
                 performClick()
                 return true
@@ -380,6 +398,23 @@ class TransitionTimelineView(context: Context) : View(context) {
         if (index !in chips.indices) return
         chips[index] = chip
         transition = if (incoming) transition.copy(incoming = chips) else transition.copy(outgoing = chips)
+        selected = Selection(incoming, index)
+        onChanged?.invoke()
+    }
+
+    private fun moveLane(fromIncoming: Boolean, index: Int, toIncoming: Boolean) {
+        if (fromIncoming == toIncoming) return
+        val from = lane(fromIncoming).toMutableList()
+        if (index !in from.indices) return
+        val chip = from.removeAt(index)
+        val to = lane(toIncoming).toMutableList()
+        to.add(chip)
+        transition = if (fromIncoming) {
+            transition.copy(incoming = from, outgoing = to)
+        } else {
+            transition.copy(outgoing = from, incoming = to)
+        }
+        selected = Selection(toIncoming, to.lastIndex)
         onChanged?.invoke()
     }
 

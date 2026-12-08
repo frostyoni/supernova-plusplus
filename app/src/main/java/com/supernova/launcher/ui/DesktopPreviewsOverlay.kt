@@ -18,10 +18,15 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.R
+import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.LauncherRepository
 import com.supernova.launcher.runLogged
+import com.supernova.launcher.ui.theme.Styles
+import com.supernova.launcher.ui.theme.SurfaceId
 import kotlin.math.min
 
 // The Pages sheet behind the DESKTOP_PREVIEWS action and the compact page
@@ -51,6 +56,7 @@ class DesktopPreviewsOverlay(
         fun removePage(page: Int)
         fun movePage(from: Int, to: Int)
         fun setDefaultPage(page: Int)
+        fun prefs(): LauncherPrefs
     }
 
     private var overlay: FrameLayout? = null
@@ -61,9 +67,14 @@ class DesktopPreviewsOverlay(
 
     val isShowing: Boolean get() = overlay != null
 
+    private fun chrome() = Styles.resolve(context, host.prefs()).of(SurfaceId.POPUP)
+
     @Suppress("LongMethod")
     fun show() {
         if (isShowing) return
+        val surface = chrome()
+        val radius = surface.cornerRadiiDp?.average()?.toFloat()?.takeIf { it > 0f }
+            ?: context.dp(20).toFloat()
         val scrim = FrameLayout(context).apply {
             setBackgroundColor(SCRIM_COLOR)
             isClickable = true
@@ -72,8 +83,8 @@ class DesktopPreviewsOverlay(
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(PANEL_BG)
-                cornerRadius = context.dp(20).toFloat()
+                setColor(surface.surface)
+                cornerRadius = radius
             }
             isClickable = true
             setOnClickListener { }
@@ -87,17 +98,15 @@ class DesktopPreviewsOverlay(
         header.addView(
             TextView(context).apply {
                 text = context.getString(R.string.pages_title)
-                setTextColor(Color.WHITE)
+                setTextColor(surface.text)
                 textSizeOf(R.dimen.text_title)
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
         header.addView(
-            TextView(context).apply {
-                text = "✕"
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            ImageView(context).apply {
+                setImageDrawable(AppCompatResources.getDrawable(context, android.R.drawable.ic_menu_close_clear_cancel))
+                imageTintList = android.content.res.ColorStateList.valueOf(surface.text)
                 contentDescription = context.getString(android.R.string.cancel)
                 setPadding(context.dp(10), context.dp(4), context.dp(10), context.dp(4))
                 setOnClickListener { dismiss() }
@@ -176,15 +185,17 @@ class DesktopPreviewsOverlay(
         val pages = host.pageCount().coerceAtLeast(1)
         val current = host.currentPage()
         val default = host.defaultPage()
-        val accent = host.accentColor()
+        val surface = chrome()
+        val accent = host.accentColor().takeUnless { it == 0 } ?: surface.accent
+        val muted = ColorUtils.setAlphaComponent(surface.text, 160)
         var currentChip: View? = null
 
         for (page in 0 until pages) {
             val chip = TextView(context).apply {
                 text = (page + 1).toString()
                 gravity = Gravity.CENTER
-                setTextColor(if (page == current) Color.WHITE else Color.LTGRAY)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(if (page == current) surface.text else muted)
+                textSizeOf(R.dimen.text_secondary)
                 isClickable = true
                 contentDescription = context.getString(R.string.page_desc, page + 1, pages)
                 background = GradientDrawable().apply {
@@ -239,9 +250,9 @@ class DesktopPreviewsOverlay(
         }
 
         for (page in 0 until pages) {
-            addTile(buildTile(page, pages, current, default, accent, tileHeight))
+            addTile(buildTile(page, pages, current, default, accent, surface.text, tileHeight))
         }
-        addTile(buildAddTile(pages, tileHeight))
+        addTile(buildAddTile(pages, surface.text, muted, tileHeight))
         flushRow()
     }
 
@@ -252,6 +263,7 @@ class DesktopPreviewsOverlay(
         current: Int,
         default: Int,
         accent: Int,
+        ink: Int,
         tileHeight: Int
     ): View {
         val tile = FrameLayout(context).apply {
@@ -290,7 +302,7 @@ class DesktopPreviewsOverlay(
             tile.addView(
                 TextView(context).apply {
                     text = (page + 1).toString()
-                    setTextColor(Color.WHITE)
+                    setTextColor(ink)
                     textSizeOf(R.dimen.text_headline)
                     gravity = Gravity.CENTER
                 },
@@ -304,8 +316,8 @@ class DesktopPreviewsOverlay(
         tile.addView(
             TextView(context).apply {
                 text = (page + 1).toString()
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextColor(ink)
+                textSizeOf(R.dimen.text_secondary)
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
                     setColor(0x99000000.toInt())
@@ -325,7 +337,7 @@ class DesktopPreviewsOverlay(
                 TextView(context).apply {
                     text = "★"
                     setTextColor(accent)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    textSizeOf(R.dimen.text_body)
                     contentDescription = context.getString(R.string.set_default_page)
                 },
                 FrameLayout.LayoutParams(
@@ -339,8 +351,8 @@ class DesktopPreviewsOverlay(
         tile.addView(
             TextView(context).apply {
                 text = "⋯"
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                setTextColor(ink)
+                textSizeOf(R.dimen.text_title)
                 gravity = Gravity.CENTER
                 contentDescription = context.getString(R.string.page_options)
                 setPadding(context.dp(8), 0, context.dp(8), context.dp(4))
@@ -356,13 +368,13 @@ class DesktopPreviewsOverlay(
         return tile
     }
 
-    private fun buildAddTile(pages: Int, tileHeight: Int): View {
+    private fun buildAddTile(pages: Int, ink: Int, muted: Int, tileHeight: Int): View {
         val atLimit = pages >= LauncherRepository.MAX_PAGES
         return TextView(context).apply {
             text = if (atLimit) "×" else "+"
             gravity = Gravity.CENTER
-            setTextColor(if (atLimit) Color.GRAY else Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 32f)
+            setTextColor(if (atLimit) muted else ink)
+            textSizeOf(R.dimen.text_headline)
             background = tileBackground(highlighted = false, accent = 0)
             layoutParams = LinearLayout.LayoutParams(0, tileHeight, 1f).apply {
                 marginEnd = context.dp(4)
@@ -449,7 +461,6 @@ class DesktopPreviewsOverlay(
     private companion object {
         // 70%-black dim, matching the immersive folder scrim.
         const val SCRIM_COLOR = -0x4D000000
-        const val PANEL_BG = 0xF21A1A1A.toInt()
         const val THUMB_BG = 0x33000000
         const val THUMB_STROKE = 0x66FFFFFF
     }

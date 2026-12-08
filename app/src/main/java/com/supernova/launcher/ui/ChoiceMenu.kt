@@ -105,7 +105,9 @@ object ChoiceMenu {
             setPadding(0, context.dp(LIST_PADDING_DP), 0, context.dp(LIST_PADDING_DP))
             background = SurfaceShapes.background(
                 surface.surface,
-                null,
+                surface.cornerRadiiDp?.let { radii ->
+                    FloatArray(8) { i -> context.dp(radii[i / 2]).toFloat() }
+                },
                 context.dp(CORNER_DP).toFloat()
             )
             clipToOutline = true

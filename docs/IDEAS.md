@@ -37,5 +37,5 @@ Do not implement without an explicit product decision; it is a fork-level naviga
 
 ## Missing apps on import
 
-- Current behavior keeps placeholders via `awaitingInstall`, useful for spotting apps to reinstall.
-- A future import option could choose “Keep missing apps” (default) or “Skip missing apps/empty folders.”
+- Current behavior drops apps that are not installed and dissolves folders left with zero or one member (same as a live edit). `ImportResult.droppedMissingApps` reports the count.
+- A future import option could choose “Keep missing apps as placeholders” or keep today’s “Skip missing apps / dissolve sparse folders.”

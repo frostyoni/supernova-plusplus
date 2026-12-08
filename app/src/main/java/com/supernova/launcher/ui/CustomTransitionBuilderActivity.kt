@@ -100,12 +100,20 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
     // Built-in presets, then the user's saved ones.
     private var presetSpecs: List<CustomTransition> = emptyList()
 
+    private var importingPack = false
     private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) importFrom(uri)
+        if (uri != null) {
+            if (importingPack) importPackFrom(uri) else importFrom(uri)
+            importingPack = false
+        }
     }
     private val exportFile =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
             if (uri != null) exportTo(uri)
+        }
+    private val exportPackFile =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri != null) exportPackTo(uri)
         }
     private val jsonEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
@@ -428,6 +436,21 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
                     },
                     button(getString(R.string.custom_transition_export_file), Kind.OUTLINED) {
                         exportFile.launch(exportName())
+                    }
+                )
+            )
+        )
+        card.addView(
+            equalRow(
+                listOf(
+                    button(getString(R.string.custom_transition_import_pack), Kind.OUTLINED) {
+                        importingPack = true
+                        importFile.launch(
+                            arrayOf("application/json", "text/plain", "application/octet-stream")
+                        )
+                    },
+                    button(getString(R.string.custom_transition_export_pack), Kind.OUTLINED) {
+                        exportPackFile.launch("transition-pack.json")
                     }
                 )
             )
@@ -768,6 +791,53 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
         val name = spec.name.trim().ifBlank { "transition" }
             .replace(Regex("[^A-Za-z0-9 _-]"), "_")
         return "$name.json"
+    }
+
+    private fun importPackFrom(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            }
+            val count = text?.let { CustomTransitionStore.importPack(this@CustomTransitionBuilderActivity, it) } ?: 0
+            if (count <= 0) {
+                Toast.makeText(
+                    this@CustomTransitionBuilderActivity,
+                    R.string.labs_custom_transition_invalid,
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            CustomTransitionStore.load(this@CustomTransitionBuilderActivity)?.let {
+                record()
+                spec = it
+            }
+            rebuildPresets()
+            refresh(play = true)
+            Toast.makeText(
+                this@CustomTransitionBuilderActivity,
+                getString(R.string.custom_transition_pack_imported, count),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun exportPackTo(uri: android.net.Uri) {
+        val payload = CustomTransitionStore.exportPack(this)
+        lifecycleScope.launch {
+            val written = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.use { it.write(payload.toByteArray()) }
+                }.isSuccess
+            }
+            Toast.makeText(
+                this@CustomTransitionBuilderActivity,
+                if (written) R.string.custom_transition_pack_exported
+                else R.string.labs_custom_transition_invalid,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     private fun savePreset() {

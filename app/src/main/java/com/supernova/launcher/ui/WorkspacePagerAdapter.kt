@@ -12,6 +12,7 @@ import com.supernova.launcher.data.ContainerType
 import com.supernova.launcher.data.ItemType
 import com.supernova.launcher.data.LARGE_ICON_SPAN
 import com.supernova.launcher.data.LauncherItem
+import com.supernova.launcher.data.LauncherModel
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.LauncherRepository
 import com.supernova.launcher.data.WorkspaceGeometry
@@ -270,18 +271,38 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
         list = null
     }
 
+    private var lastClaimHadLoss = true
+
     fun claimWidgetsInView() {
         if (!looping) return
         val list = list ?: return
+        // Skip the scan when the previous pass found every on-screen page
+        // already owning its widgets — common mid-swipe once settled.
+        if (!lastClaimHadLoss) {
+            var anyLoss = false
+            for (i in 0 until list.childCount) {
+                val child = list.getChildAt(i)
+                val holder = list.getChildViewHolder(child) as? PageViewHolder
+                val onScreen = child.right > 0 && child.left < list.width
+                if (onScreen && holder?.lostWidgets() == true) {
+                    anyLoss = true
+                    break
+                }
+            }
+            if (!anyLoss) return
+        }
+        var hadLoss = false
         for (i in 0 until list.childCount) {
             val child = list.getChildAt(i)
             val holder = list.getChildViewHolder(child) as? PageViewHolder
             val position = holder?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
             val onScreen = child.right > 0 && child.left < list.width
             if (onScreen && position != RecyclerView.NO_POSITION && holder?.lostWidgets() == true) {
+                hadLoss = true
                 holder.bind(realPage(position))
             }
         }
+        lastClaimHadLoss = hadLoss
     }
 
     fun invalidateAll() {
@@ -346,12 +367,31 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
         }
     }
 
+    // One fitted model per refresh/bind pass — pageSignature and bind both
+    // need it, and recomputing per page is pure main-thread waste.
+    private var fittedForSignature: LauncherModel? = null
+    private var fittedCols = -1
+    private var fittedRows = -1
+    private var fittedSource: LauncherModel? = null
+
+    private fun fittedItems(state: LauncherUiState): List<LauncherItem> {
+        val cols = state.prefs.gridCols
+        val rows = state.prefs.gridRows
+        if (fittedSource !== state.model || fittedCols != cols || fittedRows != rows || fittedForSignature == null) {
+            fittedForSignature = WorkspaceGeometry.fitted(state.model, cols, rows)
+            fittedSource = state.model
+            fittedCols = cols
+            fittedRows = rows
+        }
+        return fittedForSignature!!.items
+    }
+
     private fun pageSignature(
         state: LauncherUiState,
         page: Int,
         common: String = commonSignature(state)
     ): String {
-        val pageItems = WorkspaceGeometry.fitted(state.model, state.prefs.gridCols, state.prefs.gridRows).items
+        val pageItems = fittedItems(state)
             .filter { it.container == ContainerType.WORKSPACE && it.page == page }
         val stack = pageItems.joinToString(",") { it.id }
         val items = pageItems
@@ -520,7 +560,7 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
 
             // As fitted to the grid in use: after a grid change, an item that
             // no longer lines up shows on a free cell (WorkspaceGeometry.fitted).
-            val pageItems = WorkspaceGeometry.fitted(state.model, cols, rows).items
+            val pageItems = fittedItems(state)
                 .filter { it.container == ContainerType.WORKSPACE && it.page == page }
             pageItems.forEach { item ->
                 val itemSignature = itemViewSignature(state, item, common)

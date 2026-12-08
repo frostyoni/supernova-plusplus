@@ -35,15 +35,15 @@ edges known · **dropped** = considered and deliberately not done.
   off, it uses the folder look. Defaults keep the old look (shadow on, 8dp,
   no border). The drawer folder and private space take the folder look.
 
-- **Nested folders** — *experimental*. A folder inside a folder, on the home
+- **Nested folders** — *stable*. A folder inside a folder, on the home
   screen or the dock: dragging a folder onto another nests it (a folder cannot
   be dropped into itself or into a folder it contains). The child opens as its
   own card above the parent, with a small folder mark beside its name; the
   parent stays behind it, a tap outside or Back closes the front card, and Home
-  closes the stack. A nested folder's last member takes its place in the parent
-  (the two-app rule, all the way up); removing a folder takes its whole subtree
-  with it; a folder's preview recurses, so a folder containing a folder shows a
-  little folder in its icon.
+  closes the stack (including on screen-off / rotation). A nested folder's last
+  member takes its place in the parent (the two-app rule, all the way up);
+  removing a folder takes its whole subtree with it; a folder's preview
+  recurses, so a folder containing a folder shows a little folder in its icon.
 
 ## Search
 
@@ -83,14 +83,16 @@ edges known · **dropped** = considered and deliberately not done.
   the incoming lane whichever way the finger goes, X is mirrored by the page's own
   side, and the departing page always fades out by the neighbour slot. The
   row pastes, saves and shares a spec.
-- **Transition builder** — *experimental*. Cards-based screen with a live
+- **Transition builder** — *stable*. Cards-based screen with a live
   mini-home preview, a **zoomable, side-scrolling** two-lane timeline (pinch or − /
   +, Fit), a playhead fed by the preview, draggable/resizable chips with edge
-  grips, lane washes, ruler ticks and a selected-chip inspector (channel, from,
-  value, at, to, easing, additive). Add / duplicate / delete. Seven presets
-  (Nod, Crossfade, Drift, Pop, Lift, Spin, Curtain), each tested to be identity at
-  rest and gone by the neighbour slot. Save / Import JSON / Share / Reset.
-  No undo yet; the preview uses coloured tiles.
+  grips, **cross-lane chip drag**, lane washes, ruler ticks and a selected-chip
+  inspector (channel, from, value, at, to, easing, additive). Add / duplicate /
+  delete. Seven presets (Nod, Crossfade, Drift, Pop, Lift, Spin, Curtain), each
+  tested to be identity at rest and gone by the neighbour slot. Save / Import
+  JSON / Share / **transition packs** / Reset. Undo/redo are available; the
+  preview uses coloured tiles when fewer than six launcher icons load. Entry
+  lives under Desktop beside Scroll effect.
 
 ## Look
 
@@ -129,33 +131,36 @@ edges known · **dropped** = considered and deliberately not done.
 
 ## Widgets
 
-- **Widget stacks** — *experimental*. A workspace cell can hold up to **12**
+- **Widget stacks** — *stable*. A workspace cell can hold up to **12**
   widgets. Swipe to switch (direction-aware slide, dots with a counter past seven,
   a light haptic, reduced-motion and animation-speed aware, rapid-swipe safe,
   accessible next/previous actions), long-press to add another, and a **Manage
-  stack** sheet listing every member in order (move up/down, remove with the
-  widget id released, add, front marked). Stack swipes always win; a widget's
-  own horizontal scrolling is not available inside a stack. Stored as the primary widget plus `widgetStack`
-  members; restore, orphan sweep, page signature and backups all know about
-  them. The front is kept on its own widget across reorder/remove, unbound
-  restores and missing providers; duplicate widget ids are rejected; app
-  info/settings and export label target the visible member; adding stops at the
-  total 12-member bound; cached host views and stack containers are reused;
-  only the active member and its neighbours are inflated; hidden members pause
+  stack** sheet listing every member in order (drag handle or arrows to reorder,
+  remove with the widget id released, add, front marked). Uninstalling one
+  stacked provider keeps the other members. Stack swipes always win; a widget's
+  own horizontal scrolling is not available inside a stack. Stored as the primary
+  widget plus `widgetStack` members; restore remaps stack and popup widget ids;
+  orphan sweep, page signature and backups all know about them. The front is kept
+  on its own widget across reorder/remove, unbound restores and missing
+  providers; duplicate widget ids are rejected; app info/settings and export
+  label target the visible member; adding stops at the total 12-member bound;
+  cached host views and stack containers are reused; only the active member and
+  its neighbours are inflated; hidden members and off-neighbour pages pause
   RemoteViews updates, latest updates are coalesced, and memory pressure trims
   inactive hosts.
 - **Per-widget appearance**: long-press a widget or widget stack → **Style & padding**
   to override corner radius, border width/color, shadow, shadow color, and
   padding for that cell alone; **Reset** returns it to the global settings.
   Colors open the normal color picker, not a hex field.
-- **Device status** — *experimental*. A native Vitals widget in the Supernova
+- **Device status** — *stable*. A native Vitals widget in the Supernova
   picker group: battery ring with charge time, temperature sparkline, memory and
   storage, and an optional CPU sparkline (Labs → CPU graph). Defaults to
   **4×2** with a 4×2 minimum; wider placements use the expanded layout. Theme
   accent with normal/warm/critical colouring, fade-down graph fills, persisted
-  history, configurable refresh, and per-widget style/padding. Tap the ring for
-  battery, the bars for device care; long-press for the launcher menu. CPU uses
-  the readable cpufreq counters where `/proc/stat` is blocked.
+  **per-widget** history, configurable refresh, and per-widget style/padding.
+  Tap the ring for battery, the bars for device care; long-press for the
+  launcher menu. CPU uses the readable cpufreq counters where `/proc/stat` is
+  blocked.
 - **Home Uninstall row** — *stable, off by default*. An app's home/folder menu
   can carry **Uninstall** from Settings → Popups → Popup menu rows; it follows
   the Home popup row set instead of being forced on.
@@ -255,13 +260,12 @@ edges known · **dropped** = considered and deliberately not done.
 
 ## Known limits
 
-- Widget stacks: removing an app's last widget removes the whole stack; cards and
-  drag-to-stack are not in; the Manage sheet uses arrows, not drag. A member that
-  scrolls horizontally cannot scroll inside the stack — the stack swipe wins.
+- Widget stacks: cards and drag-to-stack are not in. A member that scrolls
+  horizontally cannot scroll inside the stack — the stack swipe wins.
 - Liquid glass: an approximation on Android 13+ (no wallpaper pixels), dock only.
-- Custom transitions: the builder's timeline is not zoomable per lane; there is no
-  cross-lane drag (move a chip by retyping its lane's chip list).
 - Reachability moves the workspace pager only; the page indicator stays.
+- Bang macros are stored in a local prefs file (`bang_macros`); they are not yet
+  part of the main backup payload.
 - Folder badges are upstream (Badges → Folder badges), not a fork addition.
 - Wallpaper-adaptive theming is upstream (`PaletteSource.WALLPAPER`), not a fork
   addition.

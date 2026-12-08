@@ -419,4 +419,39 @@ class BackupRoundTripTest {
         assertEquals(100, remapped.feedCards[0].appWidgetId)
         assertEquals(model, RestoredWidgets.withRemappedIds(model, emptyMap()) { _, _ -> true })
     }
+
+    @Test
+    fun stackMembersAndPopupWidgetsFollowRemappedIds() {
+        val model = LauncherModel(
+            items = listOf(
+                LauncherItem(
+                    id = "stack",
+                    itemType = ItemType.WIDGET,
+                    appWidgetId = 1,
+                    widgetProvider = "a/.A",
+                    widgetStack = listOf(
+                        WidgetStackMember(2, "a/.B", 0L),
+                        WidgetStackMember(3, "a/.C", 0L)
+                    )
+                ),
+                LauncherItem(
+                    id = "app",
+                    itemType = ItemType.APP,
+                    packageName = "app",
+                    className = ".Main",
+                    popupWidget = WidgetStackMember(4, "a/.D", 0L)
+                )
+            )
+        )
+        val map = mapOf(1 to 10, 2 to 20, 3 to 30, 4 to 40)
+        val remapped = RestoredWidgets.withRemappedIds(model, map) { id, provider ->
+            (id == 10 && provider == "a/.A") ||
+                (id == 20 && provider == "a/.B") ||
+                (id == 30 && provider == "a/.C") ||
+                (id == 40 && provider == "a/.D")
+        }
+        assertEquals(10, remapped.items[0].appWidgetId)
+        assertEquals(listOf(20, 30), remapped.items[0].widgetStack.map { it.appWidgetId })
+        assertEquals(40, remapped.items[1].popupWidget?.appWidgetId)
+    }
 }

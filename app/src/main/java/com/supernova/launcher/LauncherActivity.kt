@@ -249,10 +249,12 @@ class LauncherActivity :
 
                 override fun homeIsClear(): Boolean =
                     !drawer.isVisible && !search.isOpen && !feed.isOpen && !desktopPreviews.isShowing &&
-                        activeFolderPopup == null && drag.activeItemPopup == null && homeMenuDialog == null &&
+                        folderWindows.isEmpty() && activeFolderPopup == null &&
+                        drag.activeItemPopup == null && homeMenuDialog == null &&
                         !(::editMode.isInitialized && editMode.isOpen)
 
                 override fun closeOtherCards() {
+                    closeFolderWindows()
                     activeFolderPopup?.dismiss()
                     activeFolderPopup = null
                 }
@@ -696,6 +698,7 @@ class LauncherActivity :
                 viewModel.setDefaultPage(page)
                 refreshPreviewsSoon()
             }
+            override fun prefs() = viewModel.state.value.prefs
         })
     }
 
@@ -820,6 +823,9 @@ class LauncherActivity :
         homeMenuDialog = null
         drag.activeItemPopup?.dismiss()
         drag.activeItemPopup = null
+        // The whole nested stack, not only the front card: a PopupWindow
+        // does not reposition itself after a rotation.
+        closeFolderWindows()
         activeFolderPopup?.dismiss()
         activeFolderPopup = null
         widgets.dismissResizeFrame()
@@ -1562,7 +1568,10 @@ class LauncherActivity :
                 setPageHardwareLayers(!idle && appliedScrollEffect != ScrollEffect.NONE)
                 if (idle) {
                     workspaceAdapter.onPagerIdle(binding.workspacePager)
-                    cachePagePreviews(workspaceAdapter.realPage(binding.workspacePager.currentItem))
+                    val page = workspaceAdapter.realPage(binding.workspacePager.currentItem)
+                    cachePagePreviews(page)
+                    viewModel.warmNeighborPages(page)
+                    widgets.setVisiblePages(page - 1, page + 1)
                     removeEmptyPages()
                 }
             }
@@ -3063,6 +3072,9 @@ class LauncherActivity :
             closed = true
         }
         drag.activeItemPopup = null
+        // Screen-off and other resets must close the whole nested stack,
+        // not only the front card (Home already calls closeFolderWindows).
+        if (closeFolderWindows()) closed = true
         activeFolderPopup?.let {
             it.dismiss()
             closed = true
@@ -4981,8 +4993,13 @@ class LauncherActivity :
                 // rotation): the rest of that gesture would only ever have
                 // come through this card, so it ends here.
                 drag.onWindowDismissed(popup)
-                activeFolderPopup = null
-                activeFolderAdapter = null
+                // A nested child closing leaves its parent as the active
+                // card; only the last window clears the active pointer.
+                val parent = folderWindows.lastOrNull()
+                activeFolderPopup = parent
+                activeFolderAdapter = parent?.let { window ->
+                    folderPopupByAdapter.entries.firstOrNull { it.value === window }?.key
+                }
                 openFolderAdapters.remove(adapter)
                 folderIdByAdapter.remove(adapter)
                 folderPopupByAdapter.remove(adapter)
@@ -6251,7 +6268,7 @@ class LauncherActivity :
         if (view.width <= 0 || view.height <= 0) return
         val width = dp(PAGE_PREVIEW_WIDTH_DP)
         val height = (width.toFloat() * view.height / view.width).toInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
         val canvas = Canvas(bitmap)
         canvas.scale(width / view.width.toFloat(), height / view.height.toFloat())
         runLogged("cache page preview") { view.draw(canvas) }
@@ -6385,6 +6402,7 @@ class LauncherActivity :
         if (::widgets.isInitialized) {
             widgets.trimMemory(level)
             viewModel.appCatalog().trimMemory(level)
+            itemIcons.trimMemory(level)
         }
     }
 
@@ -6549,7 +6567,7 @@ class LauncherActivity :
         private const val PAGE_PREVIEW_CACHE = 12
         private const val PAGE_PREVIEW_CACHE_INITIAL = 8
         private const val PAGE_PREVIEW_CACHE_LOAD = 0.75f
-        private const val PAGE_PREVIEW_WIDTH_DP = 240
+        private const val PAGE_PREVIEW_WIDTH_DP = 140
         // How long the window must have held focus for a home press to count
         // as made on the home screen.
         private const val HOME_FOCUS_SETTLE_MS = 100L

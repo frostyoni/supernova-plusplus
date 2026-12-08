@@ -89,6 +89,23 @@ class FolderDissolveTest {
     }
 
     @Test
+    fun importDissolvesEverySparseFolder() {
+        val outer = LauncherItem(id = "outer", itemType = ItemType.FOLDER, cellX = 0, cellY = 0)
+        val inner = LauncherItem(
+            id = "inner", itemType = ItemType.FOLDER, container = ContainerType.FOLDER,
+            folderId = "outer", rank = 0
+        )
+        val last = app("only", ContainerType.FOLDER, folder = "inner")
+        val alone = LauncherItem(id = "lonely", itemType = ItemType.FOLDER, cellX = 1, cellY = 1)
+        val next = LauncherRepository.withAllSparseFoldersDissolved(
+            LauncherModel(items = listOf(outer, inner, last, alone))
+        )
+        assertTrue(next.items.none { it.itemType == ItemType.FOLDER })
+        assertEquals(listOf("only"), next.items.map { it.id })
+        assertEquals(ContainerType.WORKSPACE, next.item("only").container)
+    }
+
+    @Test
     fun anAppOutToAnEmptyDockSlotDissolvesItsFolder() {
         val model = LauncherModel(
             items = listOf(

@@ -596,7 +596,10 @@ class SupernovaPopupMenu(
                 maxLines = 1
                 maxWidth = context.dp(220)
                 setTextColor(if (sub) subTextColor else textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (sub) 13f else 14f)
+                setTextSize(
+                    TypedValue.COMPLEX_UNIT_PX,
+                    resources.getDimension(if (sub) R.dimen.text_secondary else R.dimen.text_body)
+                )
             },
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,

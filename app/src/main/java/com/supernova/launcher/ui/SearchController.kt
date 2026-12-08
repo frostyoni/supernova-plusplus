@@ -22,6 +22,7 @@ import com.supernova.launcher.runLogged
 import com.supernova.launcher.search.AppSearchProvider
 import com.supernova.launcher.search.ContactSearchProvider
 import com.supernova.launcher.search.MathSearchProvider
+import com.supernova.launcher.search.BangMacros
 import com.supernova.launcher.search.LocalBang
 import com.supernova.launcher.search.SearchOrchestrator
 import com.supernova.launcher.search.SearchResult
@@ -481,11 +482,49 @@ class SearchController(
     }
 
     private fun onQueryChanged(surface: Surface, query: String) {
+        val context = binding.root.context
+        if (viewModel.state.value.prefs.searchBangs) {
+            BangMacros.match(context, query)?.let { macro ->
+                surface.dismiss()
+                when (macro.kind) {
+                    BangMacros.Macro.Kind.SCENE -> {
+                        val scene = viewModel.scenes.value.firstOrNull {
+                            it.name.equals(macro.target, ignoreCase = true)
+                        }
+                        if (scene != null) {
+                            viewModel.applyScene(scene.id) { applied ->
+                                val message = if (applied) R.string.scene_applied else R.string.scene_apply_failed
+                                Toast.makeText(
+                                    context,
+                                    context.getString(message, scene.name),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                    BangMacros.Macro.Kind.FOLDER -> {
+                        viewModel.state.value.model.items.firstOrNull {
+                            it.itemType == com.supernova.launcher.data.ItemType.FOLDER &&
+                                it.label.equals(macro.target, ignoreCase = true)
+                        }?.let { folder ->
+                            onOpenFolder(
+                                SearchResult.Folder(
+                                    itemId = folder.id,
+                                    groupId = null,
+                                    label = folder.label,
+                                    icon = null
+                                )
+                            )
+                        }
+                    }
+                }
+                return
+            }
+        }
         val parsed = LocalBang.parse(query, viewModel.state.value.prefs.searchBangs)
         val effective = parsed?.query ?: query
         if (parsed != null && parsed.bang in setOf(LocalBang.SETTINGS, LocalBang.SCENES)) {
             surface.dismiss()
-            val context = binding.root.context
             val intent = Intent(context, com.supernova.launcher.SettingsActivity::class.java)
             if (parsed.bang == LocalBang.SCENES) {
                 intent.putExtra(
@@ -760,8 +799,14 @@ class SearchController(
         }
         ui.root.requestApplyInsets()
         if (windowMode) {
+            val radiusPx = resolved.cornerRadiiDp?.average()?.toFloat()?.let { binding.root.dp(it) }
+                ?: binding.root.dp(24f)
             ui.root.background = com.supernova.launcher.ui.theme.SurfaceShapes.background(
-                resolved.surface, null, binding.root.dp(24f)
+                resolved.surface,
+                resolved.cornerRadiiDp?.let { radii ->
+                    FloatArray(8) { i -> binding.root.dp(radii[i / 2]) }
+                },
+                radiusPx
             )
             ui.root.clipToOutline = true
         } else {

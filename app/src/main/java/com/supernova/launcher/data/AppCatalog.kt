@@ -84,9 +84,32 @@ class AppCatalog(
         synchronized(renderLock) { iconCache.resize(next) }
     }
 
-    fun trimMemory(level: Int) = synchronized(renderLock) {
-        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) return
-        dominantColors.clear()
+    // Keys for current±1 workspace icons: trim must not blank the next swipe.
+    private val pinnedIconKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun cacheKeyOf(app: LaunchableApp): String =
+        "${app.userSerial}/${app.packageName}/${app.className}"
+
+    fun pinIconKeys(keys: Collection<String>) {
+        pinnedIconKeys.clear()
+        pinnedIconKeys.addAll(keys)
+    }
+
+    fun trimMemory(level: Int) {
+        synchronized(renderLock) {
+            if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) return
+            dominantColors.clear()
+            if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE) return
+            // Drop drawer-only / far-page icons; keep pinned neighbour keys hot.
+            val snapshot = iconCache.snapshot()
+            snapshot.keys.forEach { key ->
+                val base = key.substringBefore('@').substringBefore('#')
+                    .removeSuffix(LARGE_KEY)
+                if (base !in pinnedIconKeys && key !in pinnedIconKeys) {
+                    iconCache.remove(key)
+                }
+            }
+        }
     }
 
     private fun estimatedKb(value: Drawable): Int {

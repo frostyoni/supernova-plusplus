@@ -1445,14 +1445,11 @@ class LauncherRepository(private val context: Context) {
         }.map { it.id }.toSet()
 
         val kept = migrated.items.filterNot { it.id in missing }
-        val emptyFolders = kept.filter { folder ->
-            folder.itemType == ItemType.FOLDER && kept.none { it.folderId == folder.id }
-        }.map { it.id }.toSet()
+        // Empty folders and one-member folders dissolve the same way a live
+        // edit would: import must not leave sticky 1-app folders behind.
+        val dissolved = withAllSparseFoldersDissolved(migrated.copy(items = kept))
 
-        val validated = RestoredWidgets.withStaleCleared(
-            migrated.copy(items = kept.filterNot { it.id in emptyFolders }),
-            widgetBound
-        )
+        val validated = RestoredWidgets.withStaleCleared(dissolved, widgetBound)
         val restoredPrefs = if (widgetBound(payload.prefs.searchBarWidgetId, payload.prefs.searchBarWidgetProvider)) {
             payload.prefs
         } else {
@@ -2010,6 +2007,21 @@ class LauncherRepository(private val context: Context) {
                 withSparseFolderDissolved(moved, moving.folderId)
             } else {
                 moved
+            }
+        }
+
+        // Import / restore: dissolve every folder that would not survive a
+        // live edit (zero or one member), nested parents included.
+        internal fun withAllSparseFoldersDissolved(current: LauncherModel): LauncherModel {
+            var next = current
+            while (true) {
+                val sparse = next.items.firstOrNull { folder ->
+                    folder.itemType == ItemType.FOLDER &&
+                        next.items.count { it.folderId == folder.id } <= 1
+                } ?: return next
+                val dissolved = withSparseFolderDissolved(next, sparse.id)
+                if (dissolved === next) return next
+                next = dissolved
             }
         }
 

@@ -496,6 +496,32 @@ class LauncherViewModel(
         }
     }
 
+    // Neighbour pages for the next swipe: icons for current±1 (and their
+    // folder members) warmed at pager idle so a fling is already a cache hit.
+    fun warmNeighborPages(centerPage: Int) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val model = repository.modelFlow.first()
+            val pages = setOf(centerPage - 1, centerPage, centerPage + 1)
+                .filter { it in 0 until model.pageCount }
+                .toSet()
+            val front = model.items.filter {
+                it.container == ContainerType.DOCK ||
+                    (it.container == ContainerType.WORKSPACE && it.page in pages)
+            }
+            val folderIds = front.filter { it.itemType == ItemType.FOLDER }.map { it.id }.toSet()
+            val members = model.items.filter {
+                it.container == ContainerType.FOLDER && it.folderId in folderIds
+            }
+            val apps = (front + members).mapNotNull { item ->
+                val pkg = item.packageName ?: return@mapNotNull null
+                val cls = item.className ?: return@mapNotNull null
+                LaunchableApp(pkg, cls, item.label, item.userSerial)
+            }
+            catalog.pinIconKeys(apps.map { catalog.cacheKeyOf(it) })
+            catalog.warmIcons(apps)
+        }
+    }
+
     // The home screen's front icons, drawn ahead of a redraw's rebind.
     private suspend fun warmHomeFirst() {
         catalog.warmIcons(firstFrameApps(repository.modelFlow.first()))
@@ -896,32 +922,69 @@ class LauncherViewModel(
         }
     }
 
-    fun applyScene(sceneId: String, onDone: (Boolean) -> Unit = {}) {
+    fun applyScene(
+        sceneId: String,
+        // Scheduled applies skip the pre-import auto-backup so frequent
+        // scene ticks do not rotate out the user's recovery snapshots.
+        snapshotFirst: Boolean = true,
+        onDone: (Boolean) -> Unit = {}
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
+            var wallpaperFailed = false
             val applied = sceneMutex.withLock {
-                com.supernova.launcher.runLogged("apply scene") {
+                try {
                     val current = preferences.snapshot()
                     val scene = Scenes.decode(current.scenes).firstOrNull { it.id == sceneId }
-                        ?: return@runLogged false
+                        ?: return@withLock false
                     val layout = scene.layoutId?.let { SceneLayoutStore.read(getApplication(), it) }
                         ?: scene.layout
-                    if (scene.layoutId != null && layout == null) return@runLogged false
+                    if (scene.layoutId != null && layout == null) return@withLock false
                     if (layout != null) {
-                        importBackup(Scenes.withCurrentScenes(layout, current.scenes))
+                        repository.importBackup(
+                            Scenes.withCurrentScenes(layout, current.scenes),
+                            current,
+                            ::isInstalled,
+                            widgetBoundCheck(),
+                            snapshotFirst = snapshotFirst
+                        )
                     } else {
                         preferences.replaceAll(Scenes.apply(current, scene))
                     }
-                    if (!SceneWallpapers.apply(getApplication(), scene.wallpaper) &&
-                        !scene.wallpaper.isNullOrBlank()
-                    ) {
+                    val wantsWallpaper = !scene.wallpaper.isNullOrBlank()
+                    val wallpaperOk = SceneWallpapers.apply(getApplication(), scene.wallpaper)
+                    // Layout already landed: do not fail the apply (scheduler
+                    // would retry and re-import). Soft-fail the wallpaper only.
+                    if (wantsWallpaper && !wallpaperOk) {
+                        wallpaperFailed = true
                         com.supernova.launcher.Diagnostics.note(
                             "apply scene wallpaper", "Restored layout, but could not set wallpaper"
                         )
                     }
+                    scene.transition?.let { raw ->
+                        if (raw.isBlank()) {
+                            com.supernova.launcher.data.CustomTransitionStore.clear(getApplication())
+                        } else {
+                            com.supernova.launcher.data.CustomTransitionStore.save(getApplication(), raw)
+                        }
+                    }
                     true
-                }.getOrDefault(false)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    com.supernova.launcher.Diagnostics.caught("apply scene", failure)
+                    false
+                }
             }
-            withContext(Dispatchers.Main) { onDone(applied) }
+            withContext(Dispatchers.Main) {
+                if (wallpaperFailed) {
+                    android.widget.Toast.makeText(
+                        getApplication(),
+                        com.supernova.launcher.R.string.scene_wallpaper_failed,
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+                onDone(applied)
+            }
         }
     }
 

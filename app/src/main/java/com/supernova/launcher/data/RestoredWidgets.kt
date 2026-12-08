@@ -35,10 +35,22 @@ internal object RestoredWidgets {
         }
         return model.copy(
             items = model.items.map { item ->
-                if (item.itemType != ItemType.WIDGET) {
-                    item
-                } else {
-                    item.copy(appWidgetId = remap(item.appWidgetId, item.widgetProvider))
+                val remappedPopup = item.popupWidget?.let { member ->
+                    member.copy(appWidgetId = remap(member.appWidgetId, member.provider))
+                }
+                when (item.itemType) {
+                    ItemType.WIDGET -> item.copy(
+                        appWidgetId = remap(item.appWidgetId, item.widgetProvider),
+                        widgetStack = item.widgetStack.map { member ->
+                            member.copy(appWidgetId = remap(member.appWidgetId, member.provider))
+                        },
+                        popupWidget = remappedPopup
+                    )
+                    else -> if (remappedPopup != item.popupWidget) {
+                        item.copy(popupWidget = remappedPopup)
+                    } else {
+                        item
+                    }
                 }
             },
             feedCards = model.feedCards.map { card ->

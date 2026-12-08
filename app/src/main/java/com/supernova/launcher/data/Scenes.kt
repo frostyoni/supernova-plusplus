@@ -18,6 +18,8 @@ data class Scene(
     val layout: String? = null,
     val layoutId: String? = null,
     val wallpaper: String? = null,
+    // Optional custom transition JSON applied with the scene (local pin).
+    val transition: String? = null,
     val triggerMinute: Int? = null,
     val days: Set<Int> = emptySet(),
     val charging: ChargingCondition? = null,

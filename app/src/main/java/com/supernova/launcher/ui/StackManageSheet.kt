@@ -2,6 +2,7 @@ package com.supernova.launcher.ui
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.view.DragEvent
 import android.view.LayoutInflater
 import android.view.View
 import androidx.appcompat.content.res.AppCompatResources
@@ -121,6 +122,31 @@ class StackManageSheet private constructor(
             // finds a widget nothing points at.
             viewModel.removeStackMemberAt(itemId, row.index) { freed ->
                 freed?.let(widgets::releaseWidgetId)
+            }
+        }
+        // Drag the handle onto another row to reorder; arrows stay for a11y.
+        rowView.memberDrag.setOnLongClickListener { handle ->
+            val shadow = View.DragShadowBuilder(rowView.root)
+            handle.startDragAndDrop(
+                android.content.ClipData.newPlainText("stack", row.index.toString()),
+                shadow,
+                row.index,
+                0
+            )
+            true
+        }
+        rowView.root.setOnDragListener { _, event ->
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> true
+                DragEvent.ACTION_DROP -> {
+                    val from = event.localState as? Int ?: return@setOnDragListener false
+                    if (from != row.index) {
+                        viewModel.moveStackMember(itemId, from, row.index)
+                    }
+                    true
+                }
+                DragEvent.ACTION_DRAG_ENDED -> true
+                else -> true
             }
         }
     }

@@ -1318,6 +1318,32 @@ object SettingsCatalogue {
                     look = SettingItem.RowLook(icon = R.drawable.ic_menu_info, end = 0)
                 ),
                 SettingItem.Row(
+                    R.string.bang_macros,
+                    subtitle = { context.getString(R.string.bang_macros_summary) },
+                    onClick = {
+                        val input = android.widget.EditText(context).apply {
+                            setText(com.supernova.launcher.search.BangMacros.raw(context))
+                            hint = context.getString(R.string.bang_macros_hint)
+                            minLines = 4
+                            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                        }
+                        MaterialAlertDialogBuilder(context)
+                            .setTitle(R.string.bang_macros)
+                            .setMessage(R.string.bang_macros_hint)
+                            .setView(input)
+                            .setPositiveButton(R.string.save) { _, _ ->
+                                com.supernova.launcher.search.BangMacros.save(
+                                    context,
+                                    input.text?.toString().orEmpty()
+                                )
+                            }
+                            .setNegativeButton(R.string.cancel, null)
+                            .show()
+                    },
+                    visibleIf = { it.searchBangs },
+                    look = SettingItem.RowLook(end = 0)
+                ).describedBy(R.string.bang_macros_summary),
+                SettingItem.Row(
                     R.string.search_chips,
                     subtitle = {
                         val chips = com.supernova.launcher.search.SearchChip.decode(it.searchChips)

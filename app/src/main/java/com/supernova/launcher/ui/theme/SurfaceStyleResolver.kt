@@ -148,11 +148,15 @@ object Styles {
                     ?: Contrast.ensure(styledText ?: defaultText, surfaceBase, style.minContrast),
                 accent = colorFor(style.accent, palette) ?: defaultAccent,
                 borderColor = colorFor(style.border, palette),
-                // Only the folder window has a radius, on the Folders page. One
-                // an older Style tab stored for another surface goes unread.
-                cornerRadiiDp = style.cornerRadii?.takeIf { id == SurfaceId.FOLDER }?.let { radii ->
-                    FloatArray(4) { radii.getOrElse(it) { 0f } }
-                },
+                // Folder, popup menus and the search card honour stored radii;
+                // other surfaces keep legacy hard-coded corners for now.
+                cornerRadiiDp = style.cornerRadii
+                    ?.takeIf {
+                        id == SurfaceId.FOLDER || id == SurfaceId.POPUP || id == SurfaceId.SEARCH_BAR
+                    }
+                    ?.let { radii ->
+                        FloatArray(4) { radii.getOrElse(it) { 0f } }
+                    },
                 textPicked = styledText != null
             )
         }

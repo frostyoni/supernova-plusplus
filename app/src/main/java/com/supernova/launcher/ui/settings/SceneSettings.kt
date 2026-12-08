@@ -92,35 +92,114 @@ object SceneSettings {
     }
 
     private fun showSceneMenu(context: Context, viewModel: LauncherViewModel, scene: Scene) {
-        val actions = arrayOf(
+        val actions = mutableListOf(
             context.getString(R.string.scene_apply),
             context.getString(R.string.scene_update),
+            context.getString(R.string.scene_duplicate),
             context.getString(R.string.scene_rename),
             context.getString(R.string.scene_schedule),
             context.getString(R.string.scene_conditions),
+            if (scene.transition.isNullOrBlank()) {
+                context.getString(R.string.scene_pin_transition)
+            } else {
+                context.getString(R.string.scene_clear_transition)
+            },
             context.getString(R.string.scene_delete)
         )
         MaterialAlertDialogBuilder(context)
             .setTitle(scene.name)
-            .setItems(actions) { _, which ->
+            .setItems(actions.toTypedArray()) { _, which ->
                 when (which) {
-                    0 -> {
-                        viewModel.applyScene(scene.id) { applied ->
-                            val message = if (applied) R.string.scene_applied else R.string.scene_apply_failed
-                            Toast.makeText(context, context.getString(message, scene.name), Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                    0 -> confirmApply(context, viewModel, scene)
                     1 -> {
                         viewModel.updateScene(scene.id)
                         Toast.makeText(context, context.getString(R.string.scene_updated, scene.name), Toast.LENGTH_SHORT).show()
                     }
-                    2 -> renameScene(context, viewModel, scene)
-                    3 -> scheduleScene(context, viewModel, scene)
-                    4 -> configureConditions(context, viewModel, scene)
+                    2 -> duplicateScene(context, viewModel, scene)
+                    3 -> renameScene(context, viewModel, scene)
+                    4 -> scheduleScene(context, viewModel, scene)
+                    5 -> configureConditions(context, viewModel, scene)
+                    6 -> toggleTransitionPin(context, viewModel, scene)
                     else -> deleteScene(context, viewModel, scene)
                 }
             }
             .show()
+    }
+
+    private fun sceneSummary(context: Context, scene: Scene): String {
+        val parts = mutableListOf<String>()
+        if (scene.layout != null || scene.layoutId != null) {
+            parts += context.getString(R.string.scene_carries_layout)
+        } else if (scene.values.isNotEmpty()) {
+            parts += context.getString(R.string.scene_carries_settings, scene.values.size)
+        }
+        if (!scene.wallpaper.isNullOrBlank()) {
+            parts += context.getString(R.string.scene_carries_wallpaper)
+        }
+        if (!scene.transition.isNullOrBlank()) {
+            parts += context.getString(R.string.scene_carries_transition)
+        }
+        scheduleLabel(context, scene)?.let { parts += it }
+        return parts.joinToString("\n")
+    }
+
+    private fun confirmApply(context: Context, viewModel: LauncherViewModel, scene: Scene) {
+        MaterialAlertDialogBuilder(context)
+            .setTitle(context.getString(R.string.scene_apply_confirm_title, scene.name))
+            .setMessage(
+                context.getString(
+                    R.string.scene_apply_confirm_body,
+                    sceneSummary(context, scene).ifBlank {
+                        context.getString(R.string.scene_setting_count, scene.values.size)
+                    }
+                )
+            )
+            .setPositiveButton(R.string.scene_apply) { _, _ ->
+                viewModel.applyScene(scene.id) { applied ->
+                    val message = if (applied) R.string.scene_applied else R.string.scene_apply_failed
+                    Toast.makeText(context, context.getString(message, scene.name), Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun duplicateScene(context: Context, viewModel: LauncherViewModel, scene: Scene) {
+        val id = java.util.UUID.randomUUID().toString()
+        // Copy layout bytes under a new id so deleting one scene cannot
+        // take the other's file; inline layouts stay inline. Wallpaper is
+        // left unset — Update scene captures a fresh one.
+        val layoutId = scene.layoutId?.let { old ->
+            val raw = com.supernova.launcher.data.SceneLayoutStore.read(context, old) ?: return@let null
+            if (com.supernova.launcher.data.SceneLayoutStore.write(context, id, raw)) id else null
+        }
+        val copy = scene.copy(
+            id = id,
+            name = "${scene.name} copy",
+            layoutId = layoutId,
+            layout = if (layoutId != null) null else scene.layout,
+            wallpaper = null,
+            updatedAt = System.currentTimeMillis()
+        )
+        save(viewModel, viewModel.scenes.value + copy)
+        Toast.makeText(context, context.getString(R.string.scene_saved, copy.values.size), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun toggleTransitionPin(context: Context, viewModel: LauncherViewModel, scene: Scene) {
+        val next = if (scene.transition.isNullOrBlank()) {
+            val raw = com.supernova.launcher.data.CustomTransitionStore.raw(context)
+            if (raw.isNullOrBlank()) {
+                Toast.makeText(context, R.string.labs_custom_transition_invalid, Toast.LENGTH_SHORT).show()
+                return
+            }
+            scene.copy(transition = raw, updatedAt = System.currentTimeMillis())
+        } else {
+            scene.copy(transition = null, updatedAt = System.currentTimeMillis())
+        }
+        save(
+            viewModel,
+            viewModel.scenes.value.map { if (it.id == scene.id) next else it }
+        )
     }
 
     private fun createScene(context: Context, viewModel: LauncherViewModel) {

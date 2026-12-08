@@ -11,26 +11,33 @@ internal object PackageRemoval {
         userSerial: Long,
         ownUserSerial: Long
     ): LauncherModel {
-        val removed = current.items.filter { item ->
+        val touchedFolders = LinkedHashSet<String?>()
+        val items = current.items.mapNotNull { item ->
             when (item.itemType) {
                 ItemType.APP,
-                ItemType.SHORTCUT -> item.packageName == packageName && item.userSerial == userSerial
+                ItemType.SHORTCUT -> {
+                    if (item.packageName == packageName && item.userSerial == userSerial) {
+                        touchedFolders += item.folderId
+                        null
+                    } else {
+                        item
+                    }
+                }
                 // So only the launcher's own user losing the app takes
                 // its widgets: the work copy of an app going leaves the
-                // personal widget alone.
-                ItemType.WIDGET -> userSerial == ownUserSerial && (
-                    item.widgetProvider?.substringBefore('/') == packageName ||
-                        item.widgetStack.any { it.provider.substringBefore('/') == packageName }
-                )
-                ItemType.FOLDER -> false
+                // personal widget alone. A stack drops matching members
+                // and keeps the cell when anything else remains.
+                ItemType.WIDGET -> {
+                    if (userSerial != ownUserSerial) item
+                    else trimWidgetStack(item, packageName)
+                }
+                ItemType.FOLDER -> item
             }
         }
-        if (removed.isEmpty()) return current
-        val removedIds = removed.mapTo(HashSet()) { it.id }
-        val touchedFolders = removed.mapNotNullTo(LinkedHashSet()) { it.folderId }
+        if (items == current.items) return current
 
         var next = current.copy(
-            items = current.items.filterNot { it.id in removedIds },
+            items = items,
             // Overrides for the removed app would otherwise accrete forever.
             appOverrides = current.appOverrides.filterKeys {
                 !it.startsWith("$userSerial/$packageName/")
@@ -42,5 +49,30 @@ internal object PackageRemoval {
             folder.itemType == ItemType.FOLDER && next.items.none { it.folderId == folder.id }
         }.mapTo(HashSet()) { it.id }
         return next.copy(items = next.items.filterNot { it.id in emptyFolderIds })
+    }
+
+    // Drops every stack member (and the primary) belonging to the package.
+    // Null means the cell is empty and should leave the model.
+    private fun trimWidgetStack(item: LauncherItem, packageName: String): LauncherItem? {
+        fun matches(provider: String?) =
+            provider?.substringBefore('/') == packageName
+
+        var order = WidgetStacks.order(item)
+        if (order.isEmpty()) {
+            return if (matches(item.widgetProvider)) null else item
+        }
+        var front = item.widgetStackFront
+        var index = 0
+        while (index < order.size) {
+            if (!matches(order[index].provider)) {
+                index++
+                continue
+            }
+            front = WidgetStacks.frontAfterRemove(order, index, front)
+            order = WidgetStacks.remove(order, index)
+        }
+        if (order.isEmpty()) return null
+        if (order == WidgetStacks.order(item) && front == item.widgetStackFront) return item
+        return WidgetStacks.withOrder(item, order, front)
     }
 }

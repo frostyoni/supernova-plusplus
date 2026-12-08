@@ -241,6 +241,12 @@ class ItemIcons(private val context: Context, private val viewModel: LauncherVie
 
     private val drawerFolderIcons = android.util.LruCache<String, Drawable>(DRAWER_FOLDER_ICONS)
 
+    fun trimMemory(level: Int) {
+        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
+        drawerFolderIcons.evictAll()
+        shortcutLooks.evictAll()
+    }
+
     private fun drawerFolderIcon(
         group: DrawerGroup,
         members: List<LaunchableApp>,

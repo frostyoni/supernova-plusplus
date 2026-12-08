@@ -50,6 +50,7 @@ class DeviceStatusView(
     private val history = VitalsHistory(HISTORY_SIZE)
     private val store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
+    private var batteryAnimator: ValueAnimator? = null
     private var touchSlop = 0
     private var downX = 0f
     private var downY = 0f
@@ -115,8 +116,10 @@ class DeviceStatusView(
     }
 
     fun update(newItem: LauncherItem, newPrefs: LauncherPrefs) {
+        val itemChanged = newItem.id != item.id
         item = newItem
         prefs = newPrefs
+        if (itemChanged) loadHistory()
         refreshTheme()
         invalidate()
         schedule()
@@ -139,6 +142,8 @@ class DeviceStatusView(
 
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(sampleRunnable)
+        batteryAnimator?.cancel()
+        batteryAnimator = null
         runCatching { context.unregisterReceiver(batteryReceiver) }
         runCatching { context.unregisterReceiver(screenReceiver) }
         saveHistory()
@@ -352,9 +357,12 @@ class DeviceStatusView(
         displayStorage = next.storageRatio * 100f
         updateSummary()
         if (!animate) {
+            batteryAnimator?.cancel()
+            batteryAnimator = null
             invalidate()
         } else {
-            ValueAnimator.ofFloat(0f, 1f).apply {
+            batteryAnimator?.cancel()
+            batteryAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 320L
                 addUpdateListener {
                     val p = it.animatedValue as Float
@@ -453,10 +461,15 @@ class DeviceStatusView(
             "storage ${snapshot.storageUsed / GB} of ${snapshot.storageTotal / GB} GB"
     }
 
+    private fun historyKey(base: String): String = "${base}_${item.id}"
+
     private fun loadHistory() {
-        val temp = store.getString(KEY_TEMP, null)?.split(',')?.mapNotNull { it.toFloatOrNull() }?.toFloatArray()
-        val cpu = store.getString(KEY_CPU, null)?.split(',')?.mapNotNull { it.toFloatOrNull() }?.toFloatArray()
-        val memory = store.getString(KEY_MEM, null)?.split(',')?.mapNotNull { it.toFloatOrNull() }?.toFloatArray()
+        val temp = store.getString(historyKey(KEY_TEMP), null)?.split(',')?.mapNotNull { it.toFloatOrNull() }?.toFloatArray()
+            ?: store.getString(KEY_TEMP, null)?.split(',')?.mapNotNull { it.toFloatOrNull() }?.toFloatArray()
+        val cpu = store.getString(historyKey(KEY_CPU), null)?.split(',')?.mapNotNull { it.toFloatOrNull() }?.toFloatArray()
+            ?: store.getString(KEY_CPU, null)?.split(',')?.mapNotNull { it.toFloatOrNull() }?.toFloatArray()
+        val memory = store.getString(historyKey(KEY_MEM), null)?.split(',')?.mapNotNull { it.toFloatOrNull() }?.toFloatArray()
+            ?: store.getString(KEY_MEM, null)?.split(',')?.mapNotNull { it.toFloatOrNull() }?.toFloatArray()
         if (temp != null && cpu != null && memory != null) {
             history.restore(temp, cpu, memory)
         }
@@ -464,9 +477,9 @@ class DeviceStatusView(
 
     private fun saveHistory() {
         store.edit()
-            .putString(KEY_TEMP, history.temperature().joinToString(","))
-            .putString(KEY_CPU, history.cpu().joinToString(","))
-            .putString(KEY_MEM, history.memory().joinToString(","))
+            .putString(historyKey(KEY_TEMP), history.temperature().joinToString(","))
+            .putString(historyKey(KEY_CPU), history.cpu().joinToString(","))
+            .putString(historyKey(KEY_MEM), history.memory().joinToString(","))
             .apply()
     }
 

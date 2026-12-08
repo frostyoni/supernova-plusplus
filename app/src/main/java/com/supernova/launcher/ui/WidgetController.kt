@@ -987,10 +987,58 @@ class WidgetController(
     fun canAddToStack(item: LauncherItem): Boolean =
         item.nativeWidgetKind.isEmpty() && WidgetStacks.canAdd(item)
 
+    // Pages whose widgets stay live (current±1). Outside that band RemoteViews
+    // pause; hosts stay inflated so a swipe-in does not blank.
+    private var visiblePageFrom = Int.MIN_VALUE
+    private var visiblePageTo = Int.MAX_VALUE
+
+    fun setVisiblePages(from: Int, to: Int) {
+        visiblePageFrom = from
+        visiblePageTo = to
+        applyWidgetPageVisibility()
+    }
+
+    private fun applyWidgetPageVisibility() {
+        val items = viewModel.state.value.model.items
+        val liveIds = HashSet<Int>()
+        items.forEach { item ->
+            if (item.itemType != ItemType.WIDGET) return@forEach
+            val onNeighbour = item.page in visiblePageFrom..visiblePageTo
+            val ids = listOfNotNull(item.appWidgetId) + item.widgetStack.mapNotNull { it.appWidgetId }
+            ids.forEach { id ->
+                if (onNeighbour) liveIds += id
+                (widgetHostViews[id] as? com.supernova.launcher.widget.SupernovaWidgetHostView)
+                    ?.updatesPaused = !onNeighbour
+            }
+        }
+        // Pause any cached host that is no longer on a live page item.
+        widgetHostViews.forEach { (id, host) ->
+            if (id !in liveIds) {
+                (host as? com.supernova.launcher.widget.SupernovaWidgetHostView)?.updatesPaused = true
+            }
+        }
+    }
+
     fun trimMemory(level: Int) {
         if (!viewModel.state.value.prefs.widgetMemorySaver) return
         if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
         stackContainers.values.forEach(WidgetStackView::trimInactiveMembers)
+        // While UI is hidden / background: drop host views past the neighbour
+        // band. Never destroy current±1 — that blanks the next swipe-in.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            val keep = HashSet<Int>()
+            viewModel.state.value.model.items.forEach { item ->
+                if (item.itemType != ItemType.WIDGET) return@forEach
+                if (item.page !in visiblePageFrom..visiblePageTo) return@forEach
+                item.appWidgetId?.let(keep::add)
+                item.widgetStack.mapNotNullTo(keep) { it.appWidgetId }
+            }
+            val stale = widgetHostViews.keys.filter { it !in keep }
+            stale.forEach { id ->
+                widgetHostViews.remove(id)
+                lastReportedSizes.remove(id)
+            }
+        }
     }
 
     // Long-press menu row: pick a widget to add to an existing stack.

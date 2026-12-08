@@ -64,21 +64,33 @@ class SceneScheduler(
         work = scope.launch {
             try {
                 checkDue()
-            } finally {
+            } catch (_: Throwable) {
                 working.set(false)
             }
+            // working stays true while applyScene runs; the callback clears it.
         }
     }
 
     @Suppress("CyclomaticComplexMethod", "ComplexCondition")
     private fun checkDue() {
-        if (!viewModel.state.value.loaded) return
+        if (!viewModel.state.value.loaded) {
+            working.set(false)
+            return
+        }
         val now = Calendar.getInstance()
         val today = now.get(Calendar.YEAR) * 10_000 + (now.get(Calendar.MONTH) + 1) * 100 + now.get(Calendar.DAY_OF_MONTH)
         val minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
         val day = if (now.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) 7 else now.get(Calendar.DAY_OF_WEEK) - 1
         val nowElapsed = SystemClock.elapsedRealtime()
-        val due = viewModel.scenes.value
+        val scenes = viewModel.scenes.value
+        // Drop last-applied marks for condition-only scenes that no longer
+        // match, so a later rematch (plug again) can fire the same day.
+        scenes.forEach { scene ->
+            if (scene.triggerMinute == null && !conditionsMatch(scene)) {
+                store.edit().remove(conditionKey(scene)).apply()
+            }
+        }
+        val due = scenes
             .filter { scene ->
                 val trigger = scene.triggerMinute
                 if (trigger != null && (trigger > minute || (scene.days.isNotEmpty() && day !in scene.days))) {
@@ -89,20 +101,52 @@ class SceneScheduler(
                 }
                 conditionsMatch(scene)
             }
-            .filter { scene -> store.getInt(key(scene, today), 0) == 0 }
+            .filter { scene -> !alreadyApplied(scene, today) }
             .filter { scene -> scene.id !in inFlight && (retryAfter[scene.id] ?: 0L) <= nowElapsed }
             .maxByOrNull { it.triggerMinute ?: -1 }
-            ?: return
+        if (due == null) {
+            working.set(false)
+            return
+        }
         inFlight += due.id
-        viewModel.applyScene(due.id) { applied ->
+        // Gate stays held until apply finishes so another due scene cannot
+        // start a second layout import under the same tick window.
+        viewModel.applyScene(due.id, snapshotFirst = false) { applied ->
             inFlight -= due.id
             if (applied) {
                 retryAfter -= due.id
-                store.edit().putInt(key(due, today), 1).apply()
+                markApplied(due, today)
             } else {
                 retryAfter[due.id] = SystemClock.elapsedRealtime() + RETRY_MS
             }
+            working.set(false)
+            // Another scene may now be due in the same minute.
+            if (running) requestCheck()
         }
+    }
+
+    // Timed scenes fire once per calendar day. Condition-only scenes
+    // (charging / calendar) re-fire when conditions match again after they
+    // stopped matching — plug → unplug → plug same day still applies.
+    private fun alreadyApplied(scene: Scene, day: Int): Boolean {
+        if (scene.triggerMinute != null) {
+            return store.getInt(key(scene, day), 0) != 0
+        }
+        return store.getString(conditionKey(scene), null) == conditionFingerprint(scene)
+    }
+
+    private fun markApplied(scene: Scene, day: Int) {
+        if (scene.triggerMinute != null) {
+            store.edit().putInt(key(scene, day), 1).apply()
+            return
+        }
+        store.edit().putString(conditionKey(scene), conditionFingerprint(scene)).apply()
+    }
+
+    private fun conditionFingerprint(scene: Scene): String {
+        val charge = scene.charging?.name ?: "-"
+        val cal = scene.calendarKeyword?.trim().orEmpty().ifBlank { "-" }
+        return "$charge|$cal"
     }
 
     private fun conditionsMatch(scene: Scene): Boolean {
@@ -124,7 +168,9 @@ class SceneScheduler(
         return when {
             !plugged -> ChargingCondition.NOT_CHARGING
             batteryStatus == BatteryManager.BATTERY_STATUS_FULL || percent >= 100 -> ChargingCondition.FULL
-            batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING -> ChargingCondition.CHARGING
+            // Charge-limit / wireless idle: plugged but not actively charging
+            // still counts as charging for scene conditions.
+            plugged -> ChargingCondition.CHARGING
             else -> null
         }
     }
@@ -164,6 +210,7 @@ class SceneScheduler(
     }
 
     private fun key(scene: Scene, day: Int): String = "${scene.id}:$day"
+    private fun conditionKey(scene: Scene): String = "${scene.id}:cond"
 
     private companion object {
         const val CHECK_MS = 60_000L
