@@ -66,7 +66,15 @@ class IconDiskCache(context: Context) {
                 DataOutputStream(partial.outputStream().buffered()).use { output ->
                     output.writeUTF(stamp)
                     output.writeInt(margin)
-                    bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output)
+                    // WEBP lossless: smaller on disk than PNG@100, same pixels.
+                    // AppCatalog.DISK_FORMAT bumps when this encoding changes.
+                    val ok = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                        bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, output)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        bitmap.compress(Bitmap.CompressFormat.WEBP, 100, output)
+                    }
+                    if (!ok) bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
                 }
                 partial.renameTo(file)
             }
@@ -103,8 +111,4 @@ class IconDiskCache(context: Context) {
         MessageDigest.getInstance("SHA-1").digest(text.toByteArray())
             .joinToString("") { "%02x".format(it) }
 
-    private companion object {
-        // PNG is lossless whatever the quality.
-        const val PNG_QUALITY = 100
-    }
 }

@@ -285,7 +285,8 @@ class DesktopPreviewsOverlay(
         // cache while this sheet is still showing, and an ImageView must not
         // hold a bitmap the cache owns.
         val livePreview = if (host.pageViewFor(page) != null) capturePage(page, tileHeight) else null
-        val preview = livePreview ?: host.pagePreview(page)?.copy(Bitmap.Config.ARGB_8888, false)
+        // Stay on RGB_565; copy so the LRU can recycle its own bitmaps.
+        val preview = livePreview ?: host.pagePreview(page)?.copy(Bitmap.Config.RGB_565, false)
         if (preview != null && preview !== livePreview) previews[page] = preview
         if (preview != null) {
             tile.addView(

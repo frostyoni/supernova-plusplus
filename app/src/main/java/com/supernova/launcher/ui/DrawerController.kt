@@ -1208,6 +1208,8 @@ class DrawerController(
     // forSearch: opened to type in (the home bar), keyboard setting or not.
     fun open(forSearch: Boolean = false) {
         val prefs = viewModel.state.value.prefs
+        // Drawer tiles should be cache hits; home already warmed ±1 only.
+        viewModel.warmDrawerIcons()
         prepareContent(prefs)
         if (isPulling) return
         // A slide closing is turned round where it is (slideIn starts from
@@ -1367,6 +1369,7 @@ class DrawerController(
         isPulling = true
         pullBase = if (isClosing) progress else 0f
         isClosing = false
+        viewModel.warmDrawerIcons()
         prepareContent(prefs)
         val sheet = binding.drawerSheet
         sheet.animate().cancel()

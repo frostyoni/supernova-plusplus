@@ -440,6 +440,7 @@ class LauncherActivity :
     // folder previews, shortcut pictures, and the badges on all of them.
     private val itemIcons by lazy { com.supernova.launcher.ui.ItemIcons(this, viewModel) }
     private var reportedFullyDrawn = false
+    private var neighborsPrimed = false
     private var lastWallpaperPages = -1
 
     // Which dock page is showing (transient) and the applied dock chrome guard.
@@ -2055,6 +2056,14 @@ class LauncherActivity :
                     if (!reportedFullyDrawn) {
                         reportedFullyDrawn = true
                         runCatching { reportFullyDrawn() }
+                    }
+                    // Prime neighbour warm + RemoteViews pause on first bind,
+                    // not only after the first idle swipe.
+                    if (!neighborsPrimed) {
+                        neighborsPrimed = true
+                        val page = state.currentPage
+                        viewModel.warmNeighborPages(page)
+                        widgets.setVisiblePages(page - 1, page + 1)
                     }
                     drawer.onState(state)
                     // Search lists what the apps, the hidden set, app edits
@@ -6253,6 +6262,8 @@ class LauncherActivity :
     // preview until visited again.
     private fun cachePagePreviews(page: Int) {
         if (!::workspaceAdapter.isInitialized) return
+        val prefs = viewModel.state.value.prefs
+        if (prefs.lowSpec || prefs.lowRam) return
         binding.root.post {
             for (candidate in listOf(page - 1, page, page + 1)) {
                 val view = attachedPageView(candidate)
@@ -6562,9 +6573,9 @@ class LauncherActivity :
         // How long a folder member action waits for its change to be saved.
         private const val FOLDER_SAVE_WAIT_MS = 1_000L
         private const val PAGE_REBIND_WAIT_MS = 100L
-        // Pages sheet previews: a small cache for pages actually visited.
-        private const val PAGE_PREVIEW_CACHE = 12
-        private const val PAGE_PREVIEW_CACHE_INITIAL = 8
+        // Pages sheet previews: visited pages only; keep the LRU small.
+        private const val PAGE_PREVIEW_CACHE = 5
+        private const val PAGE_PREVIEW_CACHE_INITIAL = 5
         private const val PAGE_PREVIEW_CACHE_LOAD = 0.75f
         private const val PAGE_PREVIEW_WIDTH_DP = 140
         // How long the window must have held focus for a home press to count

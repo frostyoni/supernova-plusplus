@@ -63,7 +63,22 @@ class AppCatalog(
             val bitmap = IconRenderer.bitmapOf(value) ?: return estimatedKb(value)
             return (bitmap.byteCount / 1024).coerceAtLeast(1)
         }
+
+        // Neighbour/dock pins must survive ordinary LRU pressure from a full
+        // drawer warm; trimMemory already skips them, but put() eviction did not.
+        override fun entryRemoved(
+            evicted: Boolean,
+            key: String,
+            oldValue: Drawable,
+            newValue: Drawable?
+        ) {
+            if (!evicted || newValue != null) return
+            if (isPinnedKey(key)) pinnedIcons[key] = oldValue
+        }
     }
+
+    // Drawables held aside when LruCache would drop a pinned neighbour key.
+    private val pinnedIcons = java.util.concurrent.ConcurrentHashMap<String, Drawable>()
 
     // A badged icon may come back wrapped, its bitmap out of reach: it is
     // charged by its own size. That has to stay the same for as long as the
@@ -93,6 +108,34 @@ class AppCatalog(
     fun pinIconKeys(keys: Collection<String>) {
         pinnedIconKeys.clear()
         pinnedIconKeys.addAll(keys)
+        // Drop side-map entries that are no longer in the warm band.
+        pinnedIcons.keys.removeAll { !isPinnedKey(it) }
+        // Re-seat currently cached pinned icons so a later warm cannot orphan them.
+        synchronized(renderLock) {
+            iconCache.snapshot().forEach { (key, value) ->
+                if (isPinnedKey(key)) pinnedIcons[key] = value
+            }
+        }
+    }
+
+    private fun isPinnedKey(key: String): Boolean {
+        if (key in pinnedIconKeys) return true
+        val base = key.substringBefore('@').substringBefore('#')
+            .removeSuffix(LARGE_KEY)
+        return base in pinnedIconKeys
+    }
+
+    private fun cachedIcon(key: String): Drawable? =
+        iconCache.get(key) ?: pinnedIcons[key]?.also { putIcon(key, it) }
+
+    private fun putIcon(key: String, value: Drawable) {
+        iconCache.put(key, value)
+        if (isPinnedKey(key)) pinnedIcons[key] = value
+    }
+
+    private fun clearIconMemory() {
+        iconCache.evictAll()
+        pinnedIcons.clear()
     }
 
     fun trimMemory(level: Int) {
@@ -103,12 +146,9 @@ class AppCatalog(
             // Drop drawer-only / far-page icons; keep pinned neighbour keys hot.
             val snapshot = iconCache.snapshot()
             snapshot.keys.forEach { key ->
-                val base = key.substringBefore('@').substringBefore('#')
-                    .removeSuffix(LARGE_KEY)
-                if (base !in pinnedIconKeys && key !in pinnedIconKeys) {
-                    iconCache.remove(key)
-                }
+                if (!isPinnedKey(key)) iconCache.remove(key)
             }
+            pinnedIcons.keys.removeAll { !isPinnedKey(it) }
         }
     }
 
@@ -254,7 +294,7 @@ class AppCatalog(
         // thread, and the resolve below is a binder call when the app isn't
         // in the enumeration yet. An icon is cached under its own key, or a
         // date icon under today's (yesterday's no longer matches).
-        (iconCache.get(baseKey) ?: iconCache.get("$baseKey@cal${today()}"))?.let {
+        (cachedIcon(baseKey) ?: cachedIcon("$baseKey@cal${today()}"))?.let {
             return rotated(it, own)
         }
         if (cachedOnly) return null
@@ -264,11 +304,11 @@ class AppCatalog(
         val info = resolveActivity(app.packageName, app.className, user)
         val dated = info?.let(dynamicIcons::has) == true
         val cacheKey = if (dated) "$baseKey@cal${today()}" else baseKey
-        iconCache.get(cacheKey)?.let { return rotated(it, own) }
+        cachedIcon(cacheKey)?.let { return rotated(it, own) }
 
         synchronized(renderLock) {
             // A pre-warm may have rendered it while we waited for the lock.
-            iconCache.get(cacheKey)?.let { return rotated(it, own) }
+            cachedIcon(cacheKey)?.let { return rotated(it, own) }
             val job = RenderJob(app, own, user, cacheKey, dated, info)
             if (!large) return rotated(renderLocked(job), own)
             val normal = iconRenderer.resolutionScale
@@ -304,7 +344,7 @@ class AppCatalog(
                 dominantColorOf(IconRenderer.bitmapOf(rendered))?.let { dominantColors[job.appKey] = it }
             }
             runLogged("badge icon for its profile") { pm.getUserBadgedIcon(rendered, job.user) }
-                .getOrNull()?.also { iconCache.put(job.cacheKey, it) }
+                .getOrNull()?.also { putIcon(job.cacheKey, it) }
         }
     }
 
@@ -318,7 +358,7 @@ class AppCatalog(
                 dominantColorOf(IconRenderer.bitmapOf(stored))?.let { dominantColors[job.appKey] = it }
             }
             (runLogged("badge icon for its profile") { pm.getUserBadgedIcon(stored, job.user) }.getOrNull() ?: stored)
-                .also { iconCache.put(job.cacheKey, it) }
+                .also { putIcon(job.cacheKey, it) }
         }
     }
 
@@ -363,7 +403,7 @@ class AppCatalog(
         if (iconEdited || !iconPacks.hasCalendar(app.packageName, app.className)) return null
         val day = today()
         val calKey = if (job.dated) job.cacheKey else "${job.cacheKey}@cal$day"
-        return iconCache.get(calKey) ?: iconPacks.calendarDrawable(app.packageName, app.className, day)
+        return cachedIcon(calKey) ?: iconPacks.calendarDrawable(app.packageName, app.className, day)
             ?.let { calendar ->
                 runLogged("render calendar icon") {
                     iconRenderer.renderPackArt(calendar, shapeFor(override), customShapeSpec)
@@ -371,7 +411,7 @@ class AppCatalog(
             }
             ?.let { rendered ->
                 (runLogged("badge icon for its profile") { pm.getUserBadgedIcon(rendered, job.user) }.getOrNull()
-                    ?: rendered).also { iconCache.put(calKey, it) }
+                    ?: rendered).also { putIcon(calKey, it) }
             }
     }
 
@@ -494,7 +534,7 @@ class AppCatalog(
         iconPacks.load(packageName)
         iconVersion++
         packStamp = packageName?.let { runCatching { pm.getPackageInfo(it, 0).lastUpdateTime }.getOrNull() } ?: 0L
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
     }
 
@@ -505,7 +545,7 @@ class AppCatalog(
     // only sets what the load reads it in.
     fun applyNight(night: Boolean, systemColors: String): Boolean = synchronized(renderLock) {
         if (!(iconPacks.setNight(night) or iconPacks.setSystemColors(systemColors))) return false
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
         true
     }
@@ -516,7 +556,7 @@ class AppCatalog(
         iconPacks.reload()
         diskIcons.clear()
         iconVersion++
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
     }
 
@@ -525,7 +565,7 @@ class AppCatalog(
         iconShape = shape
         customShapeSpec = custom
         iconVersion++
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
     }
 
@@ -534,14 +574,14 @@ class AppCatalog(
         if (iconRenderer.reshapeLegacy == value && iconRenderer.normalizeSize == normalizeSize) return
         iconRenderer.reshapeLegacy = value
         iconRenderer.normalizeSize = normalizeSize
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
     }
 
     fun applyIconGlass(value: IconGlass) = synchronized(renderLock) {
         if (iconRenderer.glass == value) return
         iconRenderer.glass = value
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
     }
 
@@ -578,7 +618,7 @@ class AppCatalog(
         themedIconFg = foreground
         themedIconsAutogen = autogen
         if (!wasEnabled && !enabled) return evictForcedThemed()
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
         true
     }
@@ -646,7 +686,7 @@ class AppCatalog(
         if (fitRotatedIcons == value) return
         fitRotatedIcons = value
         iconVersion++
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
     }
 
@@ -654,7 +694,7 @@ class AppCatalog(
         if (iconRotation == value) return
         iconRotation = value
         iconVersion++
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
     }
 
@@ -662,7 +702,7 @@ class AppCatalog(
         if (iconRenderer.shadowLight == value) return
         iconRenderer.shadowLight = value
         iconVersion++
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
     }
 
@@ -670,7 +710,7 @@ class AppCatalog(
         if (iconRenderer.shadow == value) return
         iconRenderer.shadow = value
         iconVersion++
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
     }
 
@@ -678,7 +718,7 @@ class AppCatalog(
     fun applyIconResolution(scale: Float) = synchronized(renderLock) {
         if (iconRenderer.resolutionScale == scale) return
         iconRenderer.resolutionScale = scale
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
     }
 
@@ -698,7 +738,7 @@ class AppCatalog(
         val first = renderedDensityDpi == 0
         renderedDensityDpi = densityDpi
         if (first) return false
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
         true
     }
@@ -1032,7 +1072,7 @@ class AppCatalog(
     fun onPackagesUpdated(packageNames: List<String>): Boolean = synchronized(renderLock) {
         if (packageNames.none(iconPacks::isLoaded)) return false
         iconPacks.reload()
-        iconCache.evictAll()
+        clearIconMemory()
         dominantColors.clear()
         true
     }
@@ -1040,7 +1080,8 @@ class AppCatalog(
     companion object {
         // Bumped when a render changes how an icon looks for the same
         // settings, so the disk cache starts over.
-        const val DISK_FORMAT = 5
+        // Bumped when IconDiskCache encoding changes (PNG → WEBP).
+        const val DISK_FORMAT = 6
 
         // Marks a Large icon's copy in a cache key.
         const val LARGE_KEY = "^large"

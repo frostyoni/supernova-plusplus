@@ -566,7 +566,19 @@ class LauncherViewModel(
         appsFlow.value = apps
         appListCache.save(apps)
         pruneUninstalled(apps)
-        catalog.warmIcons(apps)
+        // Full drawer warm waits for open / idle: first-frame + neighbour
+        // pins already cover swipe readiness; filling the LRU here only
+        // burns CPU and can pressure pinned icons.
+    }
+
+    // Every launchable icon into the LRU, for drawer/search. Safe to call
+    // repeatedly; warmIcons is a cache-hit no-op for keys already rendered.
+    fun warmDrawerIcons() {
+        viewModelScope.launch(Dispatchers.Default) {
+            val apps = appsFlow.value.ifEmpty { catalog.listLaunchableApps() }
+            if (apps.isEmpty()) return@launch
+            catalog.warmIcons(apps)
+        }
     }
 
     // An app's own launcher activity, the first the system lists for it.
