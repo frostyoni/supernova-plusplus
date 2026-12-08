@@ -23,6 +23,7 @@ import com.supernova.launcher.ui.HomeOrientation
 import com.supernova.launcher.ui.IndicatorStyle
 import com.supernova.launcher.ui.LabelFont
 import com.supernova.launcher.ui.AnimationSpeed
+import com.supernova.launcher.ui.UnlockBlurQuality
 import com.supernova.launcher.ui.LaunchAnimation
 import com.supernova.launcher.ui.PopupExtraRow
 import com.supernova.launcher.ui.ScrollEffect
@@ -103,6 +104,12 @@ object EnumLabels {
     fun of(speed: AnimationSpeed): Int = when (speed) {
         AnimationSpeed.RELAXED -> R.string.anim_speed_relaxed
         AnimationSpeed.FAST -> R.string.anim_speed_fast
+    }
+
+    @StringRes
+    fun of(quality: UnlockBlurQuality): Int = when (quality) {
+        UnlockBlurQuality.CHEAP -> R.string.unlock_blur_cheap
+        UnlockBlurQuality.GOOD -> R.string.unlock_blur_good
     }
 
     @StringRes

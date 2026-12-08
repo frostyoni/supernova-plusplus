@@ -100,8 +100,9 @@ edges known · **dropped** = considered and deliberately not done.
   lane of chips (scale / fade / move / roll / pitch / yaw / blur / Z) over 0..1
   with identity at settled home. Soft / Rise / Flat / Pop / Blur / Drift / Settle /
   Lift looks, Add / Duplicate / Delete chips, Edit JSON, and an AI copy-prompt —
-  same authorship language as page transitions. Off by default; rides in backups.
-  Desktop → Animations.
+  same authorship language as page transitions. Parks at the first frame while
+  locked so unlock does not flash full home. **Unlock blur** Cheap (skip live
+  RenderEffect) or Good. Off by default; rides in backups. Desktop → Animations.
 
 ## Look
 

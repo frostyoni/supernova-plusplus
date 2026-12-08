@@ -882,6 +882,11 @@
     <string name="folder_motion_invalid">That is not a valid folder motion</string>
     <string name="unlock_motion">Unlock motion</string>
     <string name="unlock_motion_summary">Optional chip timeline after unlock; off by default</string>
+    <string name="unlock_blur_quality">Unlock blur</string>
+    <string name="unlock_blur_cheap">Cheap</string>
+    <string name="unlock_blur_good">Good</string>
+    <string name="unlock_blur_cheap_summary">Skip live blur; scale, fade and move still play</string>
+    <string name="unlock_blur_good_summary">Live RenderEffect blur on home during the reveal</string>
     <string name="unlock_motion_builder">Unlock motion timeline</string>
     <string name="unlock_motion_builder_summary">Author scale, fade, rise, roll and blur for the cold-open after unlock</string>
     <string name="unlock_motion_timeline_hint">One lane from locked to settled home. Drag a chip to move it; ends resize it.</string>

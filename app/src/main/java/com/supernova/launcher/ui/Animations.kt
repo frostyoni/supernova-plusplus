@@ -36,6 +36,20 @@ object Animations {
     fun pageEffects(prefs: LauncherPrefs): Boolean = !prefs.disableAnimations && !prefs.lowSpec && !prefs.lowRam
 }
 
+// Unlock reveal blur cost. CHEAP skips RenderEffect (blur chips are no-ops);
+// GOOD applies live blur on the home surfaces during the reveal.
+@kotlinx.serialization.Serializable(with = UnlockBlurQuality.Names::class)
+enum class UnlockBlurQuality {
+    CHEAP,
+    GOOD;
+
+    object Names : SettingEnumSerializer<UnlockBlurQuality>("UnlockBlurQuality", entries, CHEAP)
+
+    companion object {
+        fun fromName(name: String): UnlockBlurQuality = Names.parse(name)
+    }
+}
+
 // Playback speed for launcher-owned animations. RELAXED keeps the tuned
 // durations; FAST plays them in about half the time. "Disable animations"
 // stays the on/off gate.

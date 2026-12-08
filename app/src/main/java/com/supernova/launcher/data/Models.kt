@@ -246,6 +246,9 @@ data class LauncherPrefs(
     val lowSpec: Boolean = false,
     // Optional authored reveal after unlock; off by default.
     val unlockMotion: Boolean = false,
+    // Live RenderEffect blur during unlock, or skip it for cheaper playback.
+    val unlockBlurQuality: com.supernova.launcher.ui.UnlockBlurQuality =
+        com.supernova.launcher.ui.UnlockBlurQuality.CHEAP,
     // The drawer's fast scroller sits on the left.
     val leftHanded: Boolean = false,
     // The drawer list starts lower, leaving room above it.

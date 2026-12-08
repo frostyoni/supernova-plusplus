@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.supernova.launcher.search.WebProvider
 import com.supernova.launcher.ui.AnimationSpeed
+import com.supernova.launcher.ui.UnlockBlurQuality
 import com.supernova.launcher.ui.BadgePosition
 import com.supernova.launcher.ui.DockBgStyle
 import com.supernova.launcher.ui.GlassBackdrop
@@ -176,6 +177,7 @@ object Pref {
     // Strip the heavy work: animations, wallpaper zoom, the glass shader.
     val lowSpec = bool("low_spec")
     val unlockMotion = bool("unlock_motion")
+    val unlockBlurQuality = choice("unlock_blur_quality", UnlockBlurQuality.entries)
     val lowRam = bool("low_ram")
     val widgetMemorySaver = bool("widget_memory_saver")
     val iconCacheKb = int("icon_cache_kb", 0..ICON_CACHE_KB_MAX)

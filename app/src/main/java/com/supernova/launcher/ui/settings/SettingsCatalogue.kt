@@ -542,6 +542,15 @@ object SettingsCatalogue {
                     .waitsOn(R.string.disable_animations, noAnimations)
                     .hiddenWhen { needsOn(R.string.unlock_motion, !it.unlockMotion) }
                     .nested(),
+                rows.choice(
+                    R.string.unlock_blur_quality,
+                    com.supernova.launcher.ui.UnlockBlurQuality.entries,
+                    { it.unlockBlurQuality },
+                    { EnumLabels.of(it) }
+                ) { viewModel.set(Pref.unlockBlurQuality, it) }
+                    .waitsOn(R.string.disable_animations, noAnimations)
+                    .hiddenWhen { needsOn(R.string.unlock_motion, !it.unlockMotion) }
+                    .nested(),
                 motionRows.choice(
                     R.string.launch_animation, ChoicePreview.Launch,
                     { it.launchAnimation }, { EnumLabels.of(it) }

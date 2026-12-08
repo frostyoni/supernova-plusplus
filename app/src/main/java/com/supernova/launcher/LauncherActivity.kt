@@ -794,9 +794,13 @@ class LauncherActivity :
             android.content.IntentFilter(Intent.ACTION_USER_PRESENT),
             androidx.core.content.ContextCompat.RECEIVER_EXPORTED
         )
-        // Cold start under the keyguard: play once when it goes away.
+        // Cold start under the keyguard: park at the first reveal frame, play
+        // once when it goes away.
         val keyguard = getSystemService(android.app.KeyguardManager::class.java)
-        if (keyguard?.isKeyguardLocked == true) unlockRevealPending = true
+        if (keyguard?.isKeyguardLocked == true) {
+            unlockRevealPending = true
+            parkUnlockRevealStart()
+        }
     }
 
     // Short-and-wide window. Read from the live configuration rather than
@@ -1086,10 +1090,12 @@ class LauncherActivity :
             privateSpaceCard.cancelPending()
             unlockRevealPending = true
             unlockRevealAnimator?.cancel()
-            resetUnlockRevealViews()
             val keepPage = !viewModel.state.value.prefs.homeReturnToDefaultPage
             resetToHome(animate = false, keepDrawer = drawerKeptBehindLaunch, keepPage = keepPage)
             if (drawerKeptBehindLaunch && ::drawer.isInitialized) drawer.resetPosition()
+            // Park at progress 0 while locked so the first frame after unlock
+            // is not a full home flash before the reveal starts.
+            parkUnlockRevealStart()
         }
     }
 
@@ -1102,6 +1108,8 @@ class LauncherActivity :
 
     private var unlockRevealPending = false
     private var unlockRevealAnimator: android.animation.ValueAnimator? = null
+    private var unlockRevealMotion: com.supernova.launcher.data.CustomTransition? = null
+    private var unlockRevealPreDraw: android.view.ViewTreeObserver.OnPreDrawListener? = null
 
     override fun onStart() {
         sceneScheduler.start()
@@ -1172,13 +1180,19 @@ class LauncherActivity :
 
     // Optional authored cold-open after unlock. Off by default; skipped when
     // animations are disabled or low-spec. Only runs once per screen-off.
+    private fun unlockRevealWanted(prefs: com.supernova.launcher.data.LauncherPrefs): Boolean =
+        prefs.unlockMotion && Animations.enabled(prefs)
+
     private fun maybePlayUnlockReveal() {
         if (!unlockRevealPending || !::binding.isInitialized) return
         val keyguard = getSystemService(android.app.KeyguardManager::class.java)
-        if (keyguard?.isKeyguardLocked == true) return
+        if (keyguard?.isKeyguardLocked == true) {
+            parkUnlockRevealStart()
+            return
+        }
         unlockRevealPending = false
         val prefs = viewModel.state.value.prefs
-        if (!prefs.unlockMotion || !Animations.enabled(prefs)) {
+        if (!unlockRevealWanted(prefs)) {
             resetUnlockRevealViews()
             return
         }
@@ -1196,7 +1210,17 @@ class LauncherActivity :
         }
     }
 
+    private fun clearUnlockRevealPreDraw() {
+        val listener = unlockRevealPreDraw ?: return
+        unlockRevealPreDraw = null
+        if (::binding.isInitialized) {
+            runCatching { binding.root.viewTreeObserver.removeOnPreDrawListener(listener) }
+        }
+    }
+
     private fun resetUnlockRevealViews() {
+        unlockRevealMotion = null
+        clearUnlockRevealPreDraw()
         unlockRevealTargets().forEach { view ->
             view.animate().cancel()
             view.alpha = 1f
@@ -1212,53 +1236,99 @@ class LauncherActivity :
         }
     }
 
+    // Hold the first unlock frame while the keyguard is up so the first paint
+    // after unlock is already mid-reveal, not a full home flash.
+    private fun parkUnlockRevealStart() {
+        if (!::binding.isInitialized) return
+        val prefs = viewModel.state.value.prefs
+        if (!unlockRevealWanted(prefs)) {
+            resetUnlockRevealViews()
+            return
+        }
+        unlockRevealAnimator?.cancel()
+        applyUnlockRevealFrame(prefs, 0f)
+    }
+
+    @Suppress("MagicNumber")
+    private fun applyUnlockRevealFrame(
+        prefs: com.supernova.launcher.data.LauncherPrefs,
+        progress: Float
+    ) {
+        val motion = unlockRevealMotion
+            ?: com.supernova.launcher.data.UnlockMotionStore.resolve(this).also { unlockRevealMotion = it }
+        val t = progress.coerceIn(0f, 1f)
+        val frame = motion.sample(incomingLane = true, progress = t)
+        val density = resources.displayMetrics.density
+        val blurPx = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            frame.blur > 0.1f &&
+            !prefs.lowSpec &&
+            prefs.unlockBlurQuality == com.supernova.launcher.ui.UnlockBlurQuality.GOOD
+        ) {
+            dp(frame.blur.toInt().coerceAtLeast(1)).toFloat()
+        } else {
+            0f
+        }
+        unlockRevealTargets().forEach { view ->
+            view.pivotX = view.width / 2f
+            view.pivotY = view.height / 2f
+            view.cameraDistance = 8_000f * density
+            view.alpha = frame.alpha
+            view.scaleX = frame.scale
+            view.scaleY = frame.scale
+            view.rotation = frame.roll
+            view.rotationX = frame.pitch
+            view.rotationY = frame.yaw
+            view.translationX = frame.moveX * view.width
+            view.translationY = frame.moveY * view.height
+            view.translationZ = frame.z * density
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                view.setRenderEffect(
+                    if (blurPx > 0f) {
+                        android.graphics.RenderEffect.createBlurEffect(
+                            blurPx, blurPx, android.graphics.Shader.TileMode.CLAMP
+                        )
+                    } else null
+                )
+            }
+        }
+    }
+
     @Suppress("MagicNumber")
     private fun playUnlockReveal(prefs: com.supernova.launcher.data.LauncherPrefs) {
-        val motion = com.supernova.launcher.data.UnlockMotionStore.resolve(this)
         val targets = unlockRevealTargets()
         if (targets.isEmpty()) return
         unlockRevealAnimator?.cancel()
-        fun apply(progress: Float) {
-            val frame = motion.sample(incomingLane = true, progress = progress.coerceIn(0f, 1f))
-            targets.forEach { view ->
-                view.pivotX = view.width / 2f
-                view.pivotY = view.height / 2f
-                view.cameraDistance = 8_000f * resources.displayMetrics.density
-                view.alpha = frame.alpha
-                view.scaleX = frame.scale
-                view.scaleY = frame.scale
-                view.rotation = frame.roll
-                view.rotationX = frame.pitch
-                view.rotationY = frame.yaw
-                view.translationX = frame.moveX * view.width
-                view.translationY = frame.moveY * view.height
-                view.translationZ = frame.z * resources.displayMetrics.density
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    view.setRenderEffect(
-                        if (frame.blur > 0.1f && !prefs.lowSpec) {
-                            android.graphics.RenderEffect.createBlurEffect(
-                                dp(frame.blur.toInt().coerceAtLeast(1)).toFloat(),
-                                dp(frame.blur.toInt().coerceAtLeast(1)).toFloat(),
-                                android.graphics.Shader.TileMode.CLAMP
-                            )
-                        } else null
-                    )
+        clearUnlockRevealPreDraw()
+        // Already parked at 0 from screen-off / keyguard; re-assert before the
+        // animator so a late bind cannot flash identity for one frame.
+        applyUnlockRevealFrame(prefs, 0f)
+        val listener = object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                clearUnlockRevealPreDraw()
+                if (!unlockRevealWanted(prefs)) {
+                    resetUnlockRevealViews()
+                    return true
                 }
+                applyUnlockRevealFrame(prefs, 0f)
+                val duration = (UNLOCK_REVEAL_MS * Animations.factor(prefs)).toLong().coerceAtLeast(1L)
+                unlockRevealAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                    this.duration = duration
+                    interpolator = android.view.animation.LinearInterpolator()
+                    addUpdateListener { applyUnlockRevealFrame(prefs, it.animatedValue as Float) }
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            resetUnlockRevealViews()
+                        }
+                    })
+                    start()
+                }
+                return true
             }
         }
-        apply(0f)
-        val duration = (UNLOCK_REVEAL_MS * Animations.factor(prefs)).toLong().coerceAtLeast(1L)
-        unlockRevealAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            this.duration = duration
-            interpolator = android.view.animation.LinearInterpolator()
-            addUpdateListener { apply(it.animatedValue as Float) }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    resetUnlockRevealViews()
-                }
-            })
-            start()
-        }
+        unlockRevealPreDraw = listener
+        binding.root.viewTreeObserver.addOnPreDrawListener(listener)
+        binding.root.invalidate()
     }
 
     override fun onPause() {
@@ -2357,6 +2427,11 @@ class LauncherActivity :
         // A launched app can restore the status bar; re-hide on return.
         if (hasFocus && viewModel.state.value.prefs.hideStatusBar) {
             applyStatusBarVisibility(true)
+        }
+        if (hasFocus && unlockRevealPending) {
+            val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+            if (keyguard?.isKeyguardLocked == true) parkUnlockRevealStart()
+            else maybePlayUnlockReveal()
         }
     }
 
