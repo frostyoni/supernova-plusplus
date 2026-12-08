@@ -1,5 +1,8 @@
 package com.supernova.launcher.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -8,6 +11,8 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -18,8 +23,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -32,13 +40,14 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.supernova.launcher.R
+import com.supernova.launcher.data.ChipEdit
 import com.supernova.launcher.data.CustomTransition
+import com.supernova.launcher.data.UnlockMotionPrompt
 import com.supernova.launcher.data.UnlockMotionStore
 import kotlin.math.roundToInt
 
-// Unlock / cold-open motion: one PARENT-style lane over 0..1. Progress 1 must
-// be identity (settled home). Off by default in settings — authorship for
-// people who want it, invisible for everyone else.
+// Unlock / cold-open motion: one HOME lane over 0..1. Progress 1 must be
+// identity (settled home). Off by default in settings.
 class UnlockMotionBuilderActivity : AppCompatActivity() {
 
     private class Field(val layout: TextInputLayout, val edit: TextInputEditText)
@@ -47,6 +56,8 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         val view: MaterialAutoCompleteTextView,
         val items: List<String>
     )
+
+    private enum class Kind { FILLED, TONAL, OUTLINED, TEXT }
 
     private lateinit var homeCard: View
     private lateinit var timeline: TransitionTimelineView
@@ -58,11 +69,26 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
     private lateinit var atField: Field
     private lateinit var toField: Field
     private lateinit var chipEmpty: TextView
+    private lateinit var chipSummary: TextView
+    private lateinit var stackSwitch: SwitchCompat
+    private lateinit var duplicateButton: MaterialButton
+    private lateinit var deleteButton: MaterialButton
+    private lateinit var looksGroup: ChipGroup
 
     private var spec: CustomTransition = UnlockMotionStore.default()
     private var populating = false
     private var playhead = 0f
     private var playing = false
+    private val previewTick = object : Runnable {
+        override fun run() {
+            if (!playing || isFinishing || !::homeCard.isInitialized) return
+            playhead += 0.02f
+            if (playhead > 1f) playhead = 0f
+            applyPreview(playhead)
+            timeline.playhead = playhead
+            homeCard.postDelayed(this, 16L)
+        }
+    }
 
     private val channels = UnlockMotionStore.channels
     private val eases = CustomTransition.Ease.entries
@@ -73,6 +99,16 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
     private val inkSoft by lazy { ContextCompat.getColor(this, R.color.textSecondary) }
     private val hairline by lazy { ContextCompat.getColor(this, R.color.settingsDivider) }
 
+    private val jsonEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val raw = result.data?.getStringExtra(CustomTransitionJsonActivity.EXTRA_RESULT) ?: return@registerForActivityResult
+        val parsed = UnlockMotionStore.parse(raw) ?: return@registerForActivityResult
+        spec = parsed
+        timeline.selected = null
+        looksGroup.clearCheck()
+        refresh(play = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         spec = UnlockMotionStore.resolve(this)
@@ -81,7 +117,7 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        playing = false
+        stopPreview()
         super.onDestroy()
     }
 
@@ -122,10 +158,13 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         root.addView(previewCard())
         root.addView(timelineCard())
         root.addView(chipCard())
+        root.addView(specCard())
+        root.addView(promptCard())
 
         timeline.onChanged = {
             spec = timeline.transition.copy(outgoing = emptyList())
             applyPreview(timeline.playhead)
+            looksGroup.clearCheck()
         }
         timeline.onSelected = { populate() }
         timelineScroll.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
@@ -142,7 +181,7 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(12))
         }
         titleRow.addView(
-            button("", true) { finish() }.apply {
+            button("", Kind.TEXT) { finish() }.apply {
                 icon = ContextCompat.getDrawable(this@UnlockMotionBuilderActivity, R.drawable.ic_back)
                 iconTint = ColorStateList.valueOf(ink)
                 contentDescription = getString(R.string.custom_transition_back)
@@ -159,7 +198,7 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        titleRow.addView(button(getString(R.string.save), false) { save() })
+        titleRow.addView(button(getString(R.string.save), Kind.FILLED) { save() })
         column.addView(titleRow)
         return column
     }
@@ -184,16 +223,23 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         frame.addView(homeCard, FrameLayout.LayoutParams(dp(220), dp(140), Gravity.CENTER))
         card.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(180)))
 
-        val looks = ChipGroup(this).apply {
+        looksGroup = ChipGroup(this).apply {
             isSingleSelection = true
             setPadding(0, dp(8), 0, 0)
         }
-        listOf(
-            R.string.unlock_motion_look_soft to UnlockMotionStore.default(),
-            R.string.unlock_motion_look_rise to riseLook(),
-            R.string.unlock_motion_look_flat to flatLook()
-        ).forEach { (label, look) ->
-            looks.addView(
+        val lookLabels = listOf(
+            R.string.unlock_motion_look_soft,
+            R.string.unlock_motion_look_rise,
+            R.string.unlock_motion_look_flat,
+            R.string.unlock_motion_look_pop,
+            R.string.unlock_motion_look_blur,
+            R.string.unlock_motion_look_drift,
+            R.string.unlock_motion_look_settle,
+            R.string.unlock_motion_look_lift
+        )
+        UnlockMotionStore.looks().zip(lookLabels).forEach { (named, label) ->
+            val look = named.second
+            looksGroup.addView(
                 Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
                     text = getString(label)
                     isCheckable = true
@@ -205,31 +251,15 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
                 }
             )
         }
-        card.addView(looks)
+        card.addView(looksGroup)
         card.addView(
-            button(getString(R.string.custom_transition_replay), true) { refresh(play = true) },
+            button(getString(R.string.custom_transition_replay), Kind.TONAL) { refresh(play = true) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
         )
         return card
     }
-
-    private fun riseLook(): CustomTransition = CustomTransition(
-        name = "Rise",
-        incoming = listOf(
-            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ALPHA, 0f, 1f, CustomTransition.Ease.EASE_OUT),
-            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.SCALE, 0.88f, 1f, CustomTransition.Ease.EASE_OUT),
-            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.MOVE_Y, 0.12f, 0f, CustomTransition.Ease.EASE_OUT)
-        )
-    )
-
-    private fun flatLook(): CustomTransition = CustomTransition(
-        name = "Flat",
-        incoming = listOf(
-            CustomTransition.Chip(0f, 0.55f, CustomTransition.Channel.ALPHA, 0f, 1f, CustomTransition.Ease.LINEAR)
-        )
-    )
 
     private fun timelineCard(): View {
         val card = card(getString(R.string.custom_transition_section_timeline))
@@ -259,41 +289,113 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
 
     private fun chipCard(): View {
         val card = card(getString(R.string.custom_transition_builder_chip))
+        chipSummary = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(ink)
+            setTypeface(typeface, Typeface.BOLD)
+            text = getString(R.string.custom_transition_builder_no_chip)
+        }
+        card.addView(chipSummary)
         chipEmpty = TextView(this).apply {
             text = getString(R.string.custom_transition_chip_empty)
             textSizeOf(R.dimen.text_secondary)
             setTextColor(inkSoft)
+            setPadding(0, dp(2), 0, 0)
         }
         card.addView(chipEmpty)
-        channelDrop = dropdown(getString(R.string.custom_transition_builder_channel), channels.map { channelLabel(it) })
-        easeDrop = dropdown(getString(R.string.custom_transition_builder_easing), eases.map { easeLabel(it) })
-        fromField = field(getString(R.string.custom_transition_builder_from))
-        valueField = field(getString(R.string.custom_transition_builder_value))
-        atField = field(getString(R.string.custom_transition_at))
-        toField = field(getString(R.string.custom_transition_to))
-        listOf(channelDrop.layout, easeDrop.layout, fromField.layout, valueField.layout, atField.layout, toField.layout)
-            .forEach { card.addView(it) }
+
+        channelDrop = dropdown(getString(R.string.custom_transition_builder_channel), channels.map { channelLabel(it) }) { index ->
+            editSelected { it.copy(channel = channels[index]) }
+        }
+        easeDrop = dropdown(getString(R.string.custom_transition_builder_easing), eases.map { easeLabel(it) }) { index ->
+            editSelected { it.copy(ease = eases[index]) }
+        }
+        card.addView(equalRow(listOf(channelDrop.layout, easeDrop.layout)))
+
+        fromField = numberField(getString(R.string.custom_transition_builder_from)) { value ->
+            editSelected { it.copy(from = value) }
+        }
+        valueField = numberField(getString(R.string.custom_transition_builder_value)) { value ->
+            editSelected { it.copy(value = value) }
+        }
+        card.addView(equalRow(listOf(fromField.layout, valueField.layout)))
+
+        atField = numberField(getString(R.string.custom_transition_at)) { value ->
+            editSelected { ChipEdit.resizeStart(it, value) }
+        }
+        toField = numberField(getString(R.string.custom_transition_to)) { value ->
+            editSelected { ChipEdit.resizeEnd(it, value) }
+        }
+        card.addView(equalRow(listOf(atField.layout, toField.layout)))
+
+        stackSwitch = SwitchCompat(this).apply {
+            showText = false
+            textOn = ""
+            textOff = ""
+            text = getString(R.string.custom_transition_stack_switch)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(ink)
+            setPadding(0, dp(10), 0, dp(2))
+            setOnCheckedChangeListener { _, checked -> if (!populating) editSelected { it.copy(add = checked) } }
+        }
+        card.addView(stackSwitch)
+
+        val add = button(getString(R.string.custom_transition_builder_add_chip), Kind.TONAL) { addChip() }
+        duplicateButton = button(getString(R.string.custom_transition_builder_duplicate), Kind.OUTLINED) { duplicateChip() }
+        deleteButton = button(getString(R.string.custom_transition_builder_delete), Kind.TEXT) { deleteChip() }.apply {
+            setTextColor(ContextCompat.getColor(this@UnlockMotionBuilderActivity, R.color.accentRed))
+        }
+        card.addView(equalRow(listOf(add, duplicateButton, deleteButton)))
         card.addView(
-            button(getString(R.string.custom_transition_builder_add_chip), false) { addChip() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(8)
+            TextView(this).apply {
+                text = getString(R.string.unlock_motion_builder_values)
+                textSizeOf(R.dimen.text_secondary)
+                setTextColor(inkSoft)
+                setPadding(0, dp(10), 0, 0)
+            }
+        )
+        return card
+    }
+
+    private fun specCard(): View {
+        val card = card(getString(R.string.custom_transition_section_spec))
+        card.addView(
+            button(getString(R.string.custom_transition_edit_json), Kind.FILLED) {
+                jsonEditor.launch(
+                    Intent(this, CustomTransitionJsonActivity::class.java)
+                        .putExtra(CustomTransitionJsonActivity.EXTRA_JSON, CustomTransition.encode(spec))
+                        .putExtra(CustomTransitionJsonActivity.EXTRA_UNLOCK, true)
+                )
+            }
+        )
+        return card
+    }
+
+    private fun promptCard(): View {
+        val card = card(getString(R.string.custom_transition_prompt_title))
+        card.addView(
+            TextView(this).apply {
+                text = getString(R.string.unlock_motion_prompt_body)
+                textSizeOf(R.dimen.text_secondary)
+                setTextColor(inkSoft)
             }
         )
         card.addView(
-            button(getString(R.string.custom_transition_builder_delete), true) { deleteChip() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(4)
-            }
+            button(getString(R.string.custom_transition_prompt_copy), Kind.FILLED) {
+                val clipboard = getSystemService(ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(
+                    ClipData.newPlainText(
+                        getString(R.string.custom_transition_prompt_title),
+                        UnlockMotionPrompt.build(spec)
+                    )
+                )
+                Toast.makeText(this, R.string.custom_transition_prompt_copied, Toast.LENGTH_SHORT).show()
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
         )
-        channelDrop.view.setOnItemClickListener { _, _, index, _ ->
-            if (!populating) editSelected { it.copy(channel = channels[index]) }
-        }
-        easeDrop.view.setOnItemClickListener { _, _, index, _ ->
-            if (!populating) editSelected { it.copy(ease = eases[index]) }
-        }
-        listOf(fromField, valueField, atField, toField).forEach { field ->
-            field.edit.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitFields() }
-        }
         return card
     }
 
@@ -303,30 +405,34 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         if (play) loopPreview() else applyPreview(playhead)
     }
 
+    private fun stopPreview() {
+        playing = false
+        if (::homeCard.isInitialized) homeCard.removeCallbacks(previewTick)
+    }
+
     private fun loopPreview() {
+        stopPreview()
         playing = true
         playhead = 0f
-        homeCard.post(object : Runnable {
-            override fun run() {
-                if (!playing || isFinishing) return
-                playhead = (playhead + 0.02f)
-                if (playhead > 1f) playhead = 0f
-                applyPreview(playhead)
-                timeline.playhead = playhead
-                homeCard.postDelayed(this, 16L)
-            }
-        })
+        applyPreview(0f)
+        timeline.playhead = 0f
+        homeCard.post(previewTick)
     }
 
     private fun applyPreview(progress: Float) {
         val frame = spec.sample(incomingLane = true, progress = progress.coerceIn(0f, 1f))
         homeCard.pivotX = homeCard.width / 2f
         homeCard.pivotY = homeCard.height / 2f
+        homeCard.cameraDistance = 8_000f * density()
         homeCard.scaleX = frame.scale
         homeCard.scaleY = frame.scale
         homeCard.alpha = frame.alpha
         homeCard.rotation = frame.roll
+        homeCard.rotationX = frame.pitch
+        homeCard.rotationY = frame.yaw
+        homeCard.translationX = frame.moveX * homeCard.width
         homeCard.translationY = frame.moveY * homeCard.height
+        homeCard.translationZ = frame.z * density()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             homeCard.setRenderEffect(
                 if (frame.blur > 0.1f) {
@@ -344,30 +450,38 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         populating = true
         val chip = timeline.selected?.takeIf { it.incoming }?.let { spec.incoming.getOrNull(it.index) }
         chipEmpty.visibility = if (chip == null) View.VISIBLE else View.GONE
+        val selected = chip != null
+        listOf(
+            channelDrop.layout, easeDrop.layout, fromField.layout, valueField.layout,
+            atField.layout, toField.layout, stackSwitch, duplicateButton, deleteButton
+        ).forEach { view -> view.isEnabled = selected }
         if (chip != null) {
+            chipSummary.text = getString(
+                R.string.custom_transition_builder_span,
+                channelLabel(chip.channel), chip.from, chip.value
+            )
             channelDrop.view.setText(channelLabel(chip.channel), false)
             easeDrop.view.setText(easeLabel(chip.ease), false)
             fromField.edit.setText(fmt(chip.from))
             valueField.edit.setText(fmt(chip.value))
             atField.edit.setText(fmt(chip.at))
             toField.edit.setText(fmt(chip.to))
+            stackSwitch.isChecked = chip.add
+        } else {
+            chipSummary.text = getString(R.string.custom_transition_builder_no_chip)
+            channelDrop.view.setText("", false)
+            easeDrop.view.setText("", false)
+            fromField.edit.setText("")
+            valueField.edit.setText("")
+            atField.edit.setText("")
+            toField.edit.setText("")
+            stackSwitch.isChecked = false
         }
         populating = false
     }
 
-    private fun commitFields() {
-        if (populating) return
-        editSelected { chip ->
-            chip.copy(
-                from = fromField.edit.text?.toString()?.toFloatOrNull() ?: chip.from,
-                value = valueField.edit.text?.toString()?.toFloatOrNull() ?: chip.value,
-                at = atField.edit.text?.toString()?.toFloatOrNull() ?: chip.at,
-                to = toField.edit.text?.toString()?.toFloatOrNull() ?: chip.to
-            )
-        }
-    }
-
     private fun editSelected(change: (CustomTransition.Chip) -> CustomTransition.Chip) {
+        if (populating) return
         val selected = timeline.selected?.takeIf { it.incoming } ?: return
         val chips = spec.incoming.toMutableList()
         if (selected.index !in chips.indices) return
@@ -376,12 +490,15 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
             ?: return
         spec = next
         timeline.transition = next
+        looksGroup.clearCheck()
         applyPreview(timeline.playhead)
+        populate()
     }
 
     private fun addChip() {
+        val at = timeline.playhead.coerceIn(0f, 0.8f)
         val chip = CustomTransition.Chip(
-            at = 0f, to = 0.6f,
+            at = at, to = (at + 0.35f).coerceAtMost(1f),
             channel = CustomTransition.Channel.ALPHA,
             from = 0f, value = 1f,
             ease = CustomTransition.Ease.EASE_OUT
@@ -392,6 +509,25 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         spec = next
         timeline.transition = next
         timeline.selected = TransitionTimelineView.Selection(true, next.incoming.lastIndex)
+        looksGroup.clearCheck()
+        populate()
+        applyPreview(timeline.playhead)
+    }
+
+    private fun duplicateChip() {
+        val selected = timeline.selected?.takeIf { it.incoming } ?: return
+        val source = spec.incoming.getOrNull(selected.index) ?: return
+        val chip = source.copy(
+            at = (source.at + 0.05f).coerceAtMost(0.95f),
+            to = (source.to + 0.05f).coerceAtMost(1f)
+        )
+        val next = UnlockMotionStore.parse(
+            CustomTransition.encode(spec.copy(incoming = spec.incoming + chip, outgoing = emptyList()))
+        ) ?: return
+        spec = next
+        timeline.transition = next
+        timeline.selected = TransitionTimelineView.Selection(true, next.incoming.lastIndex)
+        looksGroup.clearCheck()
         populate()
     }
 
@@ -406,11 +542,12 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         spec = next
         timeline.selected = null
         timeline.transition = next
+        looksGroup.clearCheck()
         populate()
+        applyPreview(timeline.playhead)
     }
 
     private fun save() {
-        commitFields()
         val cleaned = UnlockMotionStore.parse(CustomTransition.encode(spec.copy(outgoing = emptyList())))
         if (cleaned == null || !UnlockMotionStore.save(this, cleaned)) {
             Toast.makeText(this, R.string.unlock_motion_invalid, Toast.LENGTH_SHORT).show()
@@ -443,15 +580,19 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
                     textSizeOf(R.dimen.text_secondary)
                     setTypeface(typeface, Typeface.BOLD)
                     setTextColor(inkSoft)
+                    letterSpacing = 0.04f
                     setPadding(0, 0, 0, dp(10))
                 }
             )
         }
     }
 
-    private fun button(text: String, textOnly: Boolean, onClick: () -> Unit): MaterialButton {
-        val attr = if (textOnly) android.R.attr.borderlessButtonStyle
-        else com.google.android.material.R.attr.materialButtonStyle
+    private fun button(text: String, kind: Kind, onClick: () -> Unit): MaterialButton {
+        val attr = when (kind) {
+            Kind.FILLED, Kind.TONAL -> com.google.android.material.R.attr.materialButtonStyle
+            Kind.OUTLINED -> com.google.android.material.R.attr.materialButtonOutlinedStyle
+            Kind.TEXT -> android.R.attr.borderlessButtonStyle
+        }
         return MaterialButton(this, null, attr).apply {
             this.text = text
             textSizeOf(R.dimen.text_secondary)
@@ -461,43 +602,71 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         }
     }
 
-    private fun field(hint: String): Field {
-        val layout = TextInputLayout(this).apply {
-            this.hint = hint
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(6) }
+    private fun equalRow(views: List<View>): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) }
+        views.forEachIndexed { index, view ->
+            addView(
+                view,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index > 0) marginStart = dp(8)
+                }
+            )
         }
-        val edit = TextInputEditText(layout.context)
-        layout.addView(edit)
+    }
+
+    private fun numberField(hint: String, onValue: (Float) -> Unit): Field {
+        val layout = TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+            this.hint = hint
+            setBoxCornerRadii(dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat())
+        }
+        val edit = TextInputEditText(layout.context).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or
+                InputType.TYPE_NUMBER_FLAG_SIGNED
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(ink)
+            setSingleLine()
+            doAfterTextChanged { text ->
+                if (populating) return@doAfterTextChanged
+                text?.toString()?.toFloatOrNull()?.let(onValue)
+            }
+        }
+        layout.addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return Field(layout, edit)
     }
 
-    private fun dropdown(hint: String, items: List<String>): Dropdown {
+    private fun dropdown(hint: String, items: List<String>, onPick: (Int) -> Unit): Dropdown {
         val layout = TextInputLayout(
-            this, null, com.google.android.material.R.attr.textInputOutlinedStyle
+            this, null, com.google.android.material.R.attr.textInputOutlinedExposedDropdownMenuStyle
         ).apply {
             this.hint = hint
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(6) }
+            setBoxCornerRadii(dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat())
         }
         val view = MaterialAutoCompleteTextView(layout.context).apply {
             setSimpleItems(items.toTypedArray())
-            inputType = android.text.InputType.TYPE_NULL
+            inputType = InputType.TYPE_NULL
             keyListener = null
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(ink)
+            setOnItemClickListener { _, _, index, _ -> if (!populating) onPick(index) }
         }
-        layout.addView(view)
+        layout.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return Dropdown(layout, view, items)
     }
 
     private fun channelLabel(channel: CustomTransition.Channel): String = when (channel) {
-        CustomTransition.Channel.SCALE -> getString(R.string.unlock_motion_channel_scale)
-        CustomTransition.Channel.ALPHA -> getString(R.string.unlock_motion_channel_fade)
-        CustomTransition.Channel.MOVE_Y -> getString(R.string.unlock_motion_channel_rise)
-        CustomTransition.Channel.ROLL -> getString(R.string.unlock_motion_channel_roll)
-        CustomTransition.Channel.BLUR -> getString(R.string.unlock_motion_channel_blur)
-        else -> channel.name
+        CustomTransition.Channel.SCALE -> getString(R.string.custom_transition_channel_scale)
+        CustomTransition.Channel.ALPHA -> getString(R.string.custom_transition_channel_fade)
+        CustomTransition.Channel.MOVE_X -> getString(R.string.custom_transition_channel_x)
+        CustomTransition.Channel.MOVE_Y -> getString(R.string.custom_transition_channel_y)
+        CustomTransition.Channel.ROLL -> getString(R.string.custom_transition_channel_roll)
+        CustomTransition.Channel.PITCH -> getString(R.string.custom_transition_channel_pitch)
+        CustomTransition.Channel.YAW -> getString(R.string.custom_transition_channel_yaw)
+        CustomTransition.Channel.BLUR -> getString(R.string.custom_transition_channel_blur)
+        CustomTransition.Channel.Z -> getString(R.string.custom_transition_channel_z)
     }
 
     private fun easeLabel(ease: CustomTransition.Ease): String = when (ease) {

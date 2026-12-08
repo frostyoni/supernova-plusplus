@@ -14,7 +14,7 @@ class UnlockMotionStoreTest {
     }
 
     @Test
-    fun rejectsOutgoingOrForeignChannels() {
+    fun rejectsOutgoingLane() {
         val badLane = CustomTransition(
             incoming = listOf(
                 CustomTransition.Chip(channel = CustomTransition.Channel.ALPHA, from = 0f, value = 1f)
@@ -24,13 +24,20 @@ class UnlockMotionStoreTest {
             )
         )
         assertNull(UnlockMotionStore.parse(CustomTransition.encode(badLane)))
+    }
 
-        val badChannel = CustomTransition(
+    @Test
+    fun rejectsBadBlurRange() {
+        val badBlur = CustomTransition(
             incoming = listOf(
-                CustomTransition.Chip(channel = CustomTransition.Channel.MOVE_X, from = 0f, value = 0f)
+                CustomTransition.Chip(
+                    at = 0f, to = 1f,
+                    channel = CustomTransition.Channel.BLUR,
+                    from = 40f, value = 0f
+                )
             )
         )
-        assertNull(UnlockMotionStore.parse(CustomTransition.encode(badChannel)))
+        assertNull(UnlockMotionStore.parse(CustomTransition.encode(badBlur)))
     }
 
     @Test
@@ -53,5 +60,14 @@ class UnlockMotionStoreTest {
         val parsed = UnlockMotionStore.parse(encoded)
         assertNotNull(parsed)
         assertTrue(parsed.sample(incomingLane = true, progress = 1f).isIdentity())
+    }
+
+    @Test
+    fun everyLookSettlesAtIdentity() {
+        UnlockMotionStore.looks().forEach { (name, look) ->
+            val parsed = UnlockMotionStore.parse(CustomTransition.encode(look))
+            assertNotNull(parsed, name)
+            assertTrue(parsed.sample(incomingLane = true, progress = 1f).isIdentity(), name)
+        }
     }
 }

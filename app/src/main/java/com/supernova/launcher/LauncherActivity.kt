@@ -1203,7 +1203,11 @@ class LauncherActivity :
             view.scaleX = 1f
             view.scaleY = 1f
             view.rotation = 0f
+            view.rotationX = 0f
+            view.rotationY = 0f
+            view.translationX = 0f
             view.translationY = 0f
+            view.translationZ = 0f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) view.setRenderEffect(null)
         }
     }
@@ -1219,11 +1223,16 @@ class LauncherActivity :
             targets.forEach { view ->
                 view.pivotX = view.width / 2f
                 view.pivotY = view.height / 2f
+                view.cameraDistance = 8_000f * resources.displayMetrics.density
                 view.alpha = frame.alpha
                 view.scaleX = frame.scale
                 view.scaleY = frame.scale
                 view.rotation = frame.roll
+                view.rotationX = frame.pitch
+                view.rotationY = frame.yaw
+                view.translationX = frame.moveX * view.width
                 view.translationY = frame.moveY * view.height
+                view.translationZ = frame.z * resources.displayMetrics.density
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     view.setRenderEffect(
                         if (frame.blur > 0.1f && !prefs.lowSpec) {

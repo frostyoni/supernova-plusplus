@@ -16,9 +16,88 @@ object UnlockMotionStore {
     val channels = listOf(
         CustomTransition.Channel.SCALE,
         CustomTransition.Channel.ALPHA,
+        CustomTransition.Channel.MOVE_X,
         CustomTransition.Channel.MOVE_Y,
         CustomTransition.Channel.ROLL,
-        CustomTransition.Channel.BLUR
+        CustomTransition.Channel.PITCH,
+        CustomTransition.Channel.YAW,
+        CustomTransition.Channel.BLUR,
+        CustomTransition.Channel.Z
+    )
+
+    // Named looks offered in the builder; Soft is also the store default.
+    fun looks(): List<Pair<String, CustomTransition>> = listOf(
+        "Soft" to default(),
+        "Rise" to rise(),
+        "Flat" to flat(),
+        "Pop" to pop(),
+        "Blur" to blurClear(),
+        "Drift" to drift(),
+        "Settle" to settle(),
+        "Lift" to lift()
+    )
+
+    fun rise(): CustomTransition = CustomTransition(
+        name = "Rise",
+        incoming = listOf(
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ALPHA, 0f, 1f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.SCALE, 0.88f, 1f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.MOVE_Y, 0.12f, 0f, CustomTransition.Ease.EASE_OUT)
+        )
+    )
+
+    fun flat(): CustomTransition = CustomTransition(
+        name = "Flat",
+        incoming = listOf(
+            CustomTransition.Chip(0f, 0.55f, CustomTransition.Channel.ALPHA, 0f, 1f, CustomTransition.Ease.LINEAR)
+        )
+    )
+
+    fun pop(): CustomTransition = CustomTransition(
+        name = "Pop",
+        incoming = listOf(
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ALPHA, 0f, 1f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 0.55f, CustomTransition.Channel.SCALE, 0.72f, 1.06f, CustomTransition.Ease.OVERSHOOT),
+            CustomTransition.Chip(0.55f, 1f, CustomTransition.Channel.SCALE, 1.06f, 1f, CustomTransition.Ease.EASE_OUT)
+        )
+    )
+
+    fun blurClear(): CustomTransition = CustomTransition(
+        name = "Blur",
+        incoming = listOf(
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ALPHA, 0f, 1f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 0.85f, CustomTransition.Channel.BLUR, 14f, 0f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.SCALE, 1.04f, 1f, CustomTransition.Ease.EASE_OUT)
+        )
+    )
+
+    fun drift(): CustomTransition = CustomTransition(
+        name = "Drift",
+        incoming = listOf(
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ALPHA, 0f, 1f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.MOVE_X, -0.08f, 0f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.SCALE, 0.96f, 1f, CustomTransition.Ease.EASE_OUT)
+        )
+    )
+
+    fun settle(): CustomTransition = CustomTransition(
+        name = "Settle",
+        incoming = listOf(
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ALPHA, 0f, 1f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 0.7f, CustomTransition.Channel.ROLL, -8f, 2f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0.7f, 1f, CustomTransition.Channel.ROLL, 2f, 0f, CustomTransition.Ease.EASE_IN_OUT),
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.SCALE, 0.92f, 1f, CustomTransition.Ease.EASE_OUT)
+        )
+    )
+
+    fun lift(): CustomTransition = CustomTransition(
+        name = "Lift",
+        incoming = listOf(
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ALPHA, 0f, 1f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.MOVE_Y, 0.08f, 0f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 0.8f, CustomTransition.Channel.PITCH, 10f, 0f, CustomTransition.Ease.EASE_OUT),
+            CustomTransition.Chip(0f, 1f, CustomTransition.Channel.SCALE, 0.9f, 1f, CustomTransition.Ease.EASE_OUT)
+        )
     )
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }

@@ -142,7 +142,21 @@ class CustomTransitionJsonActivity : AppCompatActivity() {
     }
 
     private fun save() {
-        val parsed = CustomTransition.parse(editor.text?.toString().orEmpty())
+        val unlock = intent.getBooleanExtra(EXTRA_UNLOCK, false)
+        val raw = editor.text?.toString().orEmpty()
+        if (unlock) {
+            val parsed = com.supernova.launcher.data.UnlockMotionStore.parse(raw)
+            if (parsed == null) {
+                Toast.makeText(this, R.string.unlock_motion_invalid, Toast.LENGTH_LONG).show()
+                return
+            }
+            val encoded = CustomTransition.encode(parsed)
+            setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT, encoded))
+            Toast.makeText(this, R.string.unlock_motion_saved, Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        val parsed = CustomTransition.parse(raw)
         if (parsed == null) {
             Toast.makeText(this, R.string.custom_transition_json_invalid, Toast.LENGTH_LONG).show()
             return
@@ -169,5 +183,8 @@ class CustomTransitionJsonActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_JSON = "extra_json"
         const val EXTRA_RESULT = "extra_result"
+        // Validate as unlock cold-open (identity at 1, empty outgoing) and
+        // return the JSON without writing the page-transition store.
+        const val EXTRA_UNLOCK = "extra_unlock"
     }
 }

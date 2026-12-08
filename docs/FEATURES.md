@@ -97,9 +97,11 @@ edges known · **dropped** = considered and deliberately not done.
   preview uses coloured tiles when fewer than six launcher icons load. Entry
   lives under Desktop beside Scroll effect.
 - **Unlock motion** — *experimental*. Optional cold-open after unlock: one HOME
-  lane of chips (scale / fade / rise / roll / blur) over 0..1 with identity at
-  settled home. Soft / Rise / Flat looks, same chip timeline as page and folder
-  motion. Off by default; rides in backups. Desktop → Animations.
+  lane of chips (scale / fade / move / roll / pitch / yaw / blur / Z) over 0..1
+  with identity at settled home. Soft / Rise / Flat / Pop / Blur / Drift / Settle /
+  Lift looks, Add / Duplicate / Delete chips, Edit JSON, and an AI copy-prompt —
+  same authorship language as page transitions. Off by default; rides in backups.
+  Desktop → Animations.
 
 ## Look
 

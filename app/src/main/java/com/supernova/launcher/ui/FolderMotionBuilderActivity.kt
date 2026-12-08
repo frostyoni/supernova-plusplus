@@ -70,6 +70,16 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
     private var populating = false
     private var playhead = 0f
     private var playing = false
+    private val previewTick = object : Runnable {
+        override fun run() {
+            if (!playing || isFinishing || !::parentCard.isInitialized) return
+            playhead += 0.02f
+            if (playhead > 1f) playhead = 0f
+            applyPreview(playhead)
+            timeline.playhead = playhead
+            parentCard.postDelayed(this, 16L)
+        }
+    }
 
     private val channels = FolderMotionStore.channels
     private val eases = CustomTransition.Ease.entries
@@ -313,19 +323,18 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
         if (play) loopPreview() else applyPreview(playhead)
     }
 
+    private fun stopPreview() {
+        playing = false
+        if (::parentCard.isInitialized) parentCard.removeCallbacks(previewTick)
+    }
+
     private fun loopPreview() {
+        stopPreview()
         playing = true
         playhead = 0f
-        parentCard.post(object : Runnable {
-            override fun run() {
-                if (!playing || isFinishing) return
-                playhead = (playhead + 0.02f) % 1.02f
-                if (playhead > 1f) playhead = 0f
-                applyPreview(playhead)
-                timeline.playhead = playhead
-                parentCard.postDelayed(this, 16L)
-            }
-        })
+        applyPreview(0f)
+        timeline.playhead = 0f
+        parentCard.post(previewTick)
     }
 
     private fun applyPreview(progress: Float) {
@@ -433,7 +442,7 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        playing = false
+        stopPreview()
         super.onDestroy()
     }
 
