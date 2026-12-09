@@ -585,7 +585,7 @@ object SettingsCatalogue {
                 rows.choice(
                     R.string.home_orientation, com.supernova.launcher.ui.HomeOrientation.entries,
                     { com.supernova.launcher.ui.HomeOrientation.fromPrefs(it) },
-                    // Default is portrait on a phone and rotates on a tablet.
+                    // Default follows the system's own rotate lock / auto-rotate.
                     { EnumLabels.of(it, com.supernova.launcher.data.DeviceProfile.isWide(context)) }
                 ) { viewModel.set(Pref.homeOrientation, it.name) }.blockedWhen {
                     // Android 16 turns a large screen with the system's

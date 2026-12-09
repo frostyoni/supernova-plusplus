@@ -624,8 +624,8 @@
     <string name="indicator_circle">Kreise</string>
     <string name="home_orientation">Ausrichtung des Bildschirms</string>
     <string name="home_orientation_keywords">querformat hochformat drehen drehung rotation automatisch drehen</string>
-    <string name="orientation_default">Standard (Hochformat)</string>
-    <string name="orientation_default_tablet">Standard (wie „Automatisch drehen“)</string>
+    <string name="orientation_default">Standard (wie System)</string>
+    <string name="orientation_default_tablet">Standard (wie System)</string>
     <string name="orientation_system_owned">Auf Tablets bestimmt Android das über „Automatisch drehen“</string>
     <string name="orientation_auto_rotate">Automatisch drehen</string>
     <string name="orientation_portrait">Immer Hochformat</string>

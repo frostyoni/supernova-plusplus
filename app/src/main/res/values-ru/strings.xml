@@ -656,8 +656,8 @@
     <string name="indicator_circle">Кружки</string>
     <string name="home_orientation">Ориентация экрана</string>
     <string name="home_orientation_keywords">альбомная книжная ландшафтная портретная горизонтальная вертикальная поворот повернуть вращение автоповорот</string>
-    <string name="orientation_default">По умолчанию (книжная)</string>
-    <string name="orientation_default_tablet">По умолчанию (по автоповороту)</string>
+    <string name="orientation_default">По умолчанию (как в системе)</string>
+    <string name="orientation_default_tablet">По умолчанию (как в системе)</string>
     <string name="orientation_system_owned">На планшетах ориентацией управляет Android через системный автоповорот</string>
     <string name="orientation_auto_rotate">Автоповорот</string>
     <string name="orientation_portrait">Всегда книжная</string>

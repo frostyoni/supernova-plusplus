@@ -160,9 +160,11 @@ enum class NavBarButtons {
     }
 }
 
-// Launcher orientation (homeOrientation pref). DEFAULT pins portrait exactly
-// like the old homeRotation=false; AUTO_ROTATE follows the sensor; PORTRAIT
-// and LANDSCAPE force an axis but allow the 180-degree sensor flip.
+// Launcher orientation (homeOrientation pref). DEFAULT and AUTO_ROTATE both
+// leave the activity unspecified so the system's own portrait/auto-rotate
+// setting stays in charge — pinning the activity used to look like Supernova
+// was flipping that system toggle. PORTRAIT / LANDSCAPE still force an axis
+// (sensor variants keep the 180-degree flip).
 enum class HomeOrientation {
     DEFAULT,
     AUTO_ROTATE,
@@ -170,7 +172,9 @@ enum class HomeOrientation {
     LANDSCAPE;
 
     companion object {
-        // "" derives from the legacy homeRotation flag.
+        // "" derives from the legacy homeRotation flag. Old "default =
+        // portrait" installs keep working only when they explicitly saved
+        // PORTRAIT; blank now follows the system like AUTO_ROTATE.
         fun fromPrefs(prefs: LauncherPrefs): HomeOrientation =
             entries.firstOrNull { it.name.equals(prefs.homeOrientation, ignoreCase = true) }
                 ?: if (prefs.homeRotation) AUTO_ROTATE else DEFAULT

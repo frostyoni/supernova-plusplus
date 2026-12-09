@@ -608,8 +608,8 @@
     <string name="indicator_circle">圆圈</string>
     <string name="home_orientation">屏幕方向</string>
     <string name="home_orientation_keywords">横屏 竖屏 横向 纵向 旋转 转屏 自动旋转</string>
-    <string name="orientation_default">默认（竖屏）</string>
-    <string name="orientation_default_tablet">默认（跟随自动旋转）</string>
+    <string name="orientation_default">默认（跟随系统）</string>
+    <string name="orientation_default_tablet">默认（跟随系统）</string>
     <string name="orientation_system_owned">在平板电脑上，屏幕方向由 Android 根据系统的自动旋转功能决定</string>
     <string name="orientation_auto_rotate">自动旋转</string>
     <string name="orientation_portrait">强制竖屏</string>

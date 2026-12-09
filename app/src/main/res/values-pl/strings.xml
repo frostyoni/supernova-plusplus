@@ -656,7 +656,7 @@
     <string name="indicator_circle">Kółka</string>
     <string name="home_orientation">Orientacja ekranu</string>
     <string name="home_orientation_keywords">pozioma pionowa poziomo pionowo obrót obracanie obracać autoobracanie</string>
-    <string name="orientation_default">Domyślna (pionowa)</string>
+    <string name="orientation_default">Domyślna (zgodnie z systemem)</string>
     <string name="orientation_default_tablet">Domyślna (zgodnie z systemem)</string>
     <string name="orientation_system_owned">Na tabletach decyduje o tym automatyczne obracanie w ustawieniach Androida</string>
     <string name="orientation_auto_rotate">Automatyczne obracanie</string>

@@ -640,8 +640,8 @@
     <string name="indicator_circle">Círculos</string>
     <string name="home_orientation">Orientação da tela</string>
     <string name="home_orientation_keywords">paisagem retrato horizontal vertical girar giro rotação automática</string>
-    <string name="orientation_default">Padrão (retrato)</string>
-    <string name="orientation_default_tablet">Padrão (segue a rotação automática)</string>
+    <string name="orientation_default">Padrão (seguir o sistema)</string>
+    <string name="orientation_default_tablet">Padrão (seguir o sistema)</string>
     <string name="orientation_system_owned">Em tablets, o Android define isso com a rotação automática do sistema</string>
     <string name="orientation_auto_rotate">Rotação automática</string>
     <string name="orientation_portrait">Forçar retrato</string>

@@ -132,6 +132,9 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
             insets
         }
         setContentView(scroll)
+        // Edge-to-edge: without this the first frame often gets 0 insets and
+        // the top bar sits under the status bar permanently.
+        ViewCompat.requestApplyInsets(scroll)
 
         root.addView(topBar())
         root.addView(previewCard())

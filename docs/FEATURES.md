@@ -103,6 +103,9 @@ edges known · **dropped** = considered and deliberately not done.
   same authorship language as page transitions. Parks at the first frame while
   locked so unlock does not flash full home. **Unlock blur** Cheap (skip live
   RenderEffect) or Good. Off by default; rides in backups. Desktop → Animations.
+- **Screen orientation** — *stable*. Default / Auto-rotate follow the system
+  rotate lock (never write Settings.System). Force portrait / landscape still
+  pin the home activity. Desktop → Animations.
 
 ## Look
 

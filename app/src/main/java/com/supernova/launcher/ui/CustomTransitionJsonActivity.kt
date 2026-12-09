@@ -78,6 +78,7 @@ class CustomTransitionJsonActivity : AppCompatActivity() {
             )
             insets
         }
+        ViewCompat.requestApplyInsets(root)
 
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

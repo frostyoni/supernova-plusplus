@@ -1088,9 +1088,19 @@ class WidgetController(
         return info.minWidth to info.minHeight
     }
 
+    // Called after a pop-up bind finishes (with the widget's display name), so
+    // an open Edit sheet can refresh its swipe / pop-up rows without racing
+    // the model write. Cleared after one shot or when the picker is abandoned.
+    private var pendingPopupBound: ((String?) -> Unit)? = null
+
     // Picking an icon's pop-up widget. With a swipe direction, the picker row
     // that asked binds that swipe to the pop-up too, after the bind.
-    fun showPickerForPopup(item: LauncherItem, down: Boolean? = null) {
+    fun showPickerForPopup(
+        item: LauncherItem,
+        down: Boolean? = null,
+        onBound: ((String?) -> Unit)? = null
+    ) {
+        pendingPopupBound = onBound
         val prefs = viewModel.state.value.prefs
         val (cellWidth, cellHeight) = host.currentCellSizePx()
         WidgetPickerSheet.show(
@@ -1581,6 +1591,7 @@ class WidgetController(
                 if (popupItem == null) {
                     WidgetAddTrail.fail("icon gone before pop-up widget placed", launcherState())
                     abortPendingWidget()
+                    pendingPopupBound = null
                     Toast.makeText(activity, R.string.widget_bind_failed, Toast.LENGTH_SHORT).show()
                     return
                 }
@@ -1592,14 +1603,19 @@ class WidgetController(
                     serialOf(info.profile)
                 )
                 if (previous != null && previous != pending.widgetId) releaseWidgetId(previous)
+                val widgetLabel = info.loadLabel(activity.packageManager)?.toString()?.ifBlank { null }
+                    ?: activity.getString(R.string.widget)
                 if (target.down != null) {
                     viewModel.setSwipeAction(
                         target.itemId,
                         ActionShortcut.encode(GestureAction.SHOW_POPUP_WIDGET),
-                        activity.getString(R.string.action_popup_widget),
+                        widgetLabel,
                         target.down
                     )
                 }
+                val onBound = pendingPopupBound
+                pendingPopupBound = null
+                onBound?.invoke(widgetLabel)
                 host.popupWidgetBound()
             }
         }
@@ -1610,6 +1626,7 @@ class WidgetController(
     private fun abortPendingWidget() {
         pendingWidget?.widgetId?.let(appWidgetHost::deleteAppWidgetId)
         pendingWidget = null
+        pendingPopupBound = null
     }
 
     private fun deleteWidgetIdFromResult(data: Intent?) {

@@ -153,6 +153,7 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
             insets
         }
         setContentView(scroll)
+        ViewCompat.requestApplyInsets(scroll)
 
         root.addView(topBar())
         root.addView(previewCard())

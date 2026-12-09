@@ -39,7 +39,13 @@ object FolderEditSheet {
         // Opens the host's swipe action picker, calling back with the chosen
         // label (null = cleared) so the row can refresh without racing the
         // async model write.
-        onEditSwipe: (down: Boolean, onPicked: (String?) -> Unit) -> Unit
+        onEditSwipe: (down: Boolean, onPicked: (String?) -> Unit) -> Unit,
+        // Pop-up widget rows: same as an icon's Edit — show the bound widget
+        // name and let the user reselect or remove without guessing from
+        // the swipe row alone.
+        popupLabel: (() -> String?)? = null,
+        onEditPopup: (() -> Unit)? = null,
+        onRemovePopup: (() -> Unit)? = null
     ) {
         val binding = SheetAppEditBinding.inflate(LayoutInflater.from(context))
         val dialog = Sheets.open(context)
@@ -104,11 +110,39 @@ object FolderEditSheet {
             viewModel.setFolderSwipeToOpen(folder.id, checked)
             renderSwipes()
         }
+        var renderPopup: (() -> Unit)? = null
+        if (popupLabel != null && onEditPopup != null && swipeRows == View.VISIBLE) {
+            renderPopup = {
+                val label = popupLabel()
+                binding.popupWidgetValue.text =
+                    label ?: context.getString(R.string.popup_widget_none)
+                binding.popupWidgetRemove.visibility =
+                    if (label != null && onRemovePopup != null) View.VISIBLE else View.GONE
+            }
+            binding.popupWidgetRow.visibility = View.VISIBLE
+            renderPopup.invoke()
+            binding.popupWidgetRow.setOnClickListener {
+                dialog.dismiss()
+                onEditPopup()
+            }
+            binding.popupWidgetRemove.setOnClickListener {
+                dialog.dismiss()
+                onRemovePopup?.invoke()
+            }
+        }
         binding.swipeUpRow.setOnClickListener {
-            onEditSwipe(false) { picked -> upLabel = picked; renderSwipes() }
+            onEditSwipe(false) { picked ->
+                upLabel = picked
+                renderSwipes()
+                renderPopup?.invoke()
+            }
         }
         binding.swipeDownRow.setOnClickListener {
-            onEditSwipe(true) { picked -> downLabel = picked; renderSwipes() }
+            onEditSwipe(true) { picked ->
+                downLabel = picked
+                renderSwipes()
+                renderPopup?.invoke()
+            }
         }
 
         binding.cancelButton.setOnClickListener { dialog.dismiss() }

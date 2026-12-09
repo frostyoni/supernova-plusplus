@@ -1169,7 +1169,7 @@ class LauncherActivity :
             val prefs = viewModel.state.value.prefs
             // The window can come back from an app with a different requested
             // orientation; the home setting is still the authority.
-            requestedOrientation = homeOrientationRequest(prefs)
+            applyHomeOrientation(prefs)
             applyScrollEffect(
                 if (Animations.pageEffects(prefs)) prefs.scrollEffect else ScrollEffect.NONE,
                 force = true
@@ -2379,24 +2379,28 @@ class LauncherActivity :
         binding.statusBarBand.isVisible = !prefs.transparentStatus && !prefs.hideStatusBar
         binding.navBarBand.isVisible = !prefs.transparentNav
 
-        requestedOrientation = homeOrientationRequest(prefs)
+        applyHomeOrientation(prefs)
     }
 
     // Landscape keeps the portrait grid: every icon stays in its cell,
-    // and the cells reshape to the wider window. The manifest doesn't pin
-    // orientation; this is the one pin. DEFAULT is portrait on a phone
-    // and follows the system's auto-rotate on a tablet, which sits in a
+    // and the cells reshape to the wider window. The manifest leaves
+    // orientation unspecified; this is the one pin. DEFAULT is portrait on a
+    // phone and follows the system's auto-rotate on a tablet, which sits in a
     // stand or a keyboard case as often as in a hand (Android 16 ignores
     // a portrait pin on large screens anyway). The forced axes use the
     // sensor variants so the 180-degree flip still works.
+    // Only write when the request changes: re-applying the same pin on every
+    // resume can nudge OEMs into a visible rotation fight with auto-rotate.
+    private fun applyHomeOrientation(prefs: LauncherPrefs) {
+        val next = homeOrientationRequest(prefs)
+        if (requestedOrientation != next) requestedOrientation = next
+    }
+
     private fun homeOrientationRequest(prefs: LauncherPrefs): Int = when (HomeOrientation.fromPrefs(prefs)) {
-        HomeOrientation.DEFAULT ->
-            if (com.supernova.launcher.data.DeviceProfile.isWide(this)) {
-                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            } else {
-                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            }
-        HomeOrientation.AUTO_ROTATE -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        // Follow the system's own rotate lock / auto-rotate. Never write that
+        // setting; only pin when the user picked Force portrait / landscape.
+        HomeOrientation.DEFAULT, HomeOrientation.AUTO_ROTATE ->
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         HomeOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         HomeOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
@@ -4150,10 +4154,7 @@ class LauncherActivity :
                 // and swipes - and like an app's, it keeps the name and icon
                 // on a locked desktop.
                 menu.addRow(getString(R.string.edit), R.drawable.ic_menu_edit) {
-                    FolderEditSheet.show(
-                        this, lifecycleScope, viewModel, item, ::pickPhoto,
-                        onEditSwipe = { down, onPicked -> showSwipeActionPicker(item, down) { onPicked(it) } }
-                    )
+                    showFolderEditSheet(item)
                 }
                 addExportPngRow(menu, anchor, item.label)
             }
@@ -4310,13 +4311,32 @@ class LauncherActivity :
     private fun showItemEditSheet(item: LauncherItem, allowSwipe: Boolean) {
         // A launcher action has a name and an icon of its own, as a folder has.
         if (com.supernova.launcher.gesture.ActionShortcut.decode(item.intentUri) != null) {
-            com.supernova.launcher.ui.FolderEditSheet.show(
-                this, lifecycleScope, viewModel, item, ::pickPhoto,
-                onEditSwipe = { down, onPicked -> showSwipeActionPicker(item, down) { onPicked(it) } }
-            )
+            showFolderEditSheet(item)
         } else {
             showAppEditSheet(item, allowSwipe)
         }
+    }
+
+    private fun liveItem(id: String): LauncherItem? =
+        viewModel.state.value.model.items.firstOrNull { it.id == id }
+
+    private fun showFolderEditSheet(item: LauncherItem) {
+        val live = { liveItem(item.id) }
+        FolderEditSheet.show(
+            this, lifecycleScope, viewModel, item, ::pickPhoto,
+            onEditSwipe = { down, onPicked -> showSwipeActionPicker(item, down) { onPicked(it) } },
+            popupLabel = { live()?.let(widgets::popupWidgetLabel) },
+            onEditPopup = {
+                widgets.showPickerForPopup(live() ?: item)
+            },
+            onRemovePopup = {
+                (live() ?: item).let { current ->
+                    current.popupWidget?.appWidgetId?.let(widgets::releaseWidgetId)
+                    viewModel.clearPopupWidget(current.id)
+                    Toast.makeText(this, R.string.popup_widget_removed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
     }
 
     private fun showAppEditSheet(item: LauncherItem, allowSwipe: Boolean) {
@@ -4338,14 +4358,13 @@ class LauncherActivity :
         if (app == null && shortcut == null) return
         // An app icon's Edit is this copy's own, not the drawer's.
         val placed = item.takeIf { shortcut == null }
-        // A pop-up widget belongs to an icon, not to the app: only a placed
-        // app or shortcut offers it.
-        // Every placed app or shortcut can carry one, the dock's included:
-        // dock icons bind through the same item view, so they have swipes.
+        // A pop-up widget belongs to the placed icon (app, shortcut, or
+        // folder). Dock icons bind through the same item view, so they have
+        // swipes and can carry one too.
         val popupItem = item.takeIf {
             it.itemType == ItemType.APP || it.itemType == ItemType.SHORTCUT
         }
-        val livePopup = { viewModel.state.value.model.items.firstOrNull { it.id == item.id } }
+        val livePopup = { liveItem(item.id) }
         // Null for an icon that can't have one, so the sheet leaves the rows
         // out rather than offering a widget no swipe could show.
         val popupLabel: (() -> String?)? = popupItem?.let {
@@ -4766,15 +4785,18 @@ class LauncherActivity :
                 com.supernova.launcher.ui.ActionPick.None -> save(null, null)
                 is com.supernova.launcher.ui.ActionPick.Action ->
                     if (pick.action == GestureAction.SHOW_POPUP_WIDGET) {
-                        if (item.popupWidget == null) {
+                        val live = liveItem(item.id) ?: item
+                        if (live.popupWidget == null) {
                             // Nothing to peek at yet: pick the widget first,
-                            // and the bind sets this swipe to open it.
-                            widgets.showPickerForPopup(item, down)
+                            // and the bind sets this swipe to open it. Hand
+                            // the widget's name back so the Edit row updates
+                            // without waiting for a re-open.
+                            widgets.showPickerForPopup(live, down) { bound -> onPicked(bound) }
                         } else {
                             // One is bound: keep it, or choose another. Just
                             // re-saving the action silently kept the old one,
                             // with no way to change it from this picker.
-                            val label = widgets.popupWidgetLabel(item)
+                            val label = widgets.popupWidgetLabel(live)
                                 ?: getString(R.string.popup_widget_title)
                             MaterialAlertDialogBuilder(this)
                                 .setTitle(R.string.popup_widget_title)
@@ -4789,10 +4811,10 @@ class LauncherActivity :
                                             com.supernova.launcher.gesture.ActionShortcut.encode(
                                                 GestureAction.SHOW_POPUP_WIDGET
                                             ),
-                                            pick.label
+                                            label
                                         )
                                     } else {
-                                        widgets.showPickerForPopup(item, down)
+                                        widgets.showPickerForPopup(live, down) { bound -> onPicked(bound) }
                                     }
                                 }
                                 .setNegativeButton(android.R.string.cancel, null)
@@ -5001,19 +5023,38 @@ class LauncherActivity :
                 )
             }
         }
-        val from = if (stacked) 0f else 1f
         val to = if (stacked) 1f else 0f
-        (card.getTag(R.id.tag_folder_stack_animator) as? android.animation.ValueAnimator)?.cancel()
+        // Nested close calls unstack from onClosing and again from
+        // forgetFolderWindow: restarting 1→0 from the top rewinds the parent
+        // and feels like a double dismiss. Continue from the live progress.
+        val running = card.getTag(R.id.tag_folder_stack_animator) as? android.animation.ValueAnimator
+        val from = when {
+            running?.isRunning == true -> running.animatedValue as? Float ?: to
+            else -> (card.getTag(R.id.tag_folder_stack_progress) as? Float)
+                ?: if (stacked) 0f else 1f
+        }
+        running?.cancel()
         card.animate().cancel()
+        if (kotlin.math.abs(from - to) < 0.02f) {
+            applyProgress(to)
+            card.setTag(R.id.tag_folder_stack_progress, to)
+            card.setTag(R.id.tag_folder_stack_animator, null)
+            return
+        }
         val duration = (FOLDER_STACK_ANIM_MS * Animations.factor(prefs)).toLong()
         if (!Animations.enabled(prefs) || duration <= 0L) {
             applyProgress(to)
+            card.setTag(R.id.tag_folder_stack_progress, to)
             return
         }
         android.animation.ValueAnimator.ofFloat(from, to).apply {
             this.duration = duration
             interpolator = android.view.animation.LinearInterpolator()
-            addUpdateListener { applyProgress(it.animatedValue as Float) }
+            addUpdateListener {
+                val progress = it.animatedValue as Float
+                applyProgress(progress)
+                card.setTag(R.id.tag_folder_stack_progress, progress)
+            }
             card.setTag(R.id.tag_folder_stack_animator, this)
             start()
         }
