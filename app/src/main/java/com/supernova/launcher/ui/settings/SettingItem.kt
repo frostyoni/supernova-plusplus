@@ -185,6 +185,7 @@ sealed class SettingItem {
     // collapsed.
     class Accordion(
         @StringRes override val title: Int,
+        @StringRes val subtitle: Int = 0,
         override val visibleIf: (LauncherPrefs) -> Boolean = { true }
     ) : SettingItem()
 

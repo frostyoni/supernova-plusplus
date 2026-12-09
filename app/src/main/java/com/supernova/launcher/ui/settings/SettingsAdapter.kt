@@ -125,9 +125,18 @@ class SettingsAdapter(private val previews: PreviewController) : RecyclerView.Ad
             rebuild()
         }
 
+    var onAccordionToggled: ((Int, Boolean) -> Unit)? = null
+
+    fun isAccordionOpen(@StringRes page: Int, @StringRes titleRes: Int): Boolean =
+        expandedAccordions[page]?.contains(titleRes) == true
+
     private fun toggleAccordion(@StringRes titleRes: Int) {
-        if (!openHere.remove(titleRes)) openHere.add(titleRes)
+        val opened = if (openHere.remove(titleRes)) false else {
+            openHere.add(titleRes)
+            true
+        }
         rebuild()
+        onAccordionToggled?.invoke(titleRes, opened)
     }
 
     fun clearHighlight() {
@@ -820,6 +829,12 @@ class SettingsAdapter(private val previews: PreviewController) : RecyclerView.Ad
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(item: SettingItem.Accordion, expanded: Boolean) {
             binding.settingTitle.setText(item.title)
+            if (item.subtitle != 0) {
+                binding.settingSubtitle.setText(item.subtitle)
+                binding.settingSubtitle.visibility = View.VISIBLE
+            } else {
+                binding.settingSubtitle.visibility = View.GONE
+            }
             binding.accordionChevron.rotation = if (expanded) 180f else 0f
             binding.root.setOnClickListener { onToggle(item.title) }
             // Open or closed, said as well as drawn by the chevron.

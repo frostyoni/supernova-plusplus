@@ -163,7 +163,6 @@ class SettingsActivity : AppCompatActivity() {
     // Cards section (its rows are the cards).
     private var renderedFeedCards: List<com.supernova.launcher.feed.FeedCard>? = null
     private var renderedScenes: String? = null
-    private var nestedPreviewVisible: Boolean = false
     private var previewSectionTitle: Int? = null
 
     // Held as a field rather than threaded through SettingsCatalogue.Actions:
@@ -552,6 +551,13 @@ class SettingsActivity : AppCompatActivity() {
         adapter = SettingsAdapter(previews)
         adapter.onRowTapped = { menuAnchor = it }
         adapter.onShowRow = ::showRow
+        adapter.onAccordionToggled = { titleRes, _ ->
+            if (titleRes == R.string.folder_nested_effects &&
+                currentSection?.title == R.string.settings_section_folders
+            ) {
+                bindPreviewPane(currentSection)
+            }
+        }
 
         val actions = SettingsCatalogue.Actions(
             pickColor = { title, current, default, onPick ->
@@ -698,11 +704,6 @@ class SettingsActivity : AppCompatActivity() {
             },
             openSection = { title -> navigateTo(title, 0) }
         )
-        binding.settingsRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                updateNestedFolderPreview()
-            }
-        })
         sections = SettingsCatalogue.sections(context = this, viewModel = viewModel, actions = actions)
         styleSection = SettingsCatalogue.styleSection(context = this, viewModel = viewModel, actions = actions)
         renderedFeedCards = viewModel.state.value.model.feedCards
@@ -1275,39 +1276,20 @@ class SettingsActivity : AppCompatActivity() {
 
     // Parks the section's first visible Preview in the pinned pane. Returns
     // whether the pane took it; false hides the pane (root, search, Style).
-    @Suppress("ReturnCount", "MaxLineLength")
-    private fun updateNestedFolderPreview() {
-        if (currentSection?.title != R.string.settings_section_folders || searchActive) return
-        val manager = binding.settingsRecycler.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager ?: return
-        val position = adapter.positionOf(R.string.folder_nested_effects)
-        if (position < 0) return
-        val first = manager.findFirstVisibleItemPosition()
-        val last = manager.findLastVisibleItemPosition()
-        val show = position in first..last
-        if (show == nestedPreviewVisible) return
-        nestedPreviewVisible = show
-        val view = paneView ?: return
-        if (show) {
-            previews.attach(view, PreviewKind.NESTED_FOLDER)
-            fitPaneTo(view)
-            binding.previewFrame.visibility = View.VISIBLE
-        } else {
-            bindPreviewPane(currentSection)
-        }
-    }
-
     @Suppress("CyclomaticComplexMethod")
     private fun bindPreviewPane(section: SettingsSection?): Boolean {
         val sectionTitle = section?.title
         if (sectionTitle != previewSectionTitle) {
             previewSectionTitle = sectionTitle
-            nestedPreviewVisible = false
         }
         val prefs = viewModel.state.value.prefs
         val first = section?.items
             ?.firstOrNull { it is SettingItem.Preview && it.visibleIf(prefs) }
             as? SettingItem.Preview
-        val kind = if (nestedPreviewVisible && sectionTitle == R.string.settings_section_folders) {
+        val kind = if (
+            sectionTitle == R.string.settings_section_folders &&
+            adapter.isAccordionOpen(R.string.settings_section_folders, R.string.folder_nested_effects)
+        ) {
             PreviewKind.NESTED_FOLDER
         } else {
             first?.kind

@@ -27,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -98,6 +99,13 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
     private val ink by lazy { ContextCompat.getColor(this, R.color.textPrimary) }
     private val inkSoft by lazy { ContextCompat.getColor(this, R.color.textSecondary) }
     private val hairline by lazy { ContextCompat.getColor(this, R.color.settingsDivider) }
+    private val pill by lazy {
+        val fill = MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorSurface,
+            ContextCompat.getColor(this, R.color.surface)
+        )
+        blend(fill, ink, 0.08f)
+    }
 
     private val jsonEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != RESULT_OK) return@registerForActivityResult
@@ -166,6 +174,7 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
             spec = timeline.transition.copy(outgoing = emptyList())
             applyPreview(timeline.playhead)
             looksGroup.clearCheck()
+            syncAtTo()
         }
         timeline.onSelected = { populate() }
         timelineScroll.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
@@ -452,14 +461,21 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         val chip = timeline.selected?.takeIf { it.incoming }?.let { spec.incoming.getOrNull(it.index) }
         chipEmpty.visibility = if (chip == null) View.VISIBLE else View.GONE
         val selected = chip != null
-        listOf(
-            channelDrop.layout, easeDrop.layout, fromField.layout, valueField.layout,
-            atField.layout, toField.layout, stackSwitch, duplicateButton, deleteButton
-        ).forEach { view -> view.isEnabled = selected }
+        listOf(channelDrop, easeDrop).forEach {
+            it.layout.isEnabled = selected
+            it.view.isEnabled = selected
+        }
+        listOf(fromField, valueField, atField, toField).forEach {
+            it.layout.isEnabled = selected
+            it.edit.isEnabled = selected
+        }
+        stackSwitch.isEnabled = selected
+        duplicateButton.isEnabled = selected
+        deleteButton.isEnabled = selected
         if (chip != null) {
             chipSummary.text = getString(
                 R.string.custom_transition_builder_span,
-                channelLabel(chip.channel), chip.from, chip.value
+                channelLabel(chip.channel), chip.at, chip.to
             )
             channelDrop.view.setText(channelLabel(chip.channel), false)
             easeDrop.view.setText(easeLabel(chip.ease), false)
@@ -481,6 +497,18 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         populating = false
     }
 
+    private fun syncAtTo() {
+        val chip = timeline.selected?.takeIf { it.incoming }?.let { spec.incoming.getOrNull(it.index) } ?: return
+        populating = true
+        atField.edit.setText(fmt(chip.at))
+        toField.edit.setText(fmt(chip.to))
+        populating = false
+        chipSummary.text = getString(
+            R.string.custom_transition_builder_span,
+            channelLabel(chip.channel), chip.at, chip.to
+        )
+    }
+
     private fun editSelected(change: (CustomTransition.Chip) -> CustomTransition.Chip) {
         if (populating) return
         val selected = timeline.selected?.takeIf { it.incoming } ?: return
@@ -493,7 +521,12 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         timeline.transition = next
         looksGroup.clearCheck()
         applyPreview(timeline.playhead)
-        populate()
+        next.incoming.getOrNull(selected.index)?.let { updated ->
+            chipSummary.text = getString(
+                R.string.custom_transition_builder_span,
+                channelLabel(updated.channel), updated.at, updated.to
+            )
+        }
     }
 
     private fun addChip() {
@@ -599,6 +632,25 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
             textSizeOf(R.dimen.text_secondary)
             insetTop = 0
             insetBottom = 0
+            minHeight = dp(40)
+            minimumHeight = dp(40)
+            setPadding(dp(14), 0, dp(14), 0)
+            cornerRadius = dp(20)
+            when (kind) {
+                Kind.TONAL -> {
+                    backgroundTintList = ColorStateList.valueOf(pill)
+                    setTextColor(ink)
+                    rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(ink, 30))
+                }
+                Kind.OUTLINED -> {
+                    strokeWidth = dp(1)
+                    strokeColor = ColorStateList.valueOf(hairline)
+                    setTextColor(ink)
+                    backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+                }
+                Kind.TEXT -> setTextColor(accent)
+                Kind.FILLED -> Unit
+            }
             setOnClickListener { onClick() }
         }
     }

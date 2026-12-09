@@ -652,6 +652,9 @@
     <string name="group_folder_window">Window</string>
     <string name="group_one_finger">One finger</string>
     <string name="group_two_fingers">Two fingers</string>
+    <string name="group_labs_performance">Performance &amp; memory</string>
+    <string name="group_labs_vitals">Vitals widget</string>
+    <string name="group_labs_tools">Tools &amp; layout</string>
     <string name="style_strip_sample">Aa</string>
 
     <string name="dock_enabled">Show dock</string>
@@ -878,6 +881,8 @@
     <string name="folder_motion_builder_summary">Chip timeline for zoom, dim, tilt and blur while a nested folder opens</string>
     <string name="folder_motion_timeline_hint">One lane over the stack animation. Drag a chip to move it; ends resize it.</string>
     <string name="folder_motion_lane">PARENT</string>
+    <string name="folder_motion_builder_values">scale 1 normal · fade 0–1 · tilt in degrees · blur in dp. Progress 0 is the normal open folder; progress 1 is stacked behind a subfolder.</string>
+    <string name="folder_motion_prompt_body">Copy this into ChatGPT, Claude, DeepSeek, Gemini or another chat model. It explains nested-folder parent motion, asks what you want, and returns JSON you can paste with Edit JSON.</string>
     <string name="folder_motion_saved">Folder motion saved</string>
     <string name="folder_motion_invalid">That is not a valid folder motion</string>
     <string name="unlock_motion">Unlock motion</string>

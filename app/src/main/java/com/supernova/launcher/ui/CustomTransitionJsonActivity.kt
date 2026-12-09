@@ -144,6 +144,7 @@ class CustomTransitionJsonActivity : AppCompatActivity() {
 
     private fun save() {
         val unlock = intent.getBooleanExtra(EXTRA_UNLOCK, false)
+        val folderMotion = intent.getBooleanExtra(EXTRA_FOLDER_MOTION, false)
         val raw = editor.text?.toString().orEmpty()
         if (unlock) {
             val parsed = com.supernova.launcher.data.UnlockMotionStore.parse(raw)
@@ -154,6 +155,18 @@ class CustomTransitionJsonActivity : AppCompatActivity() {
             val encoded = CustomTransition.encode(parsed)
             setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT, encoded))
             Toast.makeText(this, R.string.unlock_motion_saved, Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        if (folderMotion) {
+            val parsed = com.supernova.launcher.data.FolderMotionStore.parse(raw)
+            if (parsed == null) {
+                Toast.makeText(this, R.string.folder_motion_invalid, Toast.LENGTH_LONG).show()
+                return
+            }
+            val encoded = CustomTransition.encode(parsed)
+            setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT, encoded))
+            Toast.makeText(this, R.string.folder_motion_saved, Toast.LENGTH_SHORT).show()
             finish()
             return
         }
@@ -187,5 +200,8 @@ class CustomTransitionJsonActivity : AppCompatActivity() {
         // Validate as unlock cold-open (identity at 1, empty outgoing) and
         // return the JSON without writing the page-transition store.
         const val EXTRA_UNLOCK = "extra_unlock"
+        // Validate as nested-folder parent motion (SCALE/ALPHA/ROLL/BLUR, empty
+        // outgoing) and return the JSON without writing the page-transition store.
+        const val EXTRA_FOLDER_MOTION = "extra_folder_motion"
     }
 }

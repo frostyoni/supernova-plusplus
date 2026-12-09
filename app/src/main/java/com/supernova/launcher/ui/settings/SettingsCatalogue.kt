@@ -1739,6 +1739,10 @@ object SettingsCatalogue {
                     R.string.folder_mode, FolderMode.entries,
                     { it.folderMode }, { EnumLabels.of(it) }
                 ) { viewModel.set(Pref.folderMode, it) },
+                rows.choice(
+                    R.string.folder_scroll, FolderScroll.entries,
+                    { it.folderScroll }, { EnumLabels.of(it) }
+                ) { viewModel.set(Pref.folderScroll, it) },
                 SettingItem.Toggle(
                     R.string.folder_shadow,
                     get = { it.folderShadow },
@@ -1820,12 +1824,9 @@ object SettingsCatalogue {
                         )
                     }
                     .nested(),
-                SettingItem.Preview(PreviewKind.NESTED_FOLDER),
-                SettingItem.Row(
+                SettingItem.Accordion(
                     R.string.folder_nested_effects,
-                    subtitle = { context.getString(R.string.folder_nested_effects_summary) },
-                    onClick = {},
-                    look = SettingItem.RowLook(end = 0, tappable = false)
+                    subtitle = R.string.folder_nested_effects_summary
                 ),
                 rows.choice(
                     R.string.folder_nested_motion_preset,
@@ -1866,34 +1867,46 @@ object SettingsCatalogue {
                     R.string.folder_nested_zoom,
                     min = 0, max = 20,
                     get = { it.nestedFolderZoom },
-                    set = { viewModel.set(Pref.nestedFolderZoom, it) },
-                    display = { context.getString(R.string.percent_value, it) }
+                    set = {
+                        viewModel.set(Pref.nestedFolderZoom, it)
+                        com.supernova.launcher.data.FolderMotionStore.clear(context)
+                    },
+                    display = { context.getString(R.string.percent_value, it) },
+                    preview = { p, v -> p.copy(nestedFolderZoom = v) }
                 ),
                 SettingItem.Slider(
                     R.string.folder_nested_dim,
                     min = 0, max = 60,
                     get = { it.nestedFolderDim },
-                    set = { viewModel.set(Pref.nestedFolderDim, it) },
-                    display = { context.getString(R.string.percent_value, it) }
+                    set = {
+                        viewModel.set(Pref.nestedFolderDim, it)
+                        com.supernova.launcher.data.FolderMotionStore.clear(context)
+                    },
+                    display = { context.getString(R.string.percent_value, it) },
+                    preview = { p, v -> p.copy(nestedFolderDim = v) }
                 ),
                 SettingItem.Slider(
                     R.string.folder_nested_tilt,
                     min = 0, max = 30,
                     get = { it.nestedFolderTilt },
-                    set = { viewModel.set(Pref.nestedFolderTilt, it) },
-                    display = { context.getString(R.string.degree_value, it) }
+                    set = {
+                        viewModel.set(Pref.nestedFolderTilt, it)
+                        com.supernova.launcher.data.FolderMotionStore.clear(context)
+                    },
+                    display = { context.getString(R.string.degree_value, it) },
+                    preview = { p, v -> p.copy(nestedFolderTilt = v) }
                 ),
                 SettingItem.Slider(
                     R.string.folder_nested_blur,
                     min = 0, max = 24,
                     get = { it.nestedFolderBlur },
-                    set = { viewModel.set(Pref.nestedFolderBlur, it) },
-                    display = { context.getString(R.string.padding_dp_value, it) }
-                ),
-                rows.choice(
-                    R.string.folder_scroll, FolderScroll.entries,
-                    { it.folderScroll }, { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.folderScroll, it) }
+                    set = {
+                        viewModel.set(Pref.nestedFolderBlur, it)
+                        com.supernova.launcher.data.FolderMotionStore.clear(context)
+                    },
+                    display = { context.getString(R.string.padding_dp_value, it) },
+                    preview = { p, v -> p.copy(nestedFolderBlur = v) }
+                )
             )
         ),
         SettingsSection(
@@ -1933,6 +1946,12 @@ object SettingsCatalogue {
                     get = { it.iconShadow },
                     set = { viewModel.set(Pref.iconShadow, it) }
                 ),
+                rows.choice(
+                    R.string.icon_shadow_light, com.supernova.launcher.data.IconShadowLight.entries,
+                    { it.iconShadowLight }, { EnumLabels.of(it) }
+                ) { viewModel.set(Pref.iconShadowLight, it) }
+                    .hiddenWhen { needsOn(R.string.icon_shadow, !it.iconShadow) }
+                    .nested(),
                 SettingItem.Slider(
                     R.string.icon_rotation,
                     min = -45, max = 45, step = 5,
@@ -1947,10 +1966,6 @@ object SettingsCatalogue {
                     set = { viewModel.set(Pref.allowIconResize, it) },
                     subtitle = R.string.allow_icon_resize_summary
                 ),
-                rows.choice(
-                    R.string.icon_shadow_light, com.supernova.launcher.data.IconShadowLight.entries,
-                    { it.iconShadowLight }, { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.iconShadowLight, it) },
                 SettingItem.Toggle(
                     R.string.icon_swipe_indicator,
                     get = { it.iconSwipeIndicator },
@@ -2381,6 +2396,7 @@ object SettingsCatalogue {
         SettingsSection(
             R.string.labs,
             listOf(
+                SettingItem.Header(R.string.group_labs_performance),
                 // Fewer things to draw and animate, for an older phone.
                 SettingItem.Toggle(
                     R.string.labs_low_spec,
@@ -2400,25 +2416,6 @@ object SettingsCatalogue {
                     set = { viewModel.set(Pref.widgetMemorySaver, it) },
                     subtitle = R.string.widget_memory_saver_summary
                 ),
-                SettingItem.Toggle(
-                    R.string.vitals_cpu,
-                    get = { it.vitalsCpu },
-                    set = { viewModel.set(Pref.vitalsCpu, it) },
-                    subtitle = R.string.vitals_cpu_summary
-                ),
-                SettingItem.Slider(
-                    R.string.vitals_refresh,
-                    min = VitalsMath.REFRESH_MIN_SEC, max = VitalsMath.REFRESH_MAX_SEC, step = 5,
-                    get = { it.vitalsRefreshSec },
-                    set = { viewModel.set(Pref.vitalsRefreshSec, it) },
-                    display = { context.getString(R.string.vitals_seconds, it) },
-                    note = { context.getString(R.string.vitals_refresh_summary) }
-                ),
-                SettingItem.Row(
-                    R.string.launcher_resources,
-                    subtitle = { context.getString(R.string.launcher_resources_summary) },
-                    onClick = actions.showLauncherResources
-                ),
                 SettingItem.Slider(
                     R.string.icon_cache_kb,
                     min = 0, max = 65536, step = 1024,
@@ -2433,17 +2430,38 @@ object SettingsCatalogue {
                     },
                     note = { context.getString(R.string.icon_cache_kb_summary) }
                 ),
-                SettingItem.Toggle(
-                    R.string.labs_show_component,
-                    get = { it.labsShowComponent },
-                    set = { viewModel.set(Pref.labsShowComponent, it) },
-                    subtitle = R.string.labs_show_component_summary
+                SettingItem.Row(
+                    R.string.launcher_resources,
+                    subtitle = { context.getString(R.string.launcher_resources_summary) },
+                    onClick = actions.showLauncherResources
                 ),
+                SettingItem.Header(R.string.group_labs_vitals),
+                SettingItem.Toggle(
+                    R.string.vitals_cpu,
+                    get = { it.vitalsCpu },
+                    set = { viewModel.set(Pref.vitalsCpu, it) },
+                    subtitle = R.string.vitals_cpu_summary
+                ),
+                SettingItem.Slider(
+                    R.string.vitals_refresh,
+                    min = VitalsMath.REFRESH_MIN_SEC, max = VitalsMath.REFRESH_MAX_SEC, step = 5,
+                    get = { it.vitalsRefreshSec },
+                    set = { viewModel.set(Pref.vitalsRefreshSec, it) },
+                    display = { context.getString(R.string.vitals_seconds, it) },
+                    note = { context.getString(R.string.vitals_refresh_summary) }
+                ),
+                SettingItem.Header(R.string.group_labs_tools),
                 SettingItem.Toggle(
                     R.string.labs_big_grid,
                     get = { it.labsBigGrid },
                     set = { viewModel.set(Pref.labsBigGrid, it) },
                     subtitle = R.string.labs_big_grid_summary
+                ),
+                SettingItem.Toggle(
+                    R.string.labs_show_component,
+                    get = { it.labsShowComponent },
+                    set = { viewModel.set(Pref.labsShowComponent, it) },
+                    subtitle = R.string.labs_show_component_summary
                 ),
                 SettingItem.Toggle(
                     R.string.labs_export_png,
