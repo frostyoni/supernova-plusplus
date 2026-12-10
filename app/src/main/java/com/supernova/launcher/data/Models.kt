@@ -124,6 +124,9 @@ data class LauncherItem(
     val iconBase64: String? = null,
     // Folders only: this folder's own icon rotation; null follows the global.
     val folderIconRotation: Int? = null,
+    // Folders (and action shortcuts edited via FolderEditSheet): hides the
+    // label under the icon while reserving its slot so the row stays aligned.
+    val folderHideLabel: Boolean = false,
     // Folders only, Edit's Reshape switched off: the custom icon (a pack
     // drawable or a photo) is drawn as it is, not fitted to the icon shape.
     val iconRaw: Boolean = false,
@@ -462,6 +465,10 @@ data class LauncherPrefs(
     // VERTICAL scrolls the folder grid; HORIZONTAL, the default, pages it
     // (FolderScroll).
     val folderScroll: FolderScroll = FolderScroll.HORIZONTAL,
+    val folderOpenAnimation: com.supernova.launcher.ui.FolderOpenAnimation =
+        com.supernova.launcher.ui.FolderOpenAnimation.DEFAULT,
+    val folderOpenOffset: com.supernova.launcher.ui.FolderOpenOffset =
+        com.supernova.launcher.ui.FolderOpenOffset.COVER,
     // IconShape name clipping the folder preview plate; "" = the default
     // rounded plate.
     val folderIconShape: String = "",
@@ -833,6 +840,12 @@ data class BackupPayload(
     val folderMotion: String? = null,
     // Unlock cold-open timeline JSON; null leaves it, blank clears to default.
     val unlockMotionSpec: String? = null,
+    // Saved visual themes JSON; null leaves current themes alone.
+    val savedThemes: String? = null,
+    // Custom folder open animation timeline JSON; null leaves current alone.
+    val folderOpenMotionSpec: String? = null,
+    // Custom drawer open animation timeline JSON; null leaves current alone.
+    val drawerMotionSpec: String? = null,
     val sceneWallpapers: Map<String, String>? = null,
     val sceneLayouts: Map<String, String>? = null
 )

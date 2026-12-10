@@ -621,6 +621,7 @@ class SettingsActivity : AppCompatActivity() {
                     .show()
             },
             openPaletteDialog = ::showPaletteSourcePicker,
+            manageThemes = ::showThemesManager,
             editSearchUrl = ::promptSearchUrl,
             openStylePicker = { surfaceId ->
                 stylePickerOpen = true
@@ -1516,6 +1517,158 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+
+    private fun showThemesManager() {
+        val themes = com.supernova.launcher.data.ThemeStore.all(this)
+        val items = mutableListOf<String>()
+        items.add(getString(R.string.theme_save_current))
+        items.add(getString(R.string.theme_import_json))
+        themes.forEach { items.add(it.name) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.saved_themes)
+            .setItems(items.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> promptSaveTheme()
+                    1 -> promptImportThemeJson()
+                    else -> themes.getOrNull(which - 2)?.let { showThemeActions(it) }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun promptSaveTheme() {
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.theme_name_hint)
+            setSingleLine(true)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.theme_save_current)
+            .setView(input)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val name = input.text?.toString().orEmpty().trim()
+                val theme = com.supernova.launcher.data.SavedTheme.capture(
+                    name = name.ifEmpty { "Theme" },
+                    prefs = viewModel.state.value.prefs
+                )
+                com.supernova.launcher.data.ThemeStore.save(this, theme)
+                Toast.makeText(this, R.string.theme_saved, Toast.LENGTH_SHORT).show()
+                render()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun promptImportThemeJson() {
+        val input = android.widget.EditText(this).apply {
+            hint = "{ ... }"
+            minLines = 4
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.theme_import_json)
+            .setView(input)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val parsed = com.supernova.launcher.data.ThemeStore.decodeOne(input.text?.toString().orEmpty())
+                if (parsed == null) {
+                    Toast.makeText(this, R.string.theme_invalid, Toast.LENGTH_LONG).show()
+                } else {
+                    com.supernova.launcher.data.ThemeStore.save(this, parsed)
+                    Toast.makeText(this, R.string.theme_saved, Toast.LENGTH_SHORT).show()
+                    render()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showThemeActions(theme: com.supernova.launcher.data.SavedTheme) {
+        val builtIn = com.supernova.launcher.data.ThemeStore.isBuiltIn(theme.id)
+        val labels = if (builtIn) {
+            arrayOf(
+                getString(R.string.theme_apply),
+                getString(R.string.theme_copy_json)
+            )
+        } else {
+            arrayOf(
+                getString(R.string.theme_apply),
+                getString(R.string.theme_update_from_current),
+                getString(R.string.theme_rename),
+                getString(R.string.theme_copy_json),
+                getString(R.string.theme_delete)
+            )
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(theme.name)
+            .setItems(labels) { _, which ->
+                if (builtIn) {
+                    when (which) {
+                        0 -> {
+                            viewModel.setAll(theme.toPrefWrites())
+                            Toast.makeText(this, getString(R.string.theme_applied, theme.name), Toast.LENGTH_SHORT).show()
+                        }
+                        1 -> {
+                            val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                            clipboard?.setPrimaryClip(
+                                android.content.ClipData.newPlainText(
+                                    theme.name,
+                                    com.supernova.launcher.data.ThemeStore.encodeOne(theme)
+                                )
+                            )
+                            Toast.makeText(this, R.string.theme_copied, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    return@setItems
+                }
+                when (which) {
+                    0 -> {
+                        viewModel.setAll(theme.toPrefWrites())
+                        Toast.makeText(this, getString(R.string.theme_applied, theme.name), Toast.LENGTH_SHORT).show()
+                    }
+                    1 -> {
+                        val updated = com.supernova.launcher.data.SavedTheme.capture(
+                            name = theme.name,
+                            prefs = viewModel.state.value.prefs,
+                            id = theme.id
+                        )
+                        com.supernova.launcher.data.ThemeStore.save(this, updated)
+                        Toast.makeText(this, getString(R.string.theme_updated, theme.name), Toast.LENGTH_SHORT).show()
+                    }
+                    2 -> {
+                        val input = android.widget.EditText(this).apply {
+                            setText(theme.name)
+                            setSingleLine(true)
+                        }
+                        MaterialAlertDialogBuilder(this)
+                            .setTitle(R.string.theme_rename)
+                            .setView(input)
+                            .setPositiveButton(R.string.save) { _, _ ->
+                                com.supernova.launcher.data.ThemeStore.rename(
+                                    this, theme.id, input.text?.toString().orEmpty()
+                                )
+                                render()
+                            }
+                            .setNegativeButton(R.string.cancel, null)
+                            .show()
+                    }
+                    3 -> {
+                        val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(
+                            android.content.ClipData.newPlainText(
+                                theme.name,
+                                com.supernova.launcher.data.ThemeStore.encodeOne(theme)
+                            )
+                        )
+                        Toast.makeText(this, R.string.theme_copied, Toast.LENGTH_SHORT).show()
+                    }
+                    4 -> {
+                        com.supernova.launcher.data.ThemeStore.delete(this, theme.id)
+                        render()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
 
     private fun showPaletteSourcePicker() {
         val modes = PaletteSourceMode.entries

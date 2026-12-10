@@ -112,7 +112,8 @@ enum class LaunchAnimation {
 enum class DrawerTransition {
     SLIDE_UP,
     ZOOM,
-    FADE;
+    FADE,
+    CUSTOM;
 
     // Its name in the store and in a backup, read back leniently.
     object Names : SettingEnumSerializer<DrawerTransition>("DrawerTransition", entries, SLIDE_UP)

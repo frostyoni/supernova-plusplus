@@ -60,3 +60,39 @@ enum class NestedFolderMotion {
             } ?: CUSTOM
     }
 }
+
+@kotlinx.serialization.Serializable(with = FolderOpenAnimation.Names::class)
+enum class FolderOpenAnimation {
+    DEFAULT,
+    POP,
+    FADE,
+    SLIDE_UP,
+    ZOOM,
+    CUSTOM;
+
+    object Names : SettingEnumSerializer<FolderOpenAnimation>("FolderOpenAnimation", entries, DEFAULT)
+
+    companion object {
+        fun fromName(name: String): FolderOpenAnimation = Names.parse(name)
+    }
+}
+
+// Where a WINDOW-mode folder card opens relative to its icon. Non-COVER modes
+// try the preferred side/corner, flip to the opposite side near screen edges,
+// and clamp inside the safe area if neither side fits.
+@kotlinx.serialization.Serializable(with = FolderOpenOffset.Names::class)
+enum class FolderOpenOffset {
+    COVER,
+    ABOVE,
+    BELOW,
+    TOP_LEFT,
+    TOP_RIGHT,
+    BOTTOM_LEFT,
+    BOTTOM_RIGHT;
+
+    object Names : SettingEnumSerializer<FolderOpenOffset>("FolderOpenOffset", entries, COVER)
+
+    companion object {
+        fun fromName(name: String): FolderOpenOffset = Names.parse(name)
+    }
+}

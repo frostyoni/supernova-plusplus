@@ -20,6 +20,8 @@ data class Scene(
     val wallpaper: String? = null,
     // Optional custom transition JSON applied with the scene (local pin).
     val transition: String? = null,
+    // Optional SavedTheme id applied with the scene.
+    val themeId: String? = null,
     val triggerMinute: Int? = null,
     val days: Set<Int> = emptySet(),
     val charging: ChargingCondition? = null,

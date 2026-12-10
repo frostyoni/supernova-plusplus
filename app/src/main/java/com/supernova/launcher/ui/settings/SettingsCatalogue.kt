@@ -105,6 +105,7 @@ object SettingsCatalogue {
         val editBadgedApps: () -> Unit = {},
         val postTestBadge: () -> Unit = {},
         val openPaletteDialog: () -> Unit = {},
+        val manageThemes: () -> Unit = {},
         // The Custom engine's URL; select: Custom becomes the engine on Save.
         val editSearchUrl: (select: Boolean) -> Unit = {},
         val openStylePicker: (SurfaceId) -> Unit = {},
@@ -962,6 +963,21 @@ object SettingsCatalogue {
                     { it.drawerTransition }, { EnumLabels.of(it) }
                 ) { viewModel.set(Pref.drawerTransition, it) }.blockedWhen(animationsOff),
                 SettingItem.Row(
+                    R.string.drawer_motion_builder,
+                    subtitle = { context.getString(R.string.drawer_motion_builder_summary) },
+                    onClick = {
+                        context.startActivity(
+                            Intent(context, com.supernova.launcher.ui.DrawerMotionBuilderActivity::class.java)
+                        )
+                    },
+                    look = SettingItem.RowLook()
+                ).hiddenWhen {
+                    dependsOn(
+                        R.string.drawer_transition,
+                        it.drawerTransition != com.supernova.launcher.ui.DrawerTransition.CUSTOM
+                    )
+                }.nested(),
+                SettingItem.Row(
                     R.string.drawer_grid,
                     subtitle = { prefs ->
                         val auto = context.getString(R.string.drawer_columns_auto)
@@ -1743,6 +1759,29 @@ object SettingsCatalogue {
                     R.string.folder_scroll, FolderScroll.entries,
                     { it.folderScroll }, { EnumLabels.of(it) }
                 ) { viewModel.set(Pref.folderScroll, it) },
+                rows.choice(
+                    R.string.folder_open_offset, com.supernova.launcher.ui.FolderOpenOffset.entries,
+                    { it.folderOpenOffset }, { EnumLabels.of(it) }
+                ) { viewModel.set(Pref.folderOpenOffset, it) },
+                rows.choice(
+                    R.string.folder_open_animation, com.supernova.launcher.ui.FolderOpenAnimation.entries,
+                    { it.folderOpenAnimation }, { EnumLabels.of(it) }
+                ) { viewModel.set(Pref.folderOpenAnimation, it) },
+                SettingItem.Row(
+                    R.string.folder_open_motion_builder,
+                    subtitle = { context.getString(R.string.folder_open_motion_builder_summary) },
+                    onClick = {
+                        context.startActivity(
+                            Intent(context, com.supernova.launcher.ui.FolderOpenMotionBuilderActivity::class.java)
+                        )
+                    },
+                    look = SettingItem.RowLook()
+                ).hiddenWhen {
+                    dependsOn(
+                        R.string.folder_open_animation,
+                        it.folderOpenAnimation != com.supernova.launcher.ui.FolderOpenAnimation.CUSTOM
+                    )
+                }.nested(),
                 SettingItem.Toggle(
                     R.string.folder_shadow,
                     get = { it.folderShadow },
@@ -2043,6 +2082,9 @@ object SettingsCatalogue {
                             listOfNotNull(
                                 count.apps.takeIf { it > 0 }?.let {
                                     context.resources.getQuantityString(R.plurals.custom_icon_apps, it, it)
+                                },
+                                count.folders.takeIf { it > 0 }?.let {
+                                    context.resources.getQuantityString(R.plurals.custom_icon_folders, it, it)
                                 },
                                 count.shortcuts.takeIf { it > 0 }?.let {
                                     context.resources.getQuantityString(R.plurals.custom_icon_shortcuts, it, it)
@@ -2518,6 +2560,16 @@ object SettingsCatalogue {
         listOf(
             // A grouped page: Theme and Surfaces cards, each under its label.
             SettingItem.Header(R.string.style_group_theme),
+            SettingItem.Row(
+                R.string.saved_themes,
+                subtitle = {
+                    val count = com.supernova.launcher.data.ThemeStore.list(context).size
+                    if (count == 0) context.getString(R.string.saved_themes_none)
+                    else context.resources.getQuantityString(R.plurals.saved_themes_count, count, count)
+                },
+                onClick = actions.manageThemes,
+                look = SettingItem.RowLook(R.drawable.ic_style_theme)
+            ),
             SettingItem.Row(
                 R.string.color_palette,
                 subtitle = {

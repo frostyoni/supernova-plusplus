@@ -61,6 +61,9 @@ object FolderEditSheet {
         binding.editTitle.text = originalName.ifBlank { context.getString(R.string.folder) }
         binding.editLabel.setText(originalName)
         hideAppRows(binding)
+        binding.hideLabelRow.visibility = View.VISIBLE
+        binding.hideLabelSwitch.isChecked = folder.folderHideLabel
+        binding.hideLabelRow.setOnClickListener { binding.hideLabelSwitch.toggle() }
         bindIconRows(scope, viewModel, binding, icon, pickPhoto, folderApps(viewModel, folder))
         val isFolder = folder.itemType == ItemType.FOLDER
         var rotation = folder.folderIconRotation
@@ -160,6 +163,8 @@ object FolderEditSheet {
             }
             if (icon.savedRaw != originalRaw) viewModel.setFolderIconRaw(folder.id, icon.savedRaw)
             if (rotation != folder.folderIconRotation) viewModel.setFolderIconRotation(folder.id, rotation)
+            val hideLabel = binding.hideLabelSwitch.isChecked
+            if (hideLabel != folder.folderHideLabel) viewModel.setFolderHideLabel(folder.id, hideLabel)
             dialog.dismiss()
         }
 

@@ -5178,6 +5178,11 @@ class LauncherActivity :
             look = com.supernova.launcher.ui.folderLookOf(prefs, nested = folder.folderId != null),
             animate = Animations.enabled(prefs),
             speed = Animations.factor(prefs),
+            openAnimation = prefs.folderOpenAnimation,
+            openMotionSpec = if (prefs.folderOpenAnimation == com.supernova.launcher.ui.FolderOpenAnimation.CUSTOM) {
+                com.supernova.launcher.data.FolderOpenMotionStore.resolve(this)
+            } else null,
+            openOffset = prefs.folderOpenOffset,
             keepAboveScreenY = dockTopOnScreen(),
             // A nested card is hosted by the activity, not by the window of
             // the folder it was opened from: that window can be closing.
@@ -5272,9 +5277,21 @@ class LauncherActivity :
             }
         }
         reorder = (popup?.contentView as? ViewGroup)?.let { content ->
-            FolderReorderDrag(content, adapter, { viewModel.state.value.prefs }) { order ->
-                viewModel.reorderFolder(folder.id, order)
-            }
+            FolderReorderDrag(
+                content,
+                adapter,
+                { viewModel.state.value.prefs },
+                onReordered = { order -> viewModel.reorderFolder(folder.id, order) },
+                onSpringOpenNestedFolder = { draggedId, targetFolderId, tile ->
+                    val targetFolder = viewModel.state.value.model.items.firstOrNull {
+                        it.id == targetFolderId && it.itemType == ItemType.FOLDER
+                    }
+                    if (targetFolder != null && draggedId != targetFolderId) {
+                        viewModel.moveIntoFolder(draggedId, targetFolderId)
+                        showFolderPopup(tile, targetFolder, nested = true)
+                    }
+                }
+            )
         }
         activeFolderPopup = popup
         activeFolderAdapter = adapter
@@ -5593,6 +5610,16 @@ class LauncherActivity :
             com.supernova.launcher.data.DockFolders.target(viewModel.state.value.model, it, rank)
         } != null
 
+    override fun onSpringOpenFolder(folderId: String, payload: DragPayload, anchor: View) {
+        val folder = viewModel.state.value.model.items.firstOrNull {
+            it.id == folderId && it.itemType == ItemType.FOLDER
+        } ?: return
+        if (payload is DragPayload.ExistingItem && payload.itemId != folderId) {
+            viewModel.moveIntoFolder(payload.itemId, folderId)
+        }
+        showFolderPopup(anchor, folder)
+    }
+
     // The item a dock merge drops: the dragged one, or a new one for an app
     // or shortcut from the drawer. preview: only asking, so a shortcut isn't
     // pinned yet.
@@ -5791,8 +5818,8 @@ class LauncherActivity :
         val prefs = viewModel.state.value.prefs
         val override = viewModel.overrideFor(item)
         val inDock = item.container == ContainerType.DOCK
-        val labelVisible = (if (inDock) prefs.dockLabels else prefs.showLabels) &&
-            !(override?.hideLabel ?: false)
+        val labelsGloballyOn = if (inDock) prefs.dockLabels else prefs.showLabels
+        val itemLabelHidden = (override?.hideLabel == true) || item.folderHideLabel
         if (inDock) {
             // The dock splits a fixed width dockCount ways, so scaleX/scaleY
             // here drew outside the slot and was clipped by it. Sizing the box
@@ -5826,7 +5853,11 @@ class LauncherActivity :
             context = if (inDock) com.supernova.launcher.ui.LabelContext.DOCK
             else com.supernova.launcher.ui.LabelContext.DESKTOP
         )
-        iconBinding.label.visibility = if (labelVisible) View.VISIBLE else View.GONE
+        iconBinding.label.visibility = when {
+            !labelsGloballyOn -> View.GONE
+            itemLabelHidden -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
         if (!inDock) iconBinding.root.setTag(R.id.tag_icon_fit, desktopIconFit(iconBinding, prefs))
         // Announce what the icon actually is; the label may be hidden.
         iconBinding.root.contentDescription = when (item.itemType) {

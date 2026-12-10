@@ -847,6 +847,14 @@ class LauncherRepository(private val context: Context) {
         }
     }
 
+    suspend fun setFolderHideLabel(folderId: String, hide: Boolean) {
+        mutate { current ->
+            current.copy(items = current.items.map { item ->
+                if (item.id == folderId) item.copy(folderHideLabel = hide) else item
+            })
+        }
+    }
+
     suspend fun setFolderIconRaw(folderId: String, raw: Boolean) {
         mutate { current ->
             current.copy(items = current.items.map { item ->
@@ -1332,6 +1340,9 @@ class LauncherRepository(private val context: Context) {
             bangMacros = com.supernova.launcher.search.BangMacros.raw(context),
             folderMotion = FolderMotionStore.raw(context) ?: "",
             unlockMotionSpec = UnlockMotionStore.raw(context) ?: "",
+            savedThemes = ThemeStore.raw(context) ?: "",
+            folderOpenMotionSpec = FolderOpenMotionStore.raw(context) ?: "",
+            drawerMotionSpec = DrawerMotionStore.raw(context) ?: "",
             sceneWallpapers = withContext(Dispatchers.IO) {
                 SceneWallpapers.export(context, scenes.map { it.wallpaper })
             },
@@ -1497,6 +1508,15 @@ class LauncherRepository(private val context: Context) {
             }
             payload.unlockMotionSpec?.let { spec ->
                 UnlockMotionStore.restore(context, spec)
+            }
+            payload.savedThemes?.let { themes ->
+                ThemeStore.restore(context, themes)
+            }
+            payload.folderOpenMotionSpec?.let { spec ->
+                FolderOpenMotionStore.restore(context, spec)
+            }
+            payload.drawerMotionSpec?.let { spec ->
+                DrawerMotionStore.restore(context, spec)
             }
         }
         // A backup from another install comes without its shortcut pins.

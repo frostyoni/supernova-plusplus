@@ -147,6 +147,9 @@ class LiveDragController(
         // Whether the payload could go into a folder with the dock slot's item.
         fun canMergeIntoDock(payload: DragPayload, rank: Int): Boolean
 
+        // Hovering a dragged item over a folder on home or dock opens it so
+        // the user can place the item at a specific slot.
+        fun onSpringOpenFolder(folderId: String, payload: DragPayload, anchor: View) {}
     }
 
     // A drag that stays in the window its item was pressed in for as long as
@@ -974,7 +977,75 @@ class LiveDragController(
         }
         if (target is DragTarget.Workspace) hoverWorkspace(target, rawX, rawY)
         showDockMerge(if (target is DragTarget.Dock && dockMerge(target)) target.slot else null)
+        trackFolderSpringOpen(target, rawX, rawY)
         trackEdgeFlip(rawX, rawY)
+    }
+
+    private var springFolderId: String? = null
+    private var springFolderAnchor: View? = null
+    private val springFolderRunnable = Runnable {
+        val folderId = springFolderId ?: return@Runnable
+        val anchor = springFolderAnchor ?: return@Runnable
+        val payload = activeDragPayload ?: return@Runnable
+        clearFolderSpringOpen()
+        cancel()
+        host.onSpringOpenFolder(folderId, payload, anchor)
+    }
+
+    private fun clearFolderSpringOpen() {
+        binding.root.removeCallbacks(springFolderRunnable)
+        springFolderId = null
+        springFolderAnchor = null
+    }
+
+    private fun trackFolderSpringOpen(target: DragTarget, rawX: Float, rawY: Float) {
+        val payload = activeDragPayload
+        if (payload == null || payload is DragPayload.NewWidget || payload is DragPayload.NewShortcut) {
+            clearFolderSpringOpen()
+            return
+        }
+        val draggedId = (payload as? DragPayload.ExistingItem)?.itemId
+        val hit: Pair<String, View>? = when (target) {
+            is DragTarget.Dock -> if (dockMerge(target)) {
+                val item = viewModel.state.value.model.items.firstOrNull {
+                    it.container == ContainerType.DOCK && it.cellX == target.rank &&
+                        it.itemType == ItemType.FOLDER && it.id != draggedId
+                }
+                item?.let { it.id to target.slot }
+            } else null
+            is DragTarget.Workspace -> {
+                var found: Pair<String, View>? = null
+                val x = rawX.toInt()
+                val y = rawY.toInt()
+                for (i in 0 until target.canvas.childCount) {
+                    val child = target.canvas.getChildAt(i)
+                    val id = child.getTag(R.id.tag_item_id) as? String ?: continue
+                    if (id == draggedId) continue
+                    val item = itemById(id) ?: continue
+                    if (item.itemType != ItemType.FOLDER) continue
+                    val rect = child.screenRect()
+                    val insetX = (rect.width() * 0.15f).toInt()
+                    val insetY = (rect.height() * 0.15f).toInt()
+                    if (x in (rect.left + insetX)..(rect.right - insetX) &&
+                        y in (rect.top + insetY)..(rect.bottom - insetY)
+                    ) {
+                        found = id to child
+                        break
+                    }
+                }
+                found
+            }
+            else -> null
+        }
+        if (hit == null) {
+            clearFolderSpringOpen()
+            return
+        }
+        if (hit.first == springFolderId) return
+        clearFolderSpringOpen()
+        springFolderId = hit.first
+        springFolderAnchor = hit.second
+        binding.root.postDelayed(springFolderRunnable, SPRING_FOLDER_MS)
     }
 
     // A dock icon the picture's centre sits in the middle of: a drop there
@@ -1515,6 +1586,7 @@ class LiveDragController(
     // source comes back where it was.
     fun cancel() {
         windowDrag?.let(::callOffWindowDrag)
+        clearFolderSpringOpen()
         // A card the drag came from, invisible since the pickup, would stand
         // over everything, taking every touch.
         releaseDragWindow()
@@ -1782,6 +1854,7 @@ class LiveDragController(
         private const val DOCK_MERGE_ZONE = 0.3f
         private const val DOCK_MERGE_SCALE = 1.15f
         private const val DOCK_MERGE_MS = 120L
+        private const val SPRING_FOLDER_MS = 600L
         // How far a second finger travels sideways to turn the page.
         private const val FLIP_SWIPE_DP = 48
         private const val EDGE_FLIP_DP = 22

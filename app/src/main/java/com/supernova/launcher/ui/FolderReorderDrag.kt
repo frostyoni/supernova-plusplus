@@ -30,7 +30,10 @@ class FolderReorderDrag(
     root: ViewGroup,
     private val adapter: FolderMemberAdapter,
     private val prefs: () -> LauncherPrefs,
-    private val onReordered: (List<String>) -> Unit
+    private val onReordered: (List<String>) -> Unit,
+    // Hovering a dragged member over a nested folder tile opens that nested
+    // folder so the user can place the item inside it.
+    private val onSpringOpenNestedFolder: ((draggedItemId: String, folderId: String, anchor: View) -> Unit)? = null
 ) : LiveDragController.WindowDrag {
 
     private val card: View = root.findViewById(R.id.folderCard)
@@ -52,11 +55,28 @@ class FolderReorderDrag(
     // The place the picture rests over, waiting out REORDER_DELAY_MS before
     // the others make room for it; -1 none.
     private var target = -1
+    private var springFolderId: String? = null
+    private var springTile: View? = null
     private var lastX = 0f
     private var lastY = 0f
     private var inside = false
 
     private val reorder = Runnable { makeRoom() }
+    private val springOpen = Runnable {
+        val dragged = itemId ?: return@Runnable
+        val folderId = springFolderId ?: return@Runnable
+        val tile = springTile ?: return@Runnable
+        clearSpringTarget()
+        handOff()
+        onSpringOpenNestedFolder?.invoke(dragged, folderId, tile)
+    }
+
+    private fun clearSpringTarget() {
+        handler.removeCallbacks(springOpen)
+        springTile?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(100L)?.start()
+        springTile = null
+        springFolderId = null
+    }
 
     // Whatever moves the grid under a still finger moves its aim too.
     private val reaim = object : RecyclerView.OnScrollListener() {
@@ -122,6 +142,7 @@ class FolderReorderDrag(
     override fun handOff() {
         layer.cancel()
         handler.removeCallbacks(reorder)
+        clearSpringTarget()
         edge.stop()
         grid.removeOnScrollListener(reaim)
         itemId = null
@@ -134,6 +155,33 @@ class FolderReorderDrag(
         val id = itemId ?: return
         val from = adapter.positionOf(id)
         val to = if (inside) slotAt(grid, lastX, lastY) else -1
+        val hovered = if (to >= 0 && to != from) adapter.members.getOrNull(to) else null
+        val hoveredTile = if (hovered != null) grid.findViewHolderForAdapterPosition(to)?.itemView else null
+        if (hovered != null &&
+            hovered.itemType == com.supernova.launcher.data.ItemType.FOLDER &&
+            hovered.id != id &&
+            hoveredTile != null &&
+            onSpringOpenNestedFolder != null
+        ) {
+            val rect = hoveredTile.screenRect()
+            val insetX = rect.width() * 0.2f
+            val insetY = rect.height() * 0.2f
+            val inCenter = lastX in (rect.left + insetX)..(rect.right - insetX) &&
+                lastY in (rect.top + insetY)..(rect.bottom - insetY)
+            if (inCenter) {
+                handler.removeCallbacks(reorder)
+                target = -1
+                if (springFolderId != hovered.id) {
+                    clearSpringTarget()
+                    springFolderId = hovered.id
+                    springTile = hoveredTile
+                    hoveredTile.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120L).start()
+                    handler.postDelayed(springOpen, SPRING_OPEN_MS)
+                }
+                return
+            }
+        }
+        clearSpringTarget()
         val next = if (from >= 0 && to >= 0 && to != from) to else -1
         if (next == target) return
         target = next
@@ -193,6 +241,7 @@ class FolderReorderDrag(
         // Launcher-style hover before the others make room, as on the home
         // screen's grid.
         const val REORDER_DELAY_MS = 250L
+        const val SPRING_OPEN_MS = 600L
         // Matches the home drag's lift and settle.
         const val PICKUP_SCALE = 1.15f
         const val PICKUP_MS = 120L

@@ -124,7 +124,12 @@ class FolderMemberAdapter(
             val label = own?.customLabel ?: item.label
             binding.label.text = label
             labelPrefs?.let { LabelStyler.apply(binding.label, it, onWallpaper = false, context = LabelContext.FOLDER) }
-            binding.label.visibility = if (showLabels && own?.hideLabel != true) View.VISIBLE else View.GONE
+            val itemLabelHidden = (own?.hideLabel == true) || item.folderHideLabel
+            binding.label.visibility = when {
+                !showLabels -> View.GONE
+                itemLabelHidden -> View.INVISIBLE
+                else -> View.VISIBLE
+            }
             binding.root.contentDescription = label
             binding.icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             // Sized, not scaled, as on the desktop: scaleX/scaleY drew a big

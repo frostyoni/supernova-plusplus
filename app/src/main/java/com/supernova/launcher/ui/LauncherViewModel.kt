@@ -979,6 +979,11 @@ class LauncherViewModel(
                             com.supernova.launcher.data.CustomTransitionStore.save(getApplication(), raw)
                         }
                     }
+                    scene.themeId?.takeIf { it.isNotBlank() }?.let { id ->
+                        com.supernova.launcher.data.ThemeStore.findById(getApplication(), id)?.let { theme ->
+                            preferences.setAll(theme.toPrefWrites())
+                        }
+                    }
                     true
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
@@ -1581,6 +1586,9 @@ class LauncherViewModel(
 
     fun setFolderIconRotation(folderId: String, rotation: Int?) =
         persist { repository.setFolderIconRotation(folderId, rotation) }
+
+    fun setFolderHideLabel(folderId: String, hide: Boolean) =
+        persist { repository.setFolderHideLabel(folderId, hide) }
 
     fun customIcons(): CustomIcons.Count {
         val count = CustomIcons.count(state.value.model)

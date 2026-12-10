@@ -61,6 +61,11 @@ class FolderPopup(private val context: Context) {
         animate: Boolean = true,
         // Duration multiplier from the animation-speed pref.
         speed: Float = 1f,
+        // Folder open animation preset (or CUSTOM with openMotionSpec).
+        openAnimation: FolderOpenAnimation = FolderOpenAnimation.DEFAULT,
+        openMotionSpec: com.supernova.launcher.data.CustomTransition? = null,
+        // Where a WINDOW-mode card sits relative to its icon.
+        openOffset: FolderOpenOffset = FolderOpenOffset.COVER,
         // False: the title is a name to read, not a field to rename in (the
         // private space card's).
         titleEditable: Boolean = true,
@@ -272,26 +277,80 @@ class FolderPopup(private val context: Context) {
 
         // Where the card rests once positioned: over its icon in WINDOW mode,
         // centred in IMMERSIVE.
+        var restingX = 0f
         var restingY = 0f
+
+        val resolvedMotion: com.supernova.launcher.data.CustomTransition? = when (openAnimation) {
+            FolderOpenAnimation.DEFAULT -> null
+            FolderOpenAnimation.POP -> com.supernova.launcher.data.FolderOpenMotionStore.pop()
+            FolderOpenAnimation.FADE -> com.supernova.launcher.data.FolderOpenMotionStore.fade()
+            FolderOpenAnimation.SLIDE_UP -> com.supernova.launcher.data.FolderOpenMotionStore.slideUp()
+            FolderOpenAnimation.ZOOM -> com.supernova.launcher.data.FolderOpenMotionStore.zoom()
+            FolderOpenAnimation.CUSTOM -> openMotionSpec ?: com.supernova.launcher.data.FolderOpenMotionStore.resolve(context)
+        }
+
+        fun applyMotionFrame(card: View, progress: Float) {
+            val motion = resolvedMotion ?: return
+            val frame = motion.sample(incomingLane = true, progress = progress.coerceIn(0f, 1f))
+            val density = context.resources.displayMetrics.density
+            card.pivotX = card.width / 2f
+            card.pivotY = card.height / 2f
+            card.cameraDistance = 8_000f * density
+            card.scaleX = frame.scale
+            card.scaleY = frame.scale
+            card.alpha = frame.alpha
+            card.rotation = frame.roll
+            card.rotationX = frame.pitch
+            card.rotationY = frame.yaw
+            card.translationX = restingX + frame.moveX * card.width
+            card.translationY = restingY + frame.moveY * card.height
+            card.translationZ = frame.z * density
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                card.setRenderEffect(
+                    if (frame.blur > 0.1f) {
+                        val r = context.dp(frame.blur.toInt().coerceAtLeast(1)).toFloat()
+                        android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP)
+                    } else null
+                )
+            }
+        }
 
         // Collapse back into the folder icon, then dismiss for real. The
         // pivot/scale captured at open time make close the exact reverse.
         var openScale = 0.3f
         var closing = false
+        var activeMotionAnimator: android.animation.ValueAnimator? = null
         fun animateClose() {
             if (closing) return
             closing = true
             onClosing?.invoke()
+            activeMotionAnimator?.cancel()
             if (!animate) {
                 popup.dismiss()
                 return
             }
-            binding.root.animate().alpha(0f).setDuration((CLOSE_MS * speed).toLong()).start()
+            val duration = (CLOSE_MS * speed).toLong().coerceAtLeast(1L)
+            if (resolvedMotion != null) {
+                binding.root.animate().alpha(0f).setDuration(duration).start()
+                activeMotionAnimator = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+                    this.duration = duration
+                    interpolator = android.view.animation.LinearInterpolator()
+                    addUpdateListener { applyMotionFrame(binding.folderCard, it.animatedValue as Float) }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            popup.dismiss()
+                        }
+                    })
+                    start()
+                }
+                return
+            }
+            binding.root.animate().alpha(0f).setDuration(duration).start()
             binding.folderCard.animate()
                 .scaleX(openScale).scaleY(openScale)
                 // Down from above the keyboard too, if the title had it up.
                 .translationY(restingY)
-                .setDuration((CLOSE_MS * speed).toLong())
+                .setDuration(duration)
                 .setInterpolator(COLLAPSE)
                 .withEndAction { popup.dismiss() }
                 .start()
@@ -354,6 +413,18 @@ class FolderPopup(private val context: Context) {
         fun startExpand(card: View) {
             binding.root.animate().alpha(1f).setDuration((SCRIM_MS * speed).toLong()).start()
             if (!animate) return
+            if (resolvedMotion != null) {
+                val duration = (OPEN_MS * speed).toLong().coerceAtLeast(1L)
+                applyMotionFrame(card, 0f)
+                activeMotionAnimator?.cancel()
+                activeMotionAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                    this.duration = duration
+                    interpolator = android.view.animation.LinearInterpolator()
+                    addUpdateListener { applyMotionFrame(card, it.animatedValue as Float) }
+                    start()
+                }
+                return
+            }
             val anchorAt = IntArray(2).also(anchor::getLocationOnScreen)
             // The card is mid-transform, so derive its untransformed screen
             // position from the (unscaled) root plus layout left/top and the
@@ -378,26 +449,56 @@ class FolderPopup(private val context: Context) {
 
         binding.folderCard.doOnLayout { card ->
             if (!immersive) {
-                // The folder expands in place: the card sits centred
-                // over its own icon, clamped inside the screen with a small
-                // margin. Positioned via translation - a margin change here
-                // would need a second layout pass, and requestLayout from
-                // inside a layout listener is unreliable.
                 val anchorAt = IntArray(2).also(anchor::getLocationOnScreen)
                 val rootAt = IntArray(2).also(binding.root::getLocationOnScreen)
-                // Wide enough for the card's own shadow to fade out inside
-                // the window rather than being cut off against its edge; a
-                // material shadow reaches about twice the card's elevation.
                 val margin = context.dp(CARD_MARGIN_DP)
-                val left = (anchorAt[0] - rootAt[0] + (anchor.width - card.width) / 2)
-                    .coerceIn(margin, (binding.root.width - card.width - margin).coerceAtLeast(margin))
-                // Its bottom stays above the dock, when there is one.
+                val gap = context.dp(OFFSET_GAP_DP)
+                val maxLeft = (binding.root.width - card.width - margin).coerceAtLeast(margin)
                 val bottom = keepAboveScreenY?.let { y -> y - rootAt[1] - context.dp(DOCK_GAP_DP) }
                     ?.coerceAtMost(binding.root.height - margin) ?: (binding.root.height - margin)
-                val top = (anchorAt[1] - rootAt[1] + (anchor.height - card.height) / 2)
-                    .coerceIn(margin, (bottom - card.height).coerceAtLeast(margin))
-                card.translationX = left.toFloat()
+                val maxTop = (bottom - card.height).coerceAtLeast(margin)
+
+                val aLeft = anchorAt[0] - rootAt[0]
+                val aRight = aLeft + anchor.width
+                val aTop = anchorAt[1] - rootAt[1]
+                val aBottom = aTop + anchor.height
+                val centeredX = (aLeft + (anchor.width - card.width) / 2).coerceIn(margin, maxLeft)
+                val centeredY = (aTop + (anchor.height - card.height) / 2).coerceIn(margin, maxTop)
+
+                // Flip-then-clamp: try preferred side, flip to opposite if it
+                // would clip an edge, then clamp inside the safe viewport.
+                fun pickAxis(preferred: Int, opposite: Int, minVal: Int, maxVal: Int, fallback: Int): Int = when {
+                    preferred in minVal..maxVal -> preferred
+                    opposite in minVal..maxVal -> opposite
+                    else -> fallback.coerceIn(minVal, maxVal)
+                }
+                val xLeft = aLeft - gap - card.width
+                val xRight = aRight + gap
+                val yAbove = aTop - gap - card.height
+                val yBelow = aBottom + gap
+
+                val (left, top) = when (openOffset) {
+                    FolderOpenOffset.COVER -> centeredX to centeredY
+                    FolderOpenOffset.ABOVE ->
+                        centeredX to pickAxis(yAbove, yBelow, margin, maxTop, yAbove)
+                    FolderOpenOffset.BELOW ->
+                        centeredX to pickAxis(yBelow, yAbove, margin, maxTop, yBelow)
+                    FolderOpenOffset.TOP_LEFT ->
+                        pickAxis(xLeft, xRight, margin, maxLeft, centeredX) to
+                            pickAxis(yAbove, yBelow, margin, maxTop, yAbove)
+                    FolderOpenOffset.TOP_RIGHT ->
+                        pickAxis(xRight, xLeft, margin, maxLeft, centeredX) to
+                            pickAxis(yAbove, yBelow, margin, maxTop, yAbove)
+                    FolderOpenOffset.BOTTOM_LEFT ->
+                        pickAxis(xLeft, xRight, margin, maxLeft, centeredX) to
+                            pickAxis(yBelow, yAbove, margin, maxTop, yBelow)
+                    FolderOpenOffset.BOTTOM_RIGHT ->
+                        pickAxis(xRight, xLeft, margin, maxLeft, centeredX) to
+                            pickAxis(yBelow, yAbove, margin, maxTop, yBelow)
+                }
+                restingX = left.toFloat()
                 restingY = top.toFloat()
+                card.translationX = restingX
                 card.translationY = restingY
             }
             startExpand(card)
@@ -561,6 +662,7 @@ class FolderPopup(private val context: Context) {
         // A window card's distance from the screen's edges, wide enough for
         // its shadow to fade out inside the window.
         private const val CARD_MARGIN_DP = 20
+        private const val OFFSET_GAP_DP = 10
         // Between a card and the dock it stays above.
         private const val DOCK_GAP_DP = 8
         // Estimates for sizing the grid above the dock before the card is

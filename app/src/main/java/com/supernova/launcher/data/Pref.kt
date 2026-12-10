@@ -322,6 +322,12 @@ object Pref {
     val nestedFolderTilt = int("nested_folder_tilt", 0..NESTED_TILT_MAX)
     val nestedFolderBlur = int("nested_folder_blur", 0..NESTED_BLUR_MAX)
     val folderScroll = choice("folder_scroll", FolderScroll.entries)
+    val folderOpenAnimation = choice(
+        "folder_open_animation", com.supernova.launcher.ui.FolderOpenAnimation.entries
+    )
+    val folderOpenOffset = choice(
+        "folder_open_offset", com.supernova.launcher.ui.FolderOpenOffset.entries
+    )
     val folderIconShape = text("folder_icon_shape")
     val folderIconOutline = bool("folder_icon_outline")
     val folderMatchWindowColor = bool("folder_match_window_color")

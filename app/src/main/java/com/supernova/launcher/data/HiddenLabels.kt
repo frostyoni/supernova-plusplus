@@ -7,13 +7,14 @@ package com.supernova.launcher.data
 // Folders and launcher actions have no per-item hidden label.
 object HiddenLabels {
 
-    data class Count(val apps: Int, val shortcuts: Int) {
-        val total: Int get() = apps + shortcuts
+    data class Count(val apps: Int, val shortcuts: Int, val folders: Int = 0) {
+        val total: Int get() = apps + shortcuts + folders
     }
 
     fun count(model: LauncherModel): Count = Count(
         apps = model.appOverrides.values.count { it.hideLabel } + model.items.count { it.appEdit?.hideLabel == true },
-        shortcuts = model.items.count { it.shortcutEdit?.hideLabel == true }
+        shortcuts = model.items.count { it.shortcutEdit?.hideLabel == true },
+        folders = model.items.count { it.folderHideLabel }
     )
 
     fun reset(model: LauncherModel): LauncherModel = model.copy(
@@ -23,12 +24,13 @@ object HiddenLabels {
         items = model.items.map { item ->
             val edit = item.shortcutEdit
             val own = item.appEdit
-            when {
+            val cleared = when {
                 edit?.hideLabel == true ->
                     item.copy(shortcutEdit = edit.copy(hideLabel = false).takeUnless { it.isEmpty() })
                 own?.hideLabel == true -> item.copy(appEdit = own.copy(hideLabel = false).takeUnless { it.isEmpty() })
                 else -> item
             }
+            if (cleared.folderHideLabel) cleared.copy(folderHideLabel = false) else cleared
         }
     )
 }

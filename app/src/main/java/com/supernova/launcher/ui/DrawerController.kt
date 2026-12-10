@@ -1222,7 +1222,8 @@ class DrawerController(
             val settled = { focusOnOpen(prefs, forSearch) }
             when (transition) {
                 DrawerTransition.SLIDE_UP -> slideIn(prefs, settled)
-                DrawerTransition.ZOOM, DrawerTransition.FADE -> revealInPlace(prefs, settled)
+                DrawerTransition.ZOOM, DrawerTransition.FADE, DrawerTransition.CUSTOM ->
+                    revealInPlace(prefs, settled)
             }
         }
     }
@@ -1325,7 +1326,7 @@ class DrawerController(
         if (sheet.visibility == View.VISIBLE && behavior.state != BottomSheetBehavior.STATE_HIDDEN) {
             when (transition) {
                 DrawerTransition.SLIDE_UP -> slideOut(viewModel.state.value.prefs, instant)
-                DrawerTransition.ZOOM, DrawerTransition.FADE ->
+                DrawerTransition.ZOOM, DrawerTransition.FADE, DrawerTransition.CUSTOM ->
                     dismissInPlace(viewModel.state.value.prefs, instant)
             }
         } else {
@@ -1705,27 +1706,70 @@ class DrawerController(
             (state == BottomSheetBehavior.STATE_DRAGGING || state == BottomSheetBehavior.STATE_SETTLING)
     }
 
+    private var customDrawerAnimator: android.animation.ValueAnimator? = null
+
+    private fun applyCustomDrawerFrame(sheet: View, spec: com.supernova.launcher.data.CustomTransition, progress: Float) {
+        val frame = spec.sample(incomingLane = true, progress = progress.coerceIn(0f, 1f))
+        val density = context.resources.displayMetrics.density
+        sheet.pivotX = sheet.width / 2f
+        sheet.pivotY = sheet.height / 2f
+        sheet.cameraDistance = 8_000f * density
+        sheet.scaleX = frame.scale
+        sheet.scaleY = frame.scale
+        sheet.alpha = frame.alpha
+        sheet.rotation = frame.roll
+        sheet.rotationX = frame.pitch
+        sheet.rotationY = frame.yaw
+        sheet.translationX = frame.moveX * sheet.width
+        sheet.translationY = frame.moveY * sheet.height
+        sheet.translationZ = frame.z * density
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            sheet.setRenderEffect(
+                if (frame.blur > 0.1f) {
+                    val r = (frame.blur * density).coerceAtLeast(1f)
+                    android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP)
+                } else null
+            )
+        }
+    }
+
     private fun revealInPlace(prefs: LauncherPrefs, onSettled: (() -> Unit)? = null) {
         val sheet = binding.drawerSheet
         sheet.animate().cancel()
+        customDrawerAnimator?.cancel()
         ensureParkedExpanded()
         sheet.translationY = 0f
-        val zoom = transition == DrawerTransition.ZOOM
-        // Default pivot is the view centre, which is what ZOOM wants.
-        sheet.alpha = 0f
-        sheet.scaleX = if (zoom) ZOOM_FROM else 1f
-        sheet.scaleY = if (zoom) ZOOM_FROM else 1f
         sheet.visibility = View.VISIBLE
         val duration = Animations.duration(prefs, TRANSITION_MS)
-        if (duration == 0L) {
-            sheet.alpha = 1f
-            sheet.scaleX = 1f
-            sheet.scaleY = 1f
+        if (transition == DrawerTransition.CUSTOM) {
+            val spec = com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+            if (duration == 0L) {
+                applyCustomDrawerFrame(sheet, spec, 1f)
+            } else {
+                applyCustomDrawerFrame(sheet, spec, 0f)
+                customDrawerAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                    this.duration = duration
+                    interpolator = android.view.animation.LinearInterpolator()
+                    addUpdateListener { applyCustomDrawerFrame(sheet, spec, it.animatedValue as Float) }
+                    start()
+                }
+            }
         } else {
-            sheet.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setDuration(duration)
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
-                .start()
+            val zoom = transition == DrawerTransition.ZOOM
+            // Default pivot is the view centre, which is what ZOOM wants.
+            sheet.alpha = 0f
+            sheet.scaleX = if (zoom) ZOOM_FROM else 1f
+            sheet.scaleY = if (zoom) ZOOM_FROM else 1f
+            if (duration == 0L) {
+                sheet.alpha = 1f
+                sheet.scaleX = 1f
+                sheet.scaleY = 1f
+            } else {
+                sheet.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .setDuration(duration)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .start()
+            }
         }
         // The sheet fades in whole, so only the desktop and scrim follow.
         animateProgress(
@@ -1740,7 +1784,14 @@ class DrawerController(
     private fun dismissInPlace(prefs: LauncherPrefs, instant: Boolean = false) {
         val sheet = binding.drawerSheet
         sheet.animate().cancel()
+        customDrawerAnimator?.cancel()
         val finish = Runnable {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) sheet.setRenderEffect(null)
+            sheet.rotation = 0f
+            sheet.rotationX = 0f
+            sheet.rotationY = 0f
+            sheet.translationX = 0f
+            sheet.translationZ = 0f
             parkSheet()
             resetSearch()
             onOpenStateChanged?.invoke(false)
@@ -1752,6 +1803,19 @@ class DrawerController(
         )
         if (duration == 0L) {
             finish.run()
+        } else if (transition == DrawerTransition.CUSTOM) {
+            val spec = com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+            customDrawerAnimator = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+                this.duration = duration
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener { applyCustomDrawerFrame(sheet, spec, it.animatedValue as Float) }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        finish.run()
+                    }
+                })
+                start()
+            }
         } else {
             val zoom = transition == DrawerTransition.ZOOM
             sheet.animate().alpha(0f)

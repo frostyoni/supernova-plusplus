@@ -261,6 +261,25 @@ object EnumLabels {
         NestedFolderMotion.CUSTOM -> R.string.folder_nested_motion_custom
     }
 
+    fun of(anim: com.supernova.launcher.ui.FolderOpenAnimation): Int = when (anim) {
+        com.supernova.launcher.ui.FolderOpenAnimation.DEFAULT -> R.string.folder_open_anim_default
+        com.supernova.launcher.ui.FolderOpenAnimation.POP -> R.string.folder_open_anim_pop
+        com.supernova.launcher.ui.FolderOpenAnimation.FADE -> R.string.folder_open_anim_fade
+        com.supernova.launcher.ui.FolderOpenAnimation.SLIDE_UP -> R.string.folder_open_anim_slide_up
+        com.supernova.launcher.ui.FolderOpenAnimation.ZOOM -> R.string.folder_open_anim_zoom
+        com.supernova.launcher.ui.FolderOpenAnimation.CUSTOM -> R.string.folder_nested_motion_custom
+    }
+
+    fun of(offset: com.supernova.launcher.ui.FolderOpenOffset): Int = when (offset) {
+        com.supernova.launcher.ui.FolderOpenOffset.COVER -> R.string.folder_offset_cover
+        com.supernova.launcher.ui.FolderOpenOffset.ABOVE -> R.string.folder_offset_above
+        com.supernova.launcher.ui.FolderOpenOffset.BELOW -> R.string.folder_offset_below
+        com.supernova.launcher.ui.FolderOpenOffset.TOP_LEFT -> R.string.folder_offset_top_left
+        com.supernova.launcher.ui.FolderOpenOffset.TOP_RIGHT -> R.string.folder_offset_top_right
+        com.supernova.launcher.ui.FolderOpenOffset.BOTTOM_LEFT -> R.string.folder_offset_bottom_left
+        com.supernova.launcher.ui.FolderOpenOffset.BOTTOM_RIGHT -> R.string.folder_offset_bottom_right
+    }
+
     @StringRes
     fun of(bar: DrawerTabBar): Int = when (bar) {
         DrawerTabBar.TOP -> R.string.tab_bar_top
@@ -311,6 +330,7 @@ object EnumLabels {
         com.supernova.launcher.ui.DrawerTransition.SLIDE_UP -> R.string.transition_slide_up
         com.supernova.launcher.ui.DrawerTransition.ZOOM -> R.string.transition_zoom
         com.supernova.launcher.ui.DrawerTransition.FADE -> R.string.transition_fade
+        com.supernova.launcher.ui.DrawerTransition.CUSTOM -> R.string.folder_nested_motion_custom
     }
 
     fun of(sort: DrawerSort): Int = when (sort) {

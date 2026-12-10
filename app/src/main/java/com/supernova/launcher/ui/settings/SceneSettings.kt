@@ -104,6 +104,7 @@ object SceneSettings {
             } else {
                 context.getString(R.string.scene_clear_transition)
             },
+            context.getString(R.string.scene_pick_theme),
             context.getString(R.string.scene_delete)
         )
         MaterialAlertDialogBuilder(context)
@@ -120,9 +121,26 @@ object SceneSettings {
                     4 -> scheduleScene(context, viewModel, scene)
                     5 -> configureConditions(context, viewModel, scene)
                     6 -> toggleTransitionPin(context, viewModel, scene)
+                    7 -> pickSceneTheme(context, viewModel, scene)
                     else -> deleteScene(context, viewModel, scene)
                 }
             }
+            .show()
+    }
+
+    private fun pickSceneTheme(context: Context, viewModel: LauncherViewModel, scene: Scene) {
+        val themes = com.supernova.launcher.data.ThemeStore.all(context)
+        val labels = listOf(context.getString(R.string.theme_none)) + themes.map { it.name }
+        val checked = scene.themeId?.let { id -> themes.indexOfFirst { it.id == id } }?.let { if (it >= 0) it + 1 else 0 } ?: 0
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.scene_pick_theme)
+            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
+                val chosenId = if (which == 0) null else themes.getOrNull(which - 1)?.id
+                val next = scene.copy(themeId = chosenId, updatedAt = System.currentTimeMillis())
+                save(viewModel, viewModel.scenes.value.map { if (it.id == scene.id) next else it })
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -138,6 +156,11 @@ object SceneSettings {
         }
         if (!scene.transition.isNullOrBlank()) {
             parts += context.getString(R.string.scene_carries_transition)
+        }
+        scene.themeId?.let { id ->
+            com.supernova.launcher.data.ThemeStore.findById(context, id)?.let { theme ->
+                parts += context.getString(R.string.scene_carries_theme, theme.name)
+            }
         }
         scheduleLabel(context, scene)?.let { parts += it }
         return parts.joinToString("\n")
