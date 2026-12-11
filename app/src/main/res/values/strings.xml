@@ -1628,6 +1628,14 @@ Every check runs on the phone and nothing leaves the device. A trigger only uses
     <string name="contextual_dock_auto_turn">Turn to the page automatically</string>
     <string name="contextual_dock_auto_turn_summary">Off: the dock glows and shows an arrow toward the page, and you swipe to it. On: the dock turns to it too.</string>
     <string name="contextual_dock_contexts">Contexts</string>
+    <string name="auto_surface">Auto-surface widget stacks</string>
+    <string name="auto_surface_summary">A stacked widget comes forward when its hours come round or a context linked to it starts. Counts app opens from this launcher on this device only. No permissions.</string>
+    <string name="auto_surface_link_none">Surface when: never</string>
+    <string name="auto_surface_link">Surface when: %1$s</string>
+    <string name="auto_surface_never">Never</string>
+    <string name="auto_surface_pick_title">Surface when</string>
+    <string name="auto_surface_pick_message">The widget comes forward while this context holds, then the stack goes back to its usual pick.</string>
+    <string name="auto_surface_needs_context">Contextual dock is off, so no context can start. Turn it on under Dock to use these.</string>
     <string name="contextual_dock_none">No contexts yet</string>
     <string name="contextual_dock_none_summary">Put apps on a spare dock page, then add a context that turns to it.</string>
     <string name="contextual_dock_add">Add a context</string>

@@ -1703,7 +1703,10 @@ class LauncherViewModel(
         return DockSuggestions.fill(recentApps(limit + placed.size + 4), placed, limit)
     }
 
-    fun noteLaunch(app: LaunchableApp) = persist { preferences.recordLaunch(hiddenKey(app)) }
+    fun noteLaunch(app: LaunchableApp) {
+        com.supernova.launcher.data.AutoSurfaceStore.recordOpen(getApplication(), app.packageName)
+        persist { preferences.recordLaunch(hiddenKey(app)) }
+    }
 
     fun personalApps(): List<LaunchableApp> = visibleApps().filterNot { it.work }
 

@@ -120,7 +120,7 @@ object ContextualDockSettings {
 
     // ---- Labels -----------------------------------------------------------
 
-    private fun ruleTitle(context: Context, rule: ContextRule): String =
+    fun ruleTitle(context: Context, rule: ContextRule): String =
         context.getString(R.string.contextual_dock_rule_title, pageLabel(context, rule.page), triggerLabel(context, rule))
 
     private fun ruleStatus(context: Context, rule: ContextRule): String {

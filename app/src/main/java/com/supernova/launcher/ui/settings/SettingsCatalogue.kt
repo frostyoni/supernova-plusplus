@@ -691,6 +691,12 @@ object SettingsCatalogue {
                     set = { viewModel.set(Pref.overlapWhenPlacing, it) },
                     subtitle = R.string.overlap_when_placing_summary
                 ),
+                SettingItem.Toggle(
+                    R.string.auto_surface,
+                    get = { com.supernova.launcher.data.AutoSurfaceStore.isEnabled(context) },
+                    set = { com.supernova.launcher.data.AutoSurfaceStore.setEnabled(context, it) },
+                    subtitle = R.string.auto_surface_summary
+                ),
                 SettingItem.Slider(
                     R.string.widget_padding,
                     min = 0, max = 24,

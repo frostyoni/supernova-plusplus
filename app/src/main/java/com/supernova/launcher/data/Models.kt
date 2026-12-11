@@ -834,6 +834,9 @@ data class BackupPayload(
     // Contextual dock switches and contexts (ContextualDockBackup JSON); null
     // in older backups leaves the current ones alone.
     val contextualDock: String? = null,
+    // Auto-surface switch and stack links (AutoSurfaceBackup JSON); null in
+    // older backups leaves the current ones alone. Usage counts stay local.
+    val autoSurface: String? = null,
     // Nested-folder motion timeline JSON; null leaves the current one alone,
     // blank clears it back to linear peaks from the prefs.
     val folderMotion: String? = null,

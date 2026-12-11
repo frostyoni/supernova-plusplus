@@ -88,7 +88,7 @@ class WidgetStackView(
     }
 
     fun updateMembers(newItem: LauncherItem) {
-        item = newItem
+        item = controller.surfacedStack(newItem)
         switchGeneration++
         switching = false
         children.forEach { child ->

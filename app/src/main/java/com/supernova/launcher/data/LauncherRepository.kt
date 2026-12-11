@@ -1339,6 +1339,7 @@ class LauncherRepository(private val context: Context) {
             customFontBase64 = withContext(Dispatchers.IO) { LabelFontStore.exportBase64(context) },
             bangMacros = com.supernova.launcher.search.BangMacros.raw(context),
             contextualDock = ContextualDockStore.raw(context),
+            autoSurface = AutoSurfaceStore.raw(context),
             folderMotion = FolderMotionStore.raw(context) ?: "",
             unlockMotionSpec = UnlockMotionStore.raw(context) ?: "",
             savedThemes = ThemeStore.raw(context) ?: "",
@@ -1509,6 +1510,9 @@ class LauncherRepository(private val context: Context) {
             }
             payload.contextualDock?.let { raw ->
                 ContextualDockStore.restore(context, raw)
+            }
+            payload.autoSurface?.let { raw ->
+                AutoSurfaceStore.restore(context, raw)
             }
             payload.folderMotion?.let { spec ->
                 FolderMotionStore.restore(context, spec)

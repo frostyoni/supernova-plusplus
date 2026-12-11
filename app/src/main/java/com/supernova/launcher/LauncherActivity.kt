@@ -1145,6 +1145,8 @@ class LauncherActivity :
     override fun onStart() {
         sceneScheduler.start()
         startContextualDock()
+        // The hour may have moved on since the stacks were last read.
+        widgets.refreshStackFronts()
         super.onStart()
         // Before the widgets start: AppCompat's onStart made the app
         // language the process default (#485; Android 9 has no post-start).
@@ -2315,6 +2317,7 @@ class LauncherActivity :
     private fun onContextChanged(rule: com.supernova.launcher.data.ContextRule?) {
         if (rule?.id == contextRule?.id) return
         contextRule = rule
+        widgets.setSurfaceRule(rule?.id)
         contextHeldOff = false
         val prefs = viewModel.state.value.prefs
         autoTurnTarget(rule, prefs)?.let { showDockPage(it, animate = true) }

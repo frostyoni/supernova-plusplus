@@ -30,8 +30,8 @@ android {
         applicationId = "com.frostyoni.supernovaplusplus"
         minSdk = 28
         targetSdk = 36
-        versionCode = 25
-        versionName = "v1.1.8.0"
+        versionCode = 26
+        versionName = "v1.1.9.0"
         // For app/src/androidTest (SmokeTest): read its warning before
         // running it on a phone in use.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

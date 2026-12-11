@@ -6,11 +6,15 @@ import android.view.DragEvent
 import android.view.LayoutInflater
 import android.view.View
 import androidx.appcompat.content.res.AppCompatResources
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.R
+import com.supernova.launcher.data.AutoSurfaceStore
+import com.supernova.launcher.data.ContextualDockStore
 import com.supernova.launcher.data.LauncherItem
 import com.supernova.launcher.data.WidgetStackMember
 import com.supernova.launcher.data.WidgetStacks
 import com.supernova.launcher.databinding.ItemStackMemberBinding
+import com.supernova.launcher.ui.settings.ContextualDockSettings
 import com.supernova.launcher.databinding.SheetStackManageBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -106,6 +110,8 @@ class StackManageSheet private constructor(
         rowView.memberLabel.text = label?.toString()?.takeIf { it.isNotBlank() }
             ?: member.provider.ifBlank { context.getString(R.string.widget) }
         rowView.memberFront.text = if (row.front) context.getString(R.string.stack_manage_front) else ""
+        rowView.memberSurface.text = surfaceLabel(member)
+        rowView.memberSurface.setOnClickListener { chooseSurfaceRule(member) }
         // The ends of the list cannot move outward.
         rowView.memberMoveUp.isEnabled = row.canMoveUp
         rowView.memberMoveUp.alpha = if (row.canMoveUp) 1f else DISABLED_ALPHA
@@ -149,6 +155,40 @@ class StackManageSheet private constructor(
                 else -> true
             }
         }
+    }
+
+    private fun surfaceKey(member: WidgetStackMember): String = AutoSurfaceStore.memberKey(itemId, member)
+
+    private fun surfaceLabel(member: WidgetStackMember): String {
+        val ruleId = AutoSurfaceStore.link(context, surfaceKey(member))
+        val rule = ContextualDockStore.rules(context).firstOrNull { it.id == ruleId }
+            ?: return context.getString(R.string.auto_surface_link_none)
+        return context.getString(R.string.auto_surface_link, ContextualDockSettings.ruleTitle(context, rule))
+    }
+
+    // Pick the contextual rule this member comes forward for; it applies at once.
+    private fun chooseSurfaceRule(member: WidgetStackMember) {
+        val key = surfaceKey(member)
+        val rules = ContextualDockStore.rules(context)
+        val labels = (listOf(context.getString(R.string.auto_surface_never)) +
+            rules.map { ContextualDockSettings.ruleTitle(context, it) }).toTypedArray()
+        val checked = rules.indexOfFirst { it.id == AutoSurfaceStore.link(context, key) } + 1
+        val message = if (ContextualDockStore.isEnabled(context)) {
+            R.string.auto_surface_pick_message
+        } else {
+            R.string.auto_surface_needs_context
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.auto_surface_pick_title)
+            .setMessage(message)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                AutoSurfaceStore.setLink(context, key, rules.getOrNull(which - 1)?.id)
+                dialog.dismiss()
+                widgets.refreshStackFronts()
+                render()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     companion object {

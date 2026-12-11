@@ -59,6 +59,17 @@
             android:textColor="?attr/colorAccentOnRaised"
             android:textSize="@dimen/text_secondary"
             tools:text="Front" />
+
+        <TextView
+            android:id="@+id/memberSurface"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:paddingTop="@dimen/space_xxs"
+            android:paddingBottom="@dimen/space_xxs"
+            android:textColor="@color/textSecondary"
+            android:textSize="@dimen/text_secondary"
+            tools:text="Surface when: Charging" />
     </LinearLayout>
 
     <ImageButton

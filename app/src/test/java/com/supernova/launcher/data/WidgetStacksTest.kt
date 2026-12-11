@@ -115,4 +115,32 @@ class WidgetStacksTest {
         assertEquals(2, order.indexOfFirst { it.appWidgetId == 3 })
         assertEquals(-1, order.indexOfFirst { it.appWidgetId == 99 })
     }
+
+    @Test
+    fun hoursFallIntoFourBandsOfSix() {
+        assertEquals(0, WidgetStacks.band(0))
+        assertEquals(0, WidgetStacks.band(5))
+        assertEquals(1, WidgetStacks.band(6))
+        assertEquals(3, WidgetStacks.band(23))
+        assertEquals(0, WidgetStacks.band(-4))
+    }
+
+    @Test
+    fun theMemberWithTheMostOpensComesForwardAndNothingScoredLeavesTheFront() {
+        assertEquals(2, WidgetStacks.surfaceIndex(listOf(0, 1, 5), front = 0))
+        assertEquals(null, WidgetStacks.surfaceIndex(listOf(0, 0, 0), front = 1))
+        assertEquals(null, WidgetStacks.surfaceIndex(emptyList(), front = 0))
+    }
+
+    @Test
+    fun aTieKeepsTheFrontItAlreadyHas() {
+        assertEquals(1, WidgetStacks.surfaceIndex(listOf(4, 4, 0), front = 1))
+        assertEquals(0, WidgetStacks.surfaceIndex(listOf(4, 4, 0), front = 2))
+    }
+
+    @Test
+    fun aLinkedContextOutranksAnyCountOfOpens() {
+        val scores = listOf(900, WidgetStacks.LINKED_SCORE, 3)
+        assertEquals(1, WidgetStacks.surfaceIndex(scores, front = 0))
+    }
 }

@@ -993,6 +993,30 @@ class WidgetController(
         viewModel.setWidgetStackFront(itemId, frontIndex)
     }
 
+    // The contextual rule that holds now; a stack member linked to it comes forward.
+    private var surfaceRuleId: String? = null
+
+    fun setSurfaceRule(ruleId: String?) {
+        if (ruleId == surfaceRuleId) return
+        surfaceRuleId = ruleId
+        refreshStackFronts()
+    }
+
+    // Reads every stack again, so a new hour band or context can bring a member forward.
+    fun refreshStackFronts() {
+        stackContainers.values.forEach { it.updateMembers(it.currentItem) }
+    }
+
+    // Auto-surface: the item with its front on the member that should show now.
+    fun surfacedStack(item: LauncherItem): LauncherItem {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val index = com.supernova.launcher.data.AutoSurfaceStore
+            .pickFront(activity, item, surfaceRuleId, hour) ?: return item
+        if (index == item.widgetStackFront) return item
+        onStackFrontChanged(item.id, index)
+        return item.copy(widgetStackFront = index)
+    }
+
     fun animationDuration(baseMs: Long): Long = Animations.duration(viewModel.state.value.prefs, baseMs)
 
     fun activeWidgetMember(item: LauncherItem): WidgetStackMember? = WidgetStacks.activeMember(item)

@@ -75,6 +75,21 @@ object WidgetStacks {
         else -> front
     }
 
+    // Auto-surface: usage is counted per block of hours, four a day.
+    const val BAND_HOURS = 6
+
+    fun band(hour: Int): Int = hour.coerceIn(0, 23) / BAND_HOURS
+
+    // A member linked to the active context outranks any count of opens.
+    const val LINKED_SCORE = 1_000_000
+
+    // The member to bring forward from one score per member. Null when nothing
+    // scores, so the front is left alone. A tie keeps the front it has.
+    fun surfaceIndex(scores: List<Int>, front: Int): Int? {
+        val best = scores.maxOrNull()?.takeIf { it > 0 } ?: return null
+        return if (scores.getOrNull(front) == best) front else scores.indexOf(best)
+    }
+
     // Where the front lands after a removal: the same widget if it survived,
     // otherwise the one that took its place, never past the end.
     fun frontAfterRemove(order: List<WidgetStackMember>, removed: Int, front: Int): Int = when {
