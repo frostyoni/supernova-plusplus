@@ -894,6 +894,7 @@ class LauncherViewModel(
                     unlockMotionSpec = com.supernova.launcher.data.UnlockMotionStore.raw(ctx) ?: "",
                     folderOpenAnimation = com.supernova.launcher.data.FolderOpenMotionStore.animation(ctx).name,
                     folderOpenOffset = com.supernova.launcher.data.FolderOpenMotionStore.offset(ctx).name,
+                    animationSpeedPercent = com.supernova.launcher.data.AnimationSpeedStore.get(ctx),
                     updatedAt = System.currentTimeMillis()
                 )
                 val next = Scenes.cleanAll(Scenes.decode(prefs.scenes) + scene)
@@ -924,6 +925,7 @@ class LauncherViewModel(
                     unlockMotionSpec = com.supernova.launcher.data.UnlockMotionStore.raw(ctx) ?: "",
                     folderOpenAnimation = com.supernova.launcher.data.FolderOpenMotionStore.animation(ctx).name,
                     folderOpenOffset = com.supernova.launcher.data.FolderOpenMotionStore.offset(ctx).name,
+                    animationSpeedPercent = com.supernova.launcher.data.AnimationSpeedStore.get(ctx),
                     updatedAt = System.currentTimeMillis()
                 )
                 val next = Scenes.cleanAll(
@@ -1016,6 +1018,9 @@ class LauncherViewModel(
                         com.supernova.launcher.data.FolderOpenMotionStore.setOffset(
                             getApplication(), com.supernova.launcher.ui.FolderOpenOffset.fromName(name)
                         )
+                    }
+                    scene.animationSpeedPercent?.let { pct ->
+                        com.supernova.launcher.data.AnimationSpeedStore.set(getApplication(), pct)
                     }
                     scene.themeId?.takeIf { it.isNotBlank() }?.let { id ->
                         com.supernova.launcher.data.ThemeStore.findById(getApplication(), id)?.let { theme ->

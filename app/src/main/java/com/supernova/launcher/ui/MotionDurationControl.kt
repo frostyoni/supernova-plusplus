@@ -101,6 +101,7 @@ class MotionDurationControl(
         }
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             private fun snapped(progress: Int): Int {
+                if (progress <= 0) return CustomTransition.MIN_DURATION_MS
                 val raw = CustomTransition.MIN_DURATION_MS + progress
                 val rounded = ((raw + SNAP_MS / 2) / SNAP_MS) * SNAP_MS
                 return rounded.coerceIn(CustomTransition.MIN_DURATION_MS, CustomTransition.MAX_DURATION_MS)

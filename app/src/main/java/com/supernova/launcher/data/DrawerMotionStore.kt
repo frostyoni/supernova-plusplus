@@ -28,17 +28,32 @@ object DrawerMotionStore {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    @Volatile
+    private var cachedSpec: CustomTransition? = null
+    @Volatile
+    private var cacheLoaded: Boolean = false
+
     fun raw(context: Context): String? = prefs(context).getString(KEY, null)
 
-    fun load(context: Context): CustomTransition? = raw(context)?.let(::parse)
+    fun load(context: Context): CustomTransition? {
+        if (cacheLoaded) return cachedSpec
+        val parsed = raw(context)?.let(::parse)
+        cachedSpec = parsed
+        cacheLoaded = true
+        return parsed
+    }
 
     fun clear(context: Context) {
         prefs(context).edit().remove(KEY).apply()
+        cachedSpec = null
+        cacheLoaded = true
     }
 
     fun save(context: Context, transition: CustomTransition): Boolean {
         val cleaned = parse(CustomTransition.encode(transition)) ?: return false
         prefs(context).edit().putString(KEY, CustomTransition.encode(cleaned)).apply()
+        cachedSpec = cleaned
+        cacheLoaded = true
         return true
     }
 
@@ -47,7 +62,11 @@ object DrawerMotionStore {
             clear(context)
             return
         }
-        parse(raw)?.let { prefs(context).edit().putString(KEY, CustomTransition.encode(it)).apply() }
+        parse(raw)?.let {
+            prefs(context).edit().putString(KEY, CustomTransition.encode(it)).apply()
+            cachedSpec = it
+            cacheLoaded = true
+        }
     }
 
     fun resolve(context: Context): CustomTransition = load(context) ?: default()

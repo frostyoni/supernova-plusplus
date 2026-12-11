@@ -82,6 +82,7 @@ import com.supernova.launcher.widget.SupernovaWidgetHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 class SettingsActivity : AppCompatActivity() {
@@ -798,8 +799,13 @@ class SettingsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    com.supernova.launcher.data.FolderOpenMotionStore.styleChanges.collect {
-                        if (!searchActive) adapter.refreshValues()
+                    com.supernova.launcher.data.FolderOpenMotionStore.styleChanges.drop(1).collect {
+                        adapter.refreshValues()
+                    }
+                }
+                launch {
+                    com.supernova.launcher.data.AnimationSpeedStore.changes.drop(1).collect {
+                        adapter.refreshValues()
                     }
                 }
                 viewModel.state.collect { state ->

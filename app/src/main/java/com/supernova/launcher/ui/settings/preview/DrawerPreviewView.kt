@@ -106,7 +106,10 @@ class DrawerPreviewView(
         val base =
             if (transition == DrawerTransition.SLIDE_UP) DrawerOpenCurve.SLIDE_MS else DrawerOpenCurve.IN_PLACE_MS
         val move = if (customMs > 0) {
-            customMs.toLong()
+            customMs.coerceIn(
+                com.supernova.launcher.data.CustomTransition.MIN_DURATION_MS,
+                com.supernova.launcher.data.CustomTransition.MAX_DURATION_MS
+            ).toLong()
         } else {
             (base * speed).toLong().coerceAtLeast(1L)
         }

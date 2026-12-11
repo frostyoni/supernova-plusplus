@@ -1000,11 +1000,11 @@ class LiveDragController(
 
     private fun trackFolderSpringOpen(target: DragTarget, rawX: Float, rawY: Float) {
         val payload = activeDragPayload
-        if (payload == null || payload is DragPayload.NewWidget || payload is DragPayload.NewShortcut) {
+        if (payload !is DragPayload.ExistingItem) {
             clearFolderSpringOpen()
             return
         }
-        val draggedId = (payload as? DragPayload.ExistingItem)?.itemId
+        val draggedId = payload.itemId
         val hit: Pair<String, View>? = when (target) {
             is DragTarget.Dock -> if (dockMerge(target)) {
                 val item = viewModel.state.value.model.items.firstOrNull {

@@ -28,6 +28,8 @@ data class Scene(
     // Folder open animation and offset names, captured with the scene.
     val folderOpenAnimation: String? = null,
     val folderOpenOffset: String? = null,
+    // Custom global animation speed percent, captured with the scene.
+    val animationSpeedPercent: Int? = null,
     // Optional SavedTheme id applied with the scene.
     val themeId: String? = null,
     val triggerMinute: Int? = null,

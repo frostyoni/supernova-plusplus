@@ -127,6 +127,11 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         refresh(play = true)
     }
 
+    override fun onPause() {
+        stopPreview()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         stopPreview()
         super.onDestroy()
@@ -558,27 +563,39 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         )
     }
 
+    private fun chipValid(chip: CustomTransition.Chip): Boolean =
+        chip.channel in channels &&
+            chip.at.isFinite() && chip.to.isFinite() &&
+            chip.from.isFinite() && chip.value.isFinite() &&
+            chip.at >= 0f && chip.to <= 1f && chip.to > chip.at &&
+            (chip.channel != CustomTransition.Channel.BLUR ||
+                (chip.from in 0f..CustomTransition.MAX_BLUR_DP &&
+                    chip.value in 0f..CustomTransition.MAX_BLUR_DP)) &&
+            (chip.channel != CustomTransition.Channel.Z ||
+                (chip.from in -CustomTransition.MAX_Z_DP..CustomTransition.MAX_Z_DP &&
+                    chip.value in -CustomTransition.MAX_Z_DP..CustomTransition.MAX_Z_DP))
+
     private fun editSelected(change: (CustomTransition.Chip) -> CustomTransition.Chip) {
         if (populating) return
         val selected = timeline.selected?.takeIf { it.incoming } ?: return
         val chips = spec.incoming.toMutableList()
         if (selected.index !in chips.indices) return
-        chips[selected.index] = change(chips[selected.index])
-        val next = UnlockMotionStore.parse(CustomTransition.encode(spec.copy(incoming = chips, outgoing = emptyList())))
-            ?: return
+        val updatedChip = change(chips[selected.index])
+        if (!chipValid(updatedChip)) return
+        chips[selected.index] = updatedChip
+        val next = spec.copy(incoming = chips, outgoing = emptyList())
         spec = next
         timeline.transition = next
         looksGroup.clearCheck()
         applyPreview(timeline.playhead)
-        next.incoming.getOrNull(selected.index)?.let { updated ->
-            chipSummary.text = getString(
-                R.string.custom_transition_builder_span,
-                channelLabel(updated.channel), updated.at, updated.to
-            )
-        }
+        chipSummary.text = getString(
+            R.string.custom_transition_builder_span,
+            channelLabel(updatedChip.channel), updatedChip.at, updatedChip.to
+        )
     }
 
     private fun addChip() {
+        if (spec.incoming.size >= CustomTransition.MAX_CHIPS) return
         val at = timeline.playhead.coerceIn(0f, 0.8f)
         val chip = CustomTransition.Chip(
             at = at, to = (at + 0.35f).coerceAtMost(1f),
@@ -586,9 +603,7 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
             from = 0f, value = 1f,
             ease = CustomTransition.Ease.EASE_OUT
         )
-        val next = UnlockMotionStore.parse(
-            CustomTransition.encode(spec.copy(incoming = spec.incoming + chip, outgoing = emptyList()))
-        ) ?: return
+        val next = spec.copy(incoming = spec.incoming + chip, outgoing = emptyList())
         spec = next
         timeline.transition = next
         timeline.selected = TransitionTimelineView.Selection(true, next.incoming.lastIndex)
@@ -598,20 +613,21 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
     }
 
     private fun duplicateChip() {
+        if (spec.incoming.size >= CustomTransition.MAX_CHIPS) return
         val selected = timeline.selected?.takeIf { it.incoming } ?: return
         val source = spec.incoming.getOrNull(selected.index) ?: return
         val chip = source.copy(
             at = (source.at + 0.05f).coerceAtMost(0.95f),
             to = (source.to + 0.05f).coerceAtMost(1f)
         )
-        val next = UnlockMotionStore.parse(
-            CustomTransition.encode(spec.copy(incoming = spec.incoming + chip, outgoing = emptyList()))
-        ) ?: return
+        if (!chipValid(chip)) return
+        val next = spec.copy(incoming = spec.incoming + chip, outgoing = emptyList())
         spec = next
         timeline.transition = next
         timeline.selected = TransitionTimelineView.Selection(true, next.incoming.lastIndex)
         looksGroup.clearCheck()
         populate()
+        applyPreview(timeline.playhead)
     }
 
     private fun deleteChip() {
@@ -619,9 +635,7 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         val chips = spec.incoming.toMutableList()
         if (selected.index !in chips.indices) return
         chips.removeAt(selected.index)
-        val next = UnlockMotionStore.parse(
-            CustomTransition.encode(spec.copy(incoming = chips, outgoing = emptyList()))
-        ) ?: CustomTransition(name = "Unlock", incoming = chips)
+        val next = spec.copy(incoming = chips, outgoing = emptyList())
         spec = next
         timeline.selected = null
         timeline.transition = next

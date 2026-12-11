@@ -126,6 +126,11 @@ class DrawerMotionBuilderActivity : AppCompatActivity() {
         refresh(play = true)
     }
 
+    override fun onPause() {
+        stopPreview()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         stopPreview()
         super.onDestroy()
@@ -624,14 +629,13 @@ class DrawerMotionBuilderActivity : AppCompatActivity() {
         val chips = spec.incoming.toMutableList()
         if (selected.index !in chips.indices) return
         chips.removeAt(selected.index)
-        val next = DrawerMotionStore.parse(
-            CustomTransition.encode(spec.copy(incoming = chips, outgoing = emptyList()))
-        ) ?: CustomTransition(name = "Drawer", incoming = chips)
+        val next = spec.copy(incoming = chips, outgoing = emptyList())
         spec = next
         timeline.selected = null
         timeline.transition = next
         looksGroup.clearCheck()
         populate()
+        applyPreview(timeline.playhead)
         applyPreview(timeline.playhead)
     }
 
