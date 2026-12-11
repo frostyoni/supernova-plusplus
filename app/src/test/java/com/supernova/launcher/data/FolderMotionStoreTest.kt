@@ -9,7 +9,9 @@ class FolderMotionStoreTest {
 
     @Test
     fun peaksMatchLinearPrefs() {
-        val prefs = LauncherPrefs(nestedFolderZoom = 10, nestedFolderDim = 30, nestedFolderTilt = 8, nestedFolderBlur = 4)
+        val prefs = LauncherPrefs().withFolder {
+            copy(nestedFolderZoom = 10, nestedFolderDim = 30, nestedFolderTilt = 8, nestedFolderBlur = 4)
+        }
         val motion = FolderMotionStore.fromPrefs(prefs)
         val peaks = FolderMotionStore.peaks(motion)
         assertEquals(10, peaks.zoom)
@@ -40,7 +42,7 @@ class FolderMotionStoreTest {
 
     @Test
     fun roundTripsAValidSpec() {
-        val prefs = LauncherPrefs(nestedFolderZoom = 6, nestedFolderDim = 20)
+        val prefs = LauncherPrefs().withFolder { copy(nestedFolderZoom = 6, nestedFolderDim = 20) }
         val encoded = CustomTransition.encode(FolderMotionStore.fromPrefs(prefs))
         val parsed = FolderMotionStore.parse(encoded)
         assertNotNull(parsed)

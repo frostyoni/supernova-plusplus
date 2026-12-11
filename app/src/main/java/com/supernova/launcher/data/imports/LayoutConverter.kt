@@ -29,10 +29,7 @@ internal object LayoutConverter {
         // in a folder, an action it doesn't have.
         val skipped: Int,
         // Widgets whose app is not on this phone.
-        val missing: Int,
-        // Landscape drawer grid from the backup (#472), null when absent.
-        val drawerRowsLand: Int? = null,
-        val drawerColumnsLand: Int? = null
+        val missing: Int
     )
 
     // What the conversion has to ask the phone.
@@ -85,10 +82,7 @@ internal object LayoutConverter {
             val pageCount = max(shown.values.maxOfOrNull { it + 1 } ?: 1, layout.grid.pageCount ?: 1)
                 .coerceIn(1, LauncherRepository.MAX_PAGES)
             val home = pages[layout.homePage]?.let(shown::get) ?: 0
-            val grid = layout.grid
-            val landRows = grid.drawerRowsLand?.let { Pref.drawerRows.clamped(max(1, it)) }
-            val landCols = grid.drawerColsLand?.let { Pref.drawerColumns.clamped(max(1, it)) }
-            return Result(items, pageCount, home, prefs(dockPages), leftOut, maker.missing, landRows, landCols)
+            return Result(items, pageCount, home, prefs(dockPages), leftOut, maker.missing)
         }
 
         // Where each page ends up. Real page numbers stay; ids that only
@@ -109,20 +103,37 @@ internal object LayoutConverter {
             val grid = layout.grid
             val groups = layout.groups
             val looked = layout.folderLook?.appliedTo(base) ?: base
-            return looked.copy(
-                gridCols = cols,
-                gridRows = rows,
-                dockCount = dockCount,
-                dockPages = Pref.dockPages.clamped(dockPages),
-                dockEnabled = base.dockEnabled || dock.isNotEmpty(),
-                subgrid = base.subgrid || grid.subgrid || halfCells,
-                drawerColumns = grid.drawerCols?.let { Pref.drawerColumns.clamped(max(1, it)) } ?: base.drawerColumns,
-                drawerRows = grid.drawerRows?.let { Pref.drawerRows.clamped(max(1, it)) } ?: base.drawerRows,
-                folderColumns = grid.folderCols?.let { Pref.folderColumns.clamped(max(1, it)) } ?: base.folderColumns,
-                smartFolders = base.smartFolders && groups == null,
-                drawerGroups = groups?.let { DrawerGroupConverter.merged(it, base.drawerGroups, maker.phone) }
-                    ?: base.drawerGroups
-            )
+            return looked
+                .withDesktop {
+                    copy(
+                        gridCols = cols,
+                        gridRows = rows,
+                        subgrid = base.subgrid || grid.subgrid || halfCells
+                    )
+                }
+                .withDock {
+                    copy(
+                        dockCount = this@Placement.dockCount,
+                        dockPages = Pref.dockPages.clamped(dockPages),
+                        dockEnabled = base.dockEnabled || dock.isNotEmpty()
+                    )
+                }
+                .withDrawer {
+                    copy(
+                        drawerColumns = grid.drawerCols?.let { Pref.drawerColumns.clamped(max(1, it)) } ?: base.drawerColumns,
+                        drawerRows = grid.drawerRows?.let { Pref.drawerRows.clamped(max(1, it)) } ?: base.drawerRows,
+                        drawerColumnsLand = grid.drawerColsLand?.let { Pref.drawerColumnsLand.clamped(max(1, it)) } ?: base.drawerColumnsLand,
+                        drawerRowsLand = grid.drawerRowsLand?.let { Pref.drawerRowsLand.clamped(max(1, it)) } ?: base.drawerRowsLand,
+                        smartFolders = base.smartFolders && groups == null,
+                        drawerGroups = groups?.let { DrawerGroupConverter.merged(it, base.drawerGroups, maker.phone) }
+                            ?: base.drawerGroups
+                    )
+                }
+                .withFolder {
+                    copy(
+                        folderColumns = grid.folderCols?.let { Pref.folderColumns.clamped(max(1, it)) } ?: base.folderColumns
+                    )
+                }
         }
 
         // Page numbers as Supernova counts them. Ids that only order the

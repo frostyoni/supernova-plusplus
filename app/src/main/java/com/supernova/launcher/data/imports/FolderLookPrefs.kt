@@ -145,14 +145,16 @@ internal fun ForeignFolderLook.appliedTo(
     prefs: com.supernova.launcher.data.LauncherPrefs
 ): com.supernova.launcher.data.LauncherPrefs {
     val plateArgb = (plate as? ForeignColor.Fixed)?.argb
-    return prefs.copy(
-        folderPreviewStyle = style?.let(com.supernova.launcher.ui.FolderPreviewStyle::fromName)
-            ?: prefs.folderPreviewStyle,
-        folderIconShape = shape ?: prefs.folderIconShape,
-        folderIconOutline = outline ?: prefs.folderIconOutline,
-        folderMatchWindowColor = matchWindow ?: prefs.folderMatchWindowColor,
-        folderPlateColor = plateArgb?.let { "#%08X".format(it) } ?: prefs.folderPlateColor
-    )
+    return prefs.withFolder {
+        copy(
+            folderPreviewStyle = style?.let(com.supernova.launcher.ui.FolderPreviewStyle::fromName)
+                ?: prefs.folderPreviewStyle,
+            folderIconShape = shape ?: prefs.folderIconShape,
+            folderIconOutline = outline ?: prefs.folderIconOutline,
+            folderMatchWindowColor = matchWindow ?: prefs.folderMatchWindowColor,
+            folderPlateColor = plateArgb?.let { "#%08X".format(it) } ?: prefs.folderPlateColor
+        )
+    }
 }
 
 private object ColorAlpha {

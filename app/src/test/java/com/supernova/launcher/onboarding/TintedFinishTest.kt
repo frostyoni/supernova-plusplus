@@ -49,7 +49,7 @@ class TintedFinishTest {
     }
 
     private fun afterOriginal(bar: SurfaceStyle): StyleConfig {
-        val prefs = LauncherPrefs(styleConfig = StyleConfig.EMPTY.with(SurfaceId.SEARCH_BAR, bar).encode())
+        val prefs = LauncherPrefs().withAppearance { copy(styleConfig = StyleConfig.EMPTY.with(SurfaceId.SEARCH_BAR, bar).encode()) }
         return styles(OnboardingChoices.Finish.ORIGINAL, prefs, night = false)
     }
 

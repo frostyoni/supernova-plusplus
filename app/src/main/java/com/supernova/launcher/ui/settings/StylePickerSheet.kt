@@ -131,7 +131,7 @@ object StylePickerSheet {
                 prefs
             }
             return Styles.resolve(
-                context, base.copy(styleConfig = config.with(surfaceId, style).encode())
+                context, base.withAppearance { copy(styleConfig = config.with(surfaceId, style).encode()) }
             ).of(surfaceId)
         }
 

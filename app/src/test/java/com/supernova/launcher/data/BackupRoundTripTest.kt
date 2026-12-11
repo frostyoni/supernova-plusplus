@@ -16,6 +16,7 @@ import com.supernova.launcher.ui.StatusBarIcons
 import com.supernova.launcher.ui.theme.PaletteSourceMode
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.reflect.full.primaryConstructor
 
@@ -32,132 +33,155 @@ class BackupRoundTripTest {
     // Every field deliberately non-default so a dropped field can't hide
     // behind a default value.
     private fun nonDefaultPrefs() = LauncherPrefs(
-        gridRows = 7,
-        gridCols = 6,
-        dockCount = 4,
-        iconScale = 1.25f,
-        showLabels = false,
-        wallpaperScroll = false,
-        wallpaperScrollMode = "REVERSE",
-        iconPack = "com.example.iconpack",
-        scrollEffect = ScrollEffect.CUBE,
-        iconShape = IconShape.HEXAGON,
-        iconShapeCustom = """{"radii":[10,20,30,40],"cuts":["ROUND","CUT","SQUIRCLE","ROUND"]}""",
-        subgrid = true,
-        badges = true,
-        badgeCounts = true,
-        badgeStyle = "DYNAMIC",
-        badgeApps = setOf("0/com.a/com.a.Main"),
-        iconShadow = true,
-        iconGlass = IconGlass.SMOKED,
-        iconSwipeIndicator = false,
-        themedIcons = true,
-        themedIconsAutogen = false,
-        lockMethod = LockMethod.DEVICE_ADMIN,
-        hiddenApps = setOf("0/com.a/com.a.Main"),
-        gestureBindings = setOf("SWIPE_UP:OPEN_SETTINGS", "DOUBLE_TAP:LOCK_SCREEN"),
-        drawerGroups = setOf("Games|0/com.a/com.a.Main"),
-        drawerRows = 4,
-        drawerAutoKeyboard = true,
-        drawerTabBar = DrawerTabBar.BOTTOM,
-        drawerFrequentRow = true,
-        drawerSort = DrawerSort.RECENTLY_USED,
-        drawerSortButtons = true,
-        drawerRememberPosition = true,
-        drawerAutoClose = false,
-        drawerFoldersFirst = false,
-        smartFolders = true,
-        smartFoldersDismissed = setOf("Games"),
-        folderMode = FolderMode.IMMERSIVE,
-        folderScroll = FolderScroll.HORIZONTAL,
-        folderIconShape = "CIRCLE",
-        folderIconOutline = true,
-        folderMatchWindowColor = true,
-        folderBadges = true,
-        paletteSource = PaletteSourceMode.WALLPAPER,
-        paletteSeed = "#336699",
-        styleConfig = """{"surfaces":{"DRAWER":{"alpha":0.8}}}""",
-        widgetCornerRadius = 8,
-        pageIndicatorColor = "#FF1E88E5",
-        showScrims = true,
-        wallpaperZoom = false,
-        autoAddApps = false,
-        labelFont = LabelFont.SERIF,
-        labelConfig = """{"dock":{"size":10},"folder":{"shadow":true}}""",
-        labelSingleLine = false,
-        labelEvenRows = true,
-        dockInfiniteScroll = true,
-        dockMatchDesktop = true,
-        dockOverlay = true,
-        dockAutoClose = true,
-        dockRememberPosition = true,
-        dockPaddingH = 8,
-        dockPaddingV = 4,
-        drawerPaddingH = 16,
-        drawerPaddingV = 10,
-        searchWebProvider = WebProvider.DUCKDUCKGO,
-        searchContacts = true,
-        searchShortcuts = false,
-        searchFolders = false,
-        searchWindowMode = SearchWindowMode.WINDOW,
-        searchAppsOneRow = true,
-        searchContactCards = true,
-        searchCards = false,
-        searchCalculator = false,
-        searchHiddenApps = true,
-        searchHistory = false,
-        searchPrivateKeyboard = true,
-        searchWindowHint = false,
-        homeSearch = true,
-        homeButtonAction = "EXPAND_NOTIFICATIONS",
-        searchBarConfig = """{"desktop":{"placement":"DOCK_ABOVE","chips":["VOICE","DATE"]}}""",
-        popupNotifications = false,
-        popupCardBg = true,
-        popupGroupShortcuts = true,
-        popupStyle = PopupMenuStyle.PILLS,
-        popupItemsHome = "PLAY_STORE,CLOSE_APP",
-        popupItemsDrawer = "NONE",
-        dropTargets = true,
-        undoRemove = false,
-        disableAnimations = true,
-        animationSpeed = AnimationSpeed.FAST,
-        launchAnimation = LaunchAnimation.SLIDE_UP,
-        hideStatusBar = true,
-        darkStatusIcons = StatusBarIcons.LIGHT,
-        navBarButtons = NavBarButtons.DARK,
-        transparentNav = false,
-        homeRotation = true,
-        homeOrientation = "LANDSCAPE",
-        themeScheduleStart = 1200,
-        themeScheduleEnd = 360,
-        overlapWhenPlacing = true,
-        reshapeLegacy = "ON",
-        drawerPullToSearch = true,
-        drawerSwipeIndicator = true,
-        drawerSwipeHaptic = false,
-        drawerScrubberColor = "#FF00FF00",
-        drawerActionButtons = "DATE,SETTINGS",
-        feedBarButtons = "VOICE",
-        drawerIsolateTabs = true,
-        folderPrioritizeFirst = true,
-        folderIconScale = 1.3f,
-        folderMatchDesktop = true,
-        folderShowName = false,
-        drawerMatchDesktop = true,
-        dockBgBehindNav = true,
-        feedEnabled = true,
-        feedEdgeSwipe = false,
-        feedShowSearch = false,
-        feedShowFrequent = false,
-        feedShowShortcuts = true,
-        feedShowMedia = false,
-        feedShowCalendar = true,
-        feedShowContacts = true,
-        feedShortcutRows = 3,
-        labsEnabled = true,
-        labsShowComponent = true,
-        labsExportPng = true,
-        labsBigGrid = true
+        desktop = DesktopPrefs(
+            gridRows = 7,
+            gridCols = 6,
+            iconScale = 1.25f,
+            showLabels = false,
+            wallpaperScroll = false,
+            wallpaperScrollMode = "REVERSE",
+            iconPack = "com.example.iconpack",
+            scrollEffect = ScrollEffect.CUBE,
+            iconShape = IconShape.HEXAGON,
+            iconShapeCustom = """{"radii":[10,20,30,40],"cuts":["ROUND","CUT","SQUIRCLE","ROUND"]}""",
+            subgrid = true,
+            gestureBindings = setOf("SWIPE_UP:OPEN_SETTINGS", "DOUBLE_TAP:LOCK_SCREEN"),
+            pageIndicatorColor = "#FF1E88E5",
+            desktopAutoRelock = true,
+            overlapWhenPlacing = true,
+            labelConfig = """{"dock":{"size":10},"folder":{"shadow":true}}""",
+            labelFont = LabelFont.SERIF,
+            labelSingleLine = false,
+            labelEvenRows = true,
+            reshapeLegacy = "ON",
+            iconShadow = true,
+            iconGlass = IconGlass.SMOKED,
+            iconSwipeIndicator = false,
+            themedIcons = true,
+            themedIconsAutogen = false,
+            lockMethod = LockMethod.DEVICE_ADMIN,
+            widgetCornerRadius = 8,
+            showScrims = true,
+            wallpaperZoom = false,
+            autoAddApps = false,
+            homeSearch = true,
+            homeButtonAction = "EXPAND_NOTIFICATIONS",
+            dropTargets = true,
+            undoRemove = false,
+            homeRotation = true,
+            homeOrientation = "LANDSCAPE"
+        ),
+        dock = DockPrefs(
+            dockCount = 4,
+            dockBgBlur = 12,
+            dockBgBehindNav = true,
+            dockInfiniteScroll = true,
+            dockMatchDesktop = true,
+            dockOverlay = true,
+            dockAutoClose = true,
+            dockRememberPosition = true,
+            dockPaddingH = 8,
+            dockPaddingV = 4
+        ),
+        drawer = DrawerPrefs(
+            hiddenApps = setOf("0/com.a/com.a.Main"),
+            drawerGroups = setOf("Games|0/com.a/com.a.Main"),
+            drawerRows = 4,
+            drawerColumnsLand = 8,
+            drawerRowsLand = 4,
+            drawerAutoKeyboard = true,
+            drawerTabBar = DrawerTabBar.BOTTOM,
+            drawerFrequentRow = true,
+            drawerSort = DrawerSort.RECENTLY_USED,
+            drawerSortButtons = true,
+            drawerRememberPosition = true,
+            drawerAutoClose = false,
+            drawerFoldersFirst = false,
+            smartFolders = true,
+            smartFoldersDismissed = setOf("Games"),
+            drawerMatchDesktop = true,
+            drawerPaddingH = 16,
+            drawerPaddingV = 10,
+            drawerPullToSearch = true,
+            drawerSwipeIndicator = true,
+            drawerSwipeHaptic = false,
+            drawerScrubberColor = "#FF00FF00",
+            drawerActionButtons = "DATE,SETTINGS",
+            drawerIsolateTabs = true
+        ),
+        folder = FolderPrefs(
+            folderPrioritizeFirst = true,
+            folderIconScale = 1.3f,
+            folderMatchDesktop = true,
+            folderShowName = false,
+            folderMode = FolderMode.IMMERSIVE,
+            folderScroll = FolderScroll.HORIZONTAL,
+            folderIconShape = "CIRCLE",
+            folderIconOutline = true,
+            folderMatchWindowColor = true,
+            folderBadges = true
+        ),
+        search = SearchPrefs(
+            searchWebProvider = WebProvider.DUCKDUCKGO,
+            searchContacts = true,
+            searchShortcuts = false,
+            searchFolders = false,
+            searchWindowMode = SearchWindowMode.WINDOW,
+            searchAppsOneRow = true,
+            searchContactCards = true,
+            searchCards = false,
+            searchCalculator = false,
+            searchHiddenApps = true,
+            searchHistory = false,
+            searchRecentApps = false,
+            searchPrivateKeyboard = true,
+            searchWindowHint = false,
+            searchBarConfig = """{"desktop":{"placement":"DOCK_ABOVE","chips":["VOICE","DATE"]}}"""
+        ),
+        feed = FeedPrefs(
+            feedEnabled = true,
+            feedEdgeSwipe = false,
+            feedShowSearch = false,
+            feedShowFrequent = false,
+            feedShowShortcuts = true,
+            feedShowMedia = false,
+            feedShowCalendar = true,
+            feedShowContacts = true,
+            feedShortcutRows = 3,
+            feedBarButtons = "VOICE",
+            feedBgBlur = 18,
+            feedShadeColor = "#66112233"
+        ),
+        appearance = AppearancePrefs(
+            badges = true,
+            badgeCounts = true,
+            badgeStyle = "DYNAMIC",
+            badgeApps = setOf("0/com.a/com.a.Main"),
+            themeScheduleStart = 1200,
+            themeScheduleEnd = 360,
+            paletteSource = PaletteSourceMode.WALLPAPER,
+            paletteSeed = "#336699",
+            styleConfig = """{"surfaces":{"DRAWER":{"alpha":0.8}}}""",
+            popupNotifications = false,
+            popupCardBg = true,
+            popupGroupShortcuts = true,
+            popupStyle = PopupMenuStyle.PILLS,
+            popupItemsHome = "PLAY_STORE,CLOSE_APP",
+            popupItemsDrawer = "NONE",
+            disableAnimations = true,
+            animationSpeed = AnimationSpeed.FAST,
+            launchAnimation = LaunchAnimation.SLIDE_UP,
+            hideStatusBar = true,
+            darkStatusIcons = StatusBarIcons.LIGHT,
+            navBarButtons = NavBarButtons.DARK,
+            transparentNav = false
+        ),
+        labs = LabsPrefs(
+            labsEnabled = true,
+            labsShowComponent = true,
+            labsExportPng = true,
+            labsBigGrid = true
+        )
     )
 
     // A pinned app shortcut with its own Edit: hidden label and a picked
@@ -303,13 +327,29 @@ class BackupRoundTripTest {
         val target = mutablePreferencesOf()
         LauncherPreferences.writeAll(target, nonDefaultPrefs())
 
-        val fieldCount = LauncherPrefs::class.primaryConstructor!!.parameters.size
+        val fieldCount = LauncherPrefs.serializer().descriptor.elementsCount
         assertEquals(
             "writeAll must persist exactly one key per LauncherPrefs field; " +
                 "a new pref was probably added without a writeAll line",
             fieldCount,
             target.asMap().size
         )
+    }
+
+    @Test
+    fun prefsSerializesAsFlatJsonAndHoldsMoreThan245Fields() {
+        val prefs = nonDefaultPrefs()
+        val raw = json.encodeToString(LauncherPrefs.serializer(), prefs)
+        val obj = json.parseToJsonElement(raw) as kotlinx.serialization.json.JsonObject
+        val expectedFields = LauncherPrefs.serializer().descriptor.elementsCount
+        assertTrue("expected > 245 fields, got $expectedFields", expectedFields > 245)
+        assertEquals(expectedFields, obj.size)
+        // Must stay flat (no nested sub-group wrapper keys) so older backups remain compatible.
+        listOf("desktop", "dock", "drawer", "folder", "search", "feed", "appearance", "labs").forEach {
+            assertTrue("unexpected nested key '$it' in flat prefs JSON", it !in obj)
+        }
+        // The 7 folded settings ride directly in flat prefs JSON.
+        assertEquals(prefs, json.decodeFromString(LauncherPrefs.serializer(), raw))
     }
 
     // A grid set with Labs' Big grid size options on has to come back from
@@ -320,14 +360,11 @@ class BackupRoundTripTest {
         val target = mutablePreferencesOf()
         LauncherPreferences.writeAll(
             target,
-            nonDefaultPrefs().copy(
-                gridRows = GridLimits.DESKTOP_BIG,
-                gridCols = 16,
-                dockCount = GridLimits.DOCK_BIG,
-                drawerColumns = GridLimits.DRAWER_COLUMNS_BIG,
-                drawerRows = GridLimits.DRAWER_ROWS_BIG,
-                folderColumns = GridLimits.FOLDER_COLUMNS_BIG
-            )
+            nonDefaultPrefs()
+                .withDesktop { copy(gridRows = GridLimits.DESKTOP_BIG, gridCols = 16) }
+                .withDock { copy(dockCount = GridLimits.DOCK_BIG) }
+                .withDrawer { copy(drawerColumns = GridLimits.DRAWER_COLUMNS_BIG, drawerRows = GridLimits.DRAWER_ROWS_BIG) }
+                .withFolder { copy(folderColumns = GridLimits.FOLDER_COLUMNS_BIG) }
         )
         assertEquals(GridLimits.DESKTOP_BIG, target[Pref.gridRows.key])
         assertEquals(16, target[Pref.gridCols.key])

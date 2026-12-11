@@ -48,11 +48,11 @@ object SurfaceOpacity {
     // A slider position drawn before it is written: the page's live preview,
     // the sheet's strip.
     fun preview(prefs: LauncherPrefs, id: SurfaceId, percent: Int): LauncherPrefs {
-        val cleared = prefs.copy(styleConfig = withoutAlpha(prefs, id))
+        val cleared = prefs.withAppearance { copy(styleConfig = withoutAlpha(prefs, id)) }
         val value = percent / PERCENT
         return when (id) {
-            SurfaceId.DOCK -> cleared.copy(dockBgOpacity = value)
-            SurfaceId.DRAWER -> cleared.copy(drawerBgOpacity = value)
+            SurfaceId.DOCK -> cleared.withDock { copy(dockBgOpacity = value) }
+            SurfaceId.DRAWER -> cleared.withDrawer { copy(drawerBgOpacity = value) }
             else -> prefs
         }
     }

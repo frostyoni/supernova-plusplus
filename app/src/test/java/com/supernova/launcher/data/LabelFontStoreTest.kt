@@ -23,7 +23,7 @@ class LabelFontStoreTest {
         val payload = BackupPayload(
             exportedAtEpochMs = 1,
             model = LauncherModel(),
-            prefs = LauncherPrefs(labelFont = LabelFont.CUSTOM),
+            prefs = LauncherPrefs().withDesktop { copy(labelFont = LabelFont.CUSTOM) },
             customFontBase64 = "AAABAAEAEBAAAAEAIABoBAAAFgAAACgAA"
         )
         val decoded = decode(json.encodeToString(BackupPayload.serializer(), payload))

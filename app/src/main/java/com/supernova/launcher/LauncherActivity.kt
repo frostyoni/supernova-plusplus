@@ -192,7 +192,7 @@ class LauncherActivity :
     // The wallpaper's blur behind the drawer and the feed: one per window,
     // each page holding a source of its own.
     private val windowBlur by lazy { com.supernova.launcher.ui.WindowBlur(window) }
-    // The wallpaper blurred behind the dock's background (BackdropStore's dock blur).
+    // The wallpaper blurred behind the dock's background (dockBgBlur).
     private val dockBlur by lazy { com.supernova.launcher.ui.SamsungBlur.Follow(binding.dockBar) }
     // A dialog over the blur leaves it be (DialogDims).
     private val dialogDims by lazy { com.supernova.launcher.ui.DialogDims(window) { windowBlur.isBlurring } }
@@ -1185,10 +1185,6 @@ class LauncherActivity :
         startContextualDock()
         // The hour may have moved on since the stacks were last read.
         widgets.refreshStackFronts()
-        // The feed's blur and shade live outside the prefs, so pick up any change made in Settings.
-        if (::feed.isInitialized) feed.invalidateStyle()
-        // Same for the drawer's landscape grid (DrawerLandscapeStore).
-        if (::drawer.isInitialized) drawer.refreshStyle()
         super.onStart()
         // Before the widgets start: AppCompat's onStart made the app
         // language the process default (#485; Android 9 has no post-start).
@@ -3266,9 +3262,9 @@ class LauncherActivity :
     private fun applyDockChrome(prefs: LauncherPrefs) {
         val key = listOf(
             prefs.dockEnabled, prefs.dockBgStyle, prefs.dockBgOpacity, prefs.dockBgRadius,
-            com.supernova.launcher.data.BackdropStore.dockBlur(this),
+            prefs.dockBgBlur,
             // Whether the phone blurs now: Reduce transparency turns it off.
-            com.supernova.launcher.data.BackdropStore.dockBlur(this) > 0 &&
+            prefs.dockBgBlur > 0 &&
                 com.supernova.launcher.ui.SamsungBlur.isSupported(this),
             prefs.dockOverlay, prefs.showScrims,
             prefs.styleConfig, prefs.paletteSource, prefs.paletteSeed, prefs.themedIcons,
@@ -3535,10 +3531,10 @@ class LauncherActivity :
         )
         // Liquid glass refracts the wallpaper behind it already, so it takes no blur.
         val none = prefs.dockBgStyle == DockBgStyle.NONE || prefs.dockBgStyle == DockBgStyle.LIQUID ||
-            com.supernova.launcher.data.BackdropStore.dockBlur(this) <= 0 || opaque ||
+            prefs.dockBgBlur <= 0 || opaque ||
             !com.supernova.launcher.ui.SamsungBlur.isSupported(this)
         if (none) return 0
-        val blur = com.supernova.launcher.data.BackdropStore.dockBlur(this)
+        val blur = prefs.dockBgBlur
         val share = blur.coerceAtMost(com.supernova.launcher.data.Pref.BG_BLUR_MAX) /
             com.supernova.launcher.data.Pref.BG_BLUR_MAX.toFloat()
         return (com.supernova.launcher.ui.WindowBlur.MAX_RADIUS_DP * resources.displayMetrics.density * share)

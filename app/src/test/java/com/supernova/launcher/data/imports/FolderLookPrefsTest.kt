@@ -98,7 +98,7 @@ class FolderLookPrefsTest {
 
     @Test
     fun aPaletteColourThePhoneHasNoneOfKeepsThePlate() {
-        val base = LauncherPrefs(folderPlateColor = "#FF112233")
+        val base = LauncherPrefs().withFolder { copy(folderPlateColor = "#FF112233") }
         val look = ForeignFolderLook(matchWindow = false, plate = ForeignColor.Palette(0, 3, 0xFF))
         assertEquals("#FF112233", look.resolved { _, _ -> null }.appliedTo(base).folderPlateColor)
         assertEquals("#FF112233", look.appliedTo(base).folderPlateColor)
@@ -106,7 +106,7 @@ class FolderLookPrefsTest {
 
     @Test
     fun whatTheBackupLeavesOutStays() {
-        val base = LauncherPrefs(folderPlateColor = "#FF112233", folderIconOutline = true)
+        val base = LauncherPrefs().withFolder { copy(folderPlateColor = "#FF112233", folderIconOutline = true) }
         val prefs = ForeignFolderLook(style = "LINE").appliedTo(base)
         assertEquals(FolderPreviewStyle.LINE, prefs.folderPreviewStyle)
         assertEquals("#FF112233", prefs.folderPlateColor)

@@ -2108,9 +2108,9 @@ class LauncherViewModel(
     // the default search bar, over an empty home screen.
     suspend fun resetToDefaults() = repository.resetToDefaults(
         preferences.snapshot(),
-        DeviceProfile.forDevice(getApplication()).applyTo(LauncherPrefs()).copy(
-            searchBarConfig = SearchBarConfig(desktop = DesktopSearchBarConfig.FRESH).encode()
-        )
+        DeviceProfile.forDevice(getApplication()).applyTo(LauncherPrefs()).withSearch {
+            copy(searchBarConfig = SearchBarConfig(desktop = DesktopSearchBarConfig.FRESH).encode())
+        }
     )
 
     suspend fun exportBackup(): String = repository.exportBackup(state.value.prefs)

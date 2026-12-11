@@ -230,10 +230,12 @@ object Pref {
     val desktopPaddingH = int("desktop_padding_h", 0..DESKTOP_PADDING_MAX)
     val desktopPaddingV = int("desktop_padding_v", 0..DESKTOP_PADDING_MAX)
     val desktopLocked = bool("desktop_locked")
+    val desktopAutoRelock = bool("desktop_auto_relock")
     val dockEnabled = bool("dock_enabled")
     val dockPages = int("dock_pages", 1..DOCK_PAGES_MAX)
     val dockBgStyle = choice("dock_bg_style", DockBgStyle.entries)
     val dockBgOpacity = float("dock_bg_opacity", 0f..1f)
+    val dockBgBlur = int("dock_bg_blur", 0..BG_BLUR_MAX)
     val dockBgRadius = int("dock_bg_radius", 0..DOCK_BG_RADIUS_MAX)
     val dockBgBehindNav = bool("dock_bg_behind_nav")
     val dockBgPadding = bool("dock_bg_padding")
@@ -245,6 +247,8 @@ object Pref {
     val drawerStyle = choice("drawer_style", DrawerStyle.entries)
     val drawerColumns = int("drawer_columns", 0..GridLimits.DRAWER_COLUMNS_BIG)
     val drawerRows = int("drawer_rows", 0..GridLimits.DRAWER_ROWS_BIG)
+    val drawerColumnsLand = int("drawer_columns_land", 0..GridLimits.DRAWER_COLUMNS_BIG)
+    val drawerRowsLand = int("drawer_rows_land", 0..GridLimits.DRAWER_ROWS_BIG)
     val drawerAutoKeyboard = bool("drawer_auto_keyboard")
     val drawerInfiniteScroll = bool("drawer_infinite_scroll")
     val drawerPageEffect = choice("drawer_page_effect", ScrollEffect.entries)
@@ -380,6 +384,7 @@ object Pref {
     val searchCalculator = bool("search_calculator")
     val searchHiddenApps = bool("search_hidden_apps")
     val searchHistory = bool("search_history")
+    val searchRecentApps = bool("search_recent_apps")
     val searchPrivateKeyboard = bool("search_private_keyboard")
     val searchWindowHint = bool("search_window_hint")
     val searchQueryShortcuts = bool("search_query_shortcuts")
@@ -413,6 +418,8 @@ object Pref {
     val feedEnabled = bool("feed_enabled")
     val feedEdgeSwipe = bool("feed_edge_swipe")
     val feedShowSearch = bool("feed_show_search")
+    val feedBgBlur = int("feed_bg_blur", 0..BG_BLUR_MAX)
+    val feedShadeColor = text("feed_shade_color")
     val feedBarButtons = text("feed_bar_buttons")
     val feedShowFrequent = bool("feed_show_frequent")
     val feedShowShortcuts = bool("feed_show_shortcuts")
@@ -440,11 +447,26 @@ object Pref {
 @OptIn(ExperimentalSerializationApi::class)
 object PrefStoreFormat {
 
-    fun read(values: Preferences): LauncherPrefs =
-        LauncherPrefs.serializer().deserialize(Reader(values))
+    fun read(values: Preferences): LauncherPrefs = LauncherPrefs(
+        desktop = DesktopPrefs.serializer().deserialize(Reader(values)),
+        dock = DockPrefs.serializer().deserialize(Reader(values)),
+        drawer = DrawerPrefs.serializer().deserialize(Reader(values)),
+        folder = FolderPrefs.serializer().deserialize(Reader(values)),
+        search = SearchPrefs.serializer().deserialize(Reader(values)),
+        feed = FeedPrefs.serializer().deserialize(Reader(values)),
+        appearance = AppearancePrefs.serializer().deserialize(Reader(values)),
+        labs = LabsPrefs.serializer().deserialize(Reader(values))
+    )
 
     fun write(target: MutablePreferences, prefs: LauncherPrefs) {
-        LauncherPrefs.serializer().serialize(Writer(target), prefs)
+        DesktopPrefs.serializer().serialize(Writer(target), prefs.desktop)
+        DockPrefs.serializer().serialize(Writer(target), prefs.dock)
+        DrawerPrefs.serializer().serialize(Writer(target), prefs.drawer)
+        FolderPrefs.serializer().serialize(Writer(target), prefs.folder)
+        SearchPrefs.serializer().serialize(Writer(target), prefs.search)
+        FeedPrefs.serializer().serialize(Writer(target), prefs.feed)
+        AppearancePrefs.serializer().serialize(Writer(target), prefs.appearance)
+        LabsPrefs.serializer().serialize(Writer(target), prefs.labs)
     }
 
     private class Reader(private val values: Preferences) : AbstractDecoder() {

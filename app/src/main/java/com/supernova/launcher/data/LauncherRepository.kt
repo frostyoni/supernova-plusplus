@@ -747,6 +747,44 @@ class LauncherRepository(private val context: Context) {
         mutate { current -> PageRemoval.restored(current, removed) }
     }
 
+    // Backups exported on vc 28/29 carried these seven settings in separate
+    // payload fields while LauncherPrefs was at its flat field ceiling.
+    private fun withLegacyBackupStores(prefs: LauncherPrefs, payload: BackupPayload): LauncherPrefs {
+        var out = prefs
+        payload.backdrop?.let { raw ->
+            val values = runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+            if (values != null) {
+                values["feed_bg_blur"]?.toIntOrNull()?.let { v ->
+                    out = out.withFeed { copy(feedBgBlur = Pref.feedBgBlur.clamped(v)) }
+                }
+                values["feed_shade_color"]?.let { v ->
+                    out = out.withFeed { copy(feedShadeColor = v) }
+                }
+                values["dock_bg_blur"]?.toIntOrNull()?.let { v ->
+                    out = out.withDock { copy(dockBgBlur = Pref.dockBgBlur.clamped(v)) }
+                }
+            }
+        }
+        payload.drawerLandscape?.let { raw ->
+            val values = runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+            if (values != null) {
+                values["drawer_rows_land"]?.toIntOrNull()?.let { v ->
+                    out = out.withDrawer { copy(drawerRowsLand = Pref.drawerRowsLand.clamped(v)) }
+                }
+                values["drawer_columns_land"]?.toIntOrNull()?.let { v ->
+                    out = out.withDrawer { copy(drawerColumnsLand = Pref.drawerColumnsLand.clamped(v)) }
+                }
+            }
+        }
+        payload.searchRecentApps?.let { on ->
+            out = out.withSearch { copy(searchRecentApps = on) }
+        }
+        payload.desktopAutoRelock?.let { on ->
+            out = out.withDesktop { copy(desktopAutoRelock = on) }
+        }
+        return out
+    }
+
     // Empty pages past the one allowed go (emptyPagesToRemove). The pages
     // after each one move down. Returns the pages removed, by their old
     // numbers, in order.
@@ -1340,10 +1378,6 @@ class LauncherRepository(private val context: Context) {
             bangMacros = com.supernova.launcher.search.BangMacros.raw(context),
             contextualDock = ContextualDockStore.raw(context),
             autoSurface = AutoSurfaceStore.raw(context),
-            backdrop = BackdropStore.raw(context),
-            drawerLandscape = DrawerLandscapeStore.raw(context),
-            searchRecentApps = SearchRecentsStore.showsRecentApps(context),
-            desktopAutoRelock = DesktopLockStore.autoRelock(context),
             folderMotion = FolderMotionStore.raw(context) ?: "",
             unlockMotionSpec = UnlockMotionStore.raw(context) ?: "",
             savedThemes = ThemeStore.raw(context) ?: "",
@@ -1419,10 +1453,10 @@ class LauncherRepository(private val context: Context) {
         val base64 = payload.customFontBase64 ?: return prefs
         if (base64.isBlank()) {
             LabelFontStore.clear(context)
-            return prefs.copy(labelFont = LabelFont.DEFAULT)
+            return prefs.withDesktop { copy(labelFont = LabelFont.DEFAULT) }
         }
         val stored = LabelFontStore.importBase64(context, base64) == LabelFontStore.Result.STORED
-        return if (stored) prefs else prefs.copy(labelFont = LabelFont.DEFAULT)
+        return if (stored) prefs else prefs.withDesktop { copy(labelFont = LabelFont.DEFAULT) }
     }
 
     // Another launcher's home screen in place of this one: its icons, folders
@@ -1447,13 +1481,6 @@ class LauncherRepository(private val context: Context) {
             prefs = converted.prefs
         )
         val restored = restore(payload, currentPrefs, isInstalled, widgetBound)
-        if (converted.drawerRowsLand != null || converted.drawerColumnsLand != null) {
-            DrawerLandscapeStore.set(
-                context,
-                converted.drawerRowsLand ?: DrawerLandscapeStore.rows(context),
-                converted.drawerColumnsLand ?: DrawerLandscapeStore.columns(context)
-            )
-        }
         return restored.copy(
             droppedMissingApps = restored.droppedMissingApps + converted.missing, leftOut = converted.skipped
         )
@@ -1483,7 +1510,7 @@ class LauncherRepository(private val context: Context) {
         val restoredPrefs = if (widgetBound(payload.prefs.searchBarWidgetId, payload.prefs.searchBarWidgetProvider)) {
             payload.prefs
         } else {
-            payload.prefs.copy(searchBarWidgetId = 0, searchBarWidgetProvider = "")
+            payload.prefs.withSearch { copy(searchBarWidgetId = 0, searchBarWidgetProvider = "") }
         }
         // What is being replaced stays recoverable from Automatic backups, as
         // Reset's does: without that snapshot, no import. Written under the
@@ -1503,7 +1530,7 @@ class LauncherRepository(private val context: Context) {
             val fontPrefs = withCustomFont(payload, restoredPrefs)
             context.supernovaStore.edit { prefs ->
                 prefs[StoreKeys.model] = json.encodeToString(validated)
-                LauncherPreferences.writeAll(prefs, fontPrefs)
+                LauncherPreferences.writeAll(prefs, withLegacyBackupStores(fontPrefs, payload))
                 prefs.remove(StoreKeys.retiredFolderSortAz)
             }
             // The transition the home swipes with is part of the state being
@@ -1524,18 +1551,6 @@ class LauncherRepository(private val context: Context) {
             }
             payload.autoSurface?.let { raw ->
                 AutoSurfaceStore.restore(context, raw)
-            }
-            payload.backdrop?.let { raw ->
-                BackdropStore.restore(context, raw)
-            }
-            payload.drawerLandscape?.let { raw ->
-                DrawerLandscapeStore.restore(context, raw)
-            }
-            payload.searchRecentApps?.let { on ->
-                SearchRecentsStore.setShowsRecentApps(context, on)
-            }
-            payload.desktopAutoRelock?.let { on ->
-                DesktopLockStore.setAutoRelock(context, on)
             }
             payload.folderMotion?.let { spec ->
                 FolderMotionStore.restore(context, spec)

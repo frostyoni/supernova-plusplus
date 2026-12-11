@@ -24,15 +24,22 @@ data class DeviceProfile(
     // `prefs` on this profile's grid, dock and icon sizes: what a fresh
     // install on this screen starts with, and what Reset to default returns
     // to.
-    fun applyTo(prefs: LauncherPrefs): LauncherPrefs = prefs.copy(
-        gridCols = gridCols,
-        gridRows = gridRows,
-        dockCount = dockCount,
-        iconScale = iconScale,
-        dockIconScale = iconScale,
-        drawerIconScale = iconScale,
-        folderIconScale = iconScale
-    )
+    fun applyTo(prefs: LauncherPrefs): LauncherPrefs = prefs
+        .withDesktop {
+            copy(
+                gridCols = this@DeviceProfile.gridCols,
+                gridRows = this@DeviceProfile.gridRows,
+                iconScale = this@DeviceProfile.iconScale
+            )
+        }
+        .withDock {
+            copy(
+                dockCount = this@DeviceProfile.dockCount,
+                dockIconScale = this@DeviceProfile.iconScale
+            )
+        }
+        .withDrawer { copy(drawerIconScale = this@DeviceProfile.iconScale) }
+        .withFolder { copy(folderIconScale = this@DeviceProfile.iconScale) }
 
     companion object {
         // Material's width classes: compact (< 600dp) is a phone, medium

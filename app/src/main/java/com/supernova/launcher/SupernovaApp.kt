@@ -21,6 +21,7 @@ class SupernovaApp : Application() {
         Diagnostics.install(this)
         com.supernova.launcher.data.AnimationSpeedStore.init(this)
         com.supernova.launcher.data.StoreRecovery.install(this)
+        com.supernova.launcher.data.LauncherPreferences.migrateLegacyStores(this)
         applyStoredTheme()
         AppLanguage.install(this)
     }

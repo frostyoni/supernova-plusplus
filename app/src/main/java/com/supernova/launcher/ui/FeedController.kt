@@ -8,7 +8,6 @@ import android.view.animation.DecelerateInterpolator
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
-import com.supernova.launcher.data.BackdropStore
 import com.supernova.launcher.data.LaunchableApp
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.Pref
@@ -58,7 +57,7 @@ class FeedController(
     private val itemDragArmed: () -> Boolean = { false }
 ) {
 
-    // The wallpaper's blur behind the page (BackdropStore), following how far
+    // The wallpaper's blur behind the page (feedBgBlur), following how far
     // it is in. Set by the activity, which owns the window.
     var wallpaperBlur: WindowBlur.Source? = null
 
@@ -696,12 +695,12 @@ class FeedController(
 
     private fun applyStyle() {
         val prefs = viewModel.state.value.prefs
-        wallpaperBlur?.setStrength(BackdropStore.feedBlur(context))
+        wallpaperBlur?.setStrength(prefs.feedBgBlur)
         // The feed's bar wears the desktop bar's styling, so that is part of
         // the key: restyling the search bar never reached the feed's.
         val key = listOf(
             prefs.styleConfig, prefs.paletteSource, prefs.paletteSeed, prefs.accentColor, prefs.searchBarConfig,
-            prefs.feedBarButtons, prefs.themedIcons, BackdropStore.feedShade(context)
+            prefs.feedBarButtons, prefs.themedIcons, prefs.feedShadeColor
         )
         if (key == appliedStyle) return
         appliedStyle = key
@@ -712,7 +711,7 @@ class FeedController(
         // the embedded bar wears SEARCH_BAR and the cards the CARDS surface
         // (POPUP's colours until styled), keeping every color user-styleable
         // through the pickers.
-        val shade = shadeColor(context)
+        val shade = shadeColor(prefs)
         val paneText = paneTextColor(prefs, shade)
         pane.root.setBackgroundColor(shade)
         val cards = resolved.of(SurfaceId.CARDS)
@@ -770,7 +769,7 @@ class FeedController(
         private const val HALF_ALPHA = 0x80
         private const val OPAQUE = 0xFF000000.toInt()
 
-        fun shadeColor(context: android.content.Context): Int =
-            LabelStyler.parseColor(BackdropStore.feedShade(context), Pref.FEED_SHADE_DEFAULT)
+        fun shadeColor(prefs: LauncherPrefs): Int =
+            LabelStyler.parseColor(prefs.feedShadeColor, Pref.FEED_SHADE_DEFAULT)
     }
 }

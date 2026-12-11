@@ -7,7 +7,7 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.core.widget.ImageViewCompat
 import com.supernova.launcher.R
-import com.supernova.launcher.data.DesktopLockStore
+import com.supernova.launcher.data.Pref
 import com.supernova.launcher.databinding.ActivityLauncherBinding
 
 // Edit mode's sheet with the layout locked (#539): in place of the widgets,
@@ -32,7 +32,7 @@ class EditLockedPanel(
             true
         }
         binding.editLockedRelock.setOnCheckedChangeListener { _, on ->
-            DesktopLockStore.setAutoRelock(binding.root.context, on)
+            viewModel.set(Pref.desktopAutoRelock, on)
             showRelockSummary(on)
         }
     }
@@ -52,7 +52,7 @@ class EditLockedPanel(
         binding.editWidgetRecycler.isVisible = !locked
         if (!locked) return
         binding.editWidgetNoMatches.isVisible = false
-        val relock = DesktopLockStore.autoRelock(binding.root.context)
+        val relock = viewModel.state.value.prefs.desktopAutoRelock
         binding.editLockedRelock.isChecked = relock
         showRelockSummary(relock)
     }

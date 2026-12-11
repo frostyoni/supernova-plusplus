@@ -16,7 +16,6 @@ import androidx.core.widget.ImageViewCompat
 import androidx.core.widget.doAfterTextChanged
 import com.supernova.launcher.R
 import com.supernova.launcher.data.LaunchableApp
-import com.supernova.launcher.data.SearchRecentsStore
 import com.supernova.launcher.databinding.ActivityLauncherBinding
 import com.supernova.launcher.databinding.ViewSearchOverlayBinding
 import com.supernova.launcher.runLogged
@@ -740,7 +739,7 @@ class SearchController(
         val prefs = viewModel.state.value.prefs
         // Each list has its own switch (#368, #509); the store keeps the
         // queries, so turning Recent searches back on brings them back.
-        val frequent = if (SearchRecentsStore.showsRecentApps(binding.root.context)) {
+        val frequent = if (prefs.searchRecentApps) {
             viewModel.recentApps(gridColumns())
         } else {
             emptyList()

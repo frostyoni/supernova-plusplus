@@ -10,12 +10,17 @@ import org.junit.Test
 class SystemBarIconsTest {
     @Test
     fun navButtonsCanFollowTheStatusBarChoice() {
-        val prefs = LauncherPrefs(
-            darkStatusIcons = StatusBarIcons.WALLPAPER,
-            navBarButtons = NavBarButtons.STATUS_BAR
-        )
+        val prefs = LauncherPrefs().withAppearance {
+            copy(
+                darkStatusIcons = StatusBarIcons.WALLPAPER,
+                navBarButtons = NavBarButtons.STATUS_BAR
+            )
+        }
         assertEquals(StatusBarIcons.WALLPAPER, SystemBarIcons.navChoice(prefs))
-        assertEquals(StatusBarIcons.DARK, SystemBarIcons.navChoice(prefs.copy(navBarButtons = NavBarButtons.DARK)))
+        assertEquals(
+            StatusBarIcons.DARK,
+            SystemBarIcons.navChoice(prefs.withAppearance { copy(navBarButtons = NavBarButtons.DARK) })
+        )
     }
 
     @Test

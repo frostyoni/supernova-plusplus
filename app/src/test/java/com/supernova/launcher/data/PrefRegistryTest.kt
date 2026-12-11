@@ -83,14 +83,17 @@ class PrefRegistryTest {
         assertEquals("a name this build doesn't know is the default", LauncherPrefs().iconShape, read.iconShape)
 
         val written = mutablePreferencesOf()
-        LauncherPreferences.writeAll(written, LauncherPrefs(scrollEffect = ScrollEffect.CUBE))
+        LauncherPreferences.writeAll(written, LauncherPrefs().withDesktop { copy(scrollEffect = ScrollEffect.CUBE) })
         assertEquals("CUBE", written[Pref.scrollEffect.key])
     }
 
     @Test
     fun `a backup holds enum settings by name and restores one it doesn't know as the default`() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-        val encoded = json.encodeToString(LauncherPrefs.serializer(), LauncherPrefs(drawerSort = DrawerSort.MOST_USED))
+        val encoded = json.encodeToString(
+            LauncherPrefs.serializer(),
+            LauncherPrefs().withDrawer { copy(drawerSort = DrawerSort.MOST_USED) }
+        )
         assertTrue(encoded, "\"drawerSort\":\"MOST_USED\"" in encoded)
         assertTrue(encoded, "\"lockMethod\":\"ACCESSIBILITY\"" in encoded)
 
@@ -123,7 +126,10 @@ class PrefRegistryTest {
         assertEquals(2f, read.iconScale)
 
         val written = mutablePreferencesOf()
-        LauncherPreferences.writeAll(written, LauncherPrefs(gridRows = 1, feedShortcutRows = 9))
+        LauncherPreferences.writeAll(
+            written,
+            LauncherPrefs().withDesktop { copy(gridRows = 1) }.withFeed { copy(feedShortcutRows = 9) }
+        )
         assertEquals(2, written[Pref.gridRows.key])
         assertEquals(3, written[Pref.feedShortcutRows.key])
     }

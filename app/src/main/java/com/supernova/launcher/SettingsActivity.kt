@@ -826,16 +826,6 @@ class SettingsActivity : AppCompatActivity() {
                     }
                 }
                 launch {
-                    com.supernova.launcher.data.BackdropStore.changes.drop(1).collect {
-                        adapter.refreshValues()
-                    }
-                }
-                launch {
-                    com.supernova.launcher.data.DrawerLandscapeStore.changes.drop(1).collect {
-                        adapter.refreshValues()
-                    }
-                }
-                launch {
                     com.supernova.launcher.data.ScrubbedTimelineStore.changes.drop(1).collect {
                         adapter.refreshValues()
                     }
@@ -2049,11 +2039,9 @@ class SettingsActivity : AppCompatActivity() {
     private fun showDrawerGridDialog() {
         val dialogBinding = DialogDesktopGridBinding.inflate(layoutInflater)
         val prefs = viewModel.state.value.prefs
-        val landRows = com.supernova.launcher.data.DrawerLandscapeStore.rows(this)
-        val landCols = com.supernova.launcher.data.DrawerLandscapeStore.columns(this)
         // [rows, columns] per orientation.
         val portrait = intArrayOf(prefs.drawerRows, prefs.drawerColumns)
-        val landscape = intArrayOf(landRows, landCols)
+        val landscape = intArrayOf(prefs.drawerRowsLand, prefs.drawerColumnsLand)
         val sidewaysNow = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         var editing = if (sidewaysNow) landscape else portrait
         dialogBinding.gridPreview.cellColor = (0x30 shl 24) or (getColor(R.color.textPrimary) and 0xFFFFFF)
@@ -2071,10 +2059,10 @@ class SettingsActivity : AppCompatActivity() {
             dialogBinding.gridNote.text = drawerGridNote(sideways)
         }
         val mostRows = maxOf(
-            com.supernova.launcher.data.GridLimits.drawerRows(prefs), prefs.drawerRows, landRows
+            com.supernova.launcher.data.GridLimits.drawerRows(prefs), prefs.drawerRows, prefs.drawerRowsLand
         )
         val mostCols = maxOf(
-            com.supernova.launcher.data.GridLimits.drawerColumns(prefs), prefs.drawerColumns, landCols
+            com.supernova.launcher.data.GridLimits.drawerColumns(prefs), prefs.drawerColumns, prefs.drawerColumnsLand
         )
         fun nudge(index: Int, delta: Int, most: Int): Boolean {
             val current = editing[index]
@@ -2105,7 +2093,8 @@ class SettingsActivity : AppCompatActivity() {
             .setPositiveButton(R.string.ok) { _, _ ->
                 viewModel.set(Pref.drawerRows, portrait[0])
                 viewModel.set(Pref.drawerColumns, portrait[1])
-                com.supernova.launcher.data.DrawerLandscapeStore.set(this, landscape[0], landscape[1])
+                viewModel.set(Pref.drawerRowsLand, landscape[0])
+                viewModel.set(Pref.drawerColumnsLand, landscape[1])
             }
             .setNegativeButton(R.string.cancel, null)
             .show()

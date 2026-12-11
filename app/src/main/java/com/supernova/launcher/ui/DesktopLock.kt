@@ -6,7 +6,6 @@ import android.view.View
 import android.widget.Toast
 import com.google.android.material.snackbar.Snackbar
 import com.supernova.launcher.R
-import com.supernova.launcher.data.DesktopLockStore
 import com.supernova.launcher.data.Pref
 
 // Lock layout: nothing on the home screen is added, moved, removed or
@@ -52,7 +51,7 @@ object DesktopLock {
     // Unlocks for a change made now; true when Relock automatically will
     // lock it again.
     fun unlock(viewModel: LauncherViewModel): Boolean {
-        val relocks = DesktopLockStore.autoRelock(viewModel.getApplication())
+        val relocks = viewModel.state.value.prefs.desktopAutoRelock
         viewModel.set(Pref.desktopLocked, false)
         relockPending = relocks
         return relocks

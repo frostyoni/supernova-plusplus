@@ -106,7 +106,7 @@ class LayoutConverterTest {
 
     @Test
     fun gridGrowsToHoldWhatAnUnstatedOneHeld() {
-        val base = LauncherPrefs(gridCols = 5, gridRows = 6)
+        val base = LauncherPrefs().withDesktop { copy(gridCols = 5, gridRows = 6) }
         val result = convert(listOf(app(1, "com.a/.A", x = 6f, y = 7f)), base = base)
         assertEquals(7, result.prefs.gridCols)
         assertEquals(8, result.prefs.gridRows)
@@ -149,7 +149,7 @@ class LayoutConverterTest {
                 ForeignItem(5, ForeignKind.WIDGET, ForeignPlace.DOCK, x = 1f, widgetProvider = "com.w/com.w.P")
             ),
             ForeignGrid(dockSlots = 5),
-            LauncherPrefs(dockEnabled = false)
+            LauncherPrefs().withDock { copy(dockEnabled = false) }
         )
         val ranks = result.items.associate { it.packageName to it.rank }
         assertEquals(mapOf("com.a" to 0, "com.b" to 4, "com.c" to 7, "com.d" to 3), ranks)
@@ -259,12 +259,16 @@ class LayoutConverterTest {
 
     @Test
     fun otherSettingsStayAsTheyWere() {
-        val base = LauncherPrefs(iconScale = 1.3f, drawerColumns = 4, folderColumns = 3, showLabels = false)
+        val base = LauncherPrefs()
+            .withDesktop { copy(iconScale = 1.3f, showLabels = false) }
+            .withDrawer { copy(drawerColumns = 4) }
+            .withFolder { copy(folderColumns = 3) }
         val grid = ForeignGrid(drawerCols = 6, drawerRows = 7, drawerColsLand = 10, drawerRowsLand = 4)
         val result = convert(listOf(app(1, "com.a/.A")), grid, base)
-        assertEquals(base.copy(drawerColumns = 6, drawerRows = 7), result.prefs)
-        assertEquals(4, result.drawerRowsLand)
-        assertEquals(10, result.drawerColumnsLand)
+        assertEquals(
+            base.withDrawer { copy(drawerColumns = 6, drawerRows = 7, drawerColumnsLand = 10, drawerRowsLand = 4) },
+            result.prefs
+        )
     }
 
     @Test

@@ -2812,18 +2812,12 @@ class DrawerController(
         if (tabSwipeable()) peekList ?: newTabPeek()
     }
 
-    // Called when returning from Settings so store-backed drawer settings
-    // (DrawerLandscapeStore) re-run applyStyle without a LauncherPrefs change.
-    fun refreshStyle() = applyStyle(viewModel.state.value.prefs)
-
     // Reconfigures layout manager, cell sizing, background, and scrubber when
     // the drawer-affecting prefs change; guarded so emissions are cheap.
     private fun applyStyle(prefs: LauncherPrefs) {
-        val landCols = com.supernova.launcher.data.DrawerLandscapeStore.columns(context)
-        val landRows = com.supernova.launcher.data.DrawerLandscapeStore.rows(context)
         val key = listOf(
             prefs.drawerStyle, prefs.drawerColumns, prefs.drawerRows,
-            landCols, landRows,
+            prefs.drawerColumnsLand, prefs.drawerRowsLand,
             prefs.drawerBgOpacity,
             prefs.drawerFastScroller, prefs.drawerBgColor,
             prefs.styleConfig, prefs.paletteSource, prefs.paletteSeed, prefs.themedIcons,
@@ -3173,8 +3167,7 @@ class DrawerController(
     // as wide, so it keeps the cell the size it has in portrait. With no
     // count set at all, both orientations derive from the available width.
     private fun columnCount(prefs: LauncherPrefs): Int {
-        val landCols = com.supernova.launcher.data.DrawerLandscapeStore.columns(context)
-        if (isLandscape() && landCols > 0) return landCols
+        if (isLandscape() && prefs.drawerColumnsLand > 0) return prefs.drawerColumnsLand
         val metrics = context.resources.displayMetrics
         // The automatic cell grows with the icon it has to hold, and starts
         // wider on a tablet: ten 48dp icons across a 10" screen is a contact
@@ -3235,12 +3228,12 @@ class DrawerController(
 
     // A landscape row count the user set (#472), used as it is, unlike the
     // portrait count standing in for it.
-    private fun landRowsSet(): Boolean =
-        isLandscape() && com.supernova.launcher.data.DrawerLandscapeStore.rows(context) > 0
+    private fun landRowsSet(prefs: LauncherPrefs): Boolean =
+        isLandscape() && prefs.drawerRowsLand > 0
 
     // The row count set for the current window; 0 for Auto.
     private fun setRows(prefs: LauncherPrefs): Int =
-        if (landRowsSet()) com.supernova.launcher.data.DrawerLandscapeStore.rows(context) else prefs.drawerRows
+        if (landRowsSet(prefs)) prefs.drawerRowsLand else prefs.drawerRows
 
     // The window rotated or was resized under a live drawer. Column counts,
     // page cuts and inset padding are all measured against it, and none of
@@ -3495,7 +3488,7 @@ class DrawerController(
         val content = measured?.get(0) ?: 0
         val compact = measured?.get(1) ?: 0
         // A portrait count standing in for landscape keeps the floor.
-        val floored = isLandscape() && !landRowsSet()
+        val floored = isLandscape() && !landRowsSet(prefs)
         val rowHeight = if (measured == null) 0 else DrawerTileFit.rowHeight(height, rows, compact, floored)
         if (rowHeight == adapter.tileHeightPx && content == adapter.tileContentPx &&
             compact == adapter.tileCompactPx
@@ -3550,7 +3543,7 @@ class DrawerController(
         val rowHeight = minTileHeightPx(prefs)
         // The pager's bottom padding keeps the navigation bar's strip.
         val fits = ((pager.height - pager.paddingTop - pager.paddingBottom) / rowHeight).coerceAtLeast(2)
-        if (landRowsSet()) return minOf(com.supernova.launcher.data.DrawerLandscapeStore.rows(context), fits)
+        if (landRowsSet(prefs)) return minOf(prefs.drawerRowsLand, fits)
         return prefs.drawerRows.takeIf { it > 0 }
             ?.let { if (isLandscape()) minOf(it, fits) else it }
             ?: fits.coerceAtLeast(3)

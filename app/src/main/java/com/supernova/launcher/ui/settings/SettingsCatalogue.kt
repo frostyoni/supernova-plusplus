@@ -443,7 +443,7 @@ object SettingsCatalogue {
                     get = { (it.iconScale * 100f).roundToInt() },
                     set = { viewModel.set(Pref.iconScale, it / 100f) },
                     display = { context.getString(R.string.opacity_percent, it) },
-                    preview = { p, v -> p.copy(iconScale = v / 100f) },
+                    preview = { p, v -> p.withDesktop { copy(iconScale = v / 100f) } },
                     note = { fitHint.desktop(it) }
                 ),
                 SettingItem.LabelGroup(
@@ -464,7 +464,7 @@ object SettingsCatalogue {
                     setShadow = { viewModel.set(Pref.labelShadow, it) },
                     singleLine = { it.labelSingleLine },
                     setSingleLine = { viewModel.set(Pref.labelSingleLine, it) },
-                    previewSize = { p, v -> p.copy(labelSize = v) },
+                    previewSize = { p, v -> p.withDesktop { copy(labelSize = v) } },
                     searchTitles = listOf(
                         R.string.show_labels, R.string.label_size, R.string.label_font,
                         R.string.label_shadow, R.string.label_single_line
@@ -776,7 +776,7 @@ object SettingsCatalogue {
                     get = { it.dockCount },
                     set = { viewModel.set(Pref.dockCount, it) },
                     display = { it.toString() },
-                    preview = { p, v -> p.copy(dockCount = v) }
+                    preview = { p, v -> p.withDock { copy(dockCount = v) } }
                 ).waitsOn(R.string.dock_enabled, dockOff),
                 SettingItem.Toggle(
                     R.string.dock_suggestions,
@@ -812,8 +812,8 @@ object SettingsCatalogue {
                     R.string.dock_bg_blur,
                     min = 0, max = Pref.BG_BLUR_MAX,
                     step = 5,
-                    get = { com.supernova.launcher.data.BackdropStore.dockBlur(context) },
-                    set = { com.supernova.launcher.data.BackdropStore.setDockBlur(context, it) },
+                    get = { it.dockBgBlur },
+                    set = { viewModel.set(Pref.dockBgBlur, it) },
                     display = {
                         if (it == 0) context.getString(R.string.mode_off)
                         else context.getString(R.string.opacity_percent, it)
@@ -847,10 +847,12 @@ object SettingsCatalogue {
                     },
                     display = { context.getString(R.string.padding_dp_value, it) },
                     preview = { p, v ->
-                        p.copy(
-                            dockBgRadius = v,
-                            dockBgStyle = if (p.dockBgStyle == DockBgStyle.SQUARE) DockBgStyle.ROUNDED else p.dockBgStyle
-                        )
+                        p.withDock {
+                            copy(
+                                dockBgRadius = v,
+                                dockBgStyle = if (dockBgStyle == DockBgStyle.SQUARE) DockBgStyle.ROUNDED else dockBgStyle
+                            )
+                        }
                     }
                 ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
                 // The Liquid style's optics: tint, bend, blur, light and what
@@ -871,49 +873,49 @@ object SettingsCatalogue {
                     get = { it.glassThickness },
                     set = { viewModel.set(Pref.glassThickness, it) },
                     display = { context.getString(R.string.padding_dp_value, it) },
-                    preview = { p, v -> p.copy(glassThickness = v) }
+                    preview = { p, v -> p.withAppearance { copy(glassThickness = v) } }
                 ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
                 SettingItem.Slider(
                     R.string.glass_blur, min = 2, max = 24,
                     get = { it.glassBlur },
                     set = { viewModel.set(Pref.glassBlur, it) },
                     display = { context.getString(R.string.padding_dp_value, it) },
-                    preview = { p, v -> p.copy(glassBlur = v) }
+                    preview = { p, v -> p.withAppearance { copy(glassBlur = v) } }
                 ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
                 SettingItem.Slider(
                     R.string.glass_density, min = 0, max = 100, step = 5,
                     get = { it.glassDensity },
                     set = { viewModel.set(Pref.glassDensity, it) },
                     display = { context.getString(R.string.opacity_percent, it) },
-                    preview = { p, v -> p.copy(glassDensity = v) }
+                    preview = { p, v -> p.withAppearance { copy(glassDensity = v) } }
                 ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
                 SettingItem.Slider(
                     R.string.glass_specular, min = 0, max = 100, step = 5,
                     get = { it.glassSpecular },
                     set = { viewModel.set(Pref.glassSpecular, it) },
                     display = { context.getString(R.string.opacity_percent, it) },
-                    preview = { p, v -> p.copy(glassSpecular = v) }
+                    preview = { p, v -> p.withAppearance { copy(glassSpecular = v) } }
                 ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
                 SettingItem.Slider(
                     R.string.glass_fresnel, min = 0, max = 100, step = 5,
                     get = { it.glassFresnel },
                     set = { viewModel.set(Pref.glassFresnel, it) },
                     display = { context.getString(R.string.opacity_percent, it) },
-                    preview = { p, v -> p.copy(glassFresnel = v) }
+                    preview = { p, v -> p.withAppearance { copy(glassFresnel = v) } }
                 ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
                 SettingItem.Slider(
                     R.string.glass_dispersion, min = 0, max = 8,
                     get = { it.glassDispersion },
                     set = { viewModel.set(Pref.glassDispersion, it) },
                     display = { context.getString(R.string.padding_dp_value, it) },
-                    preview = { p, v -> p.copy(glassDispersion = v) }
+                    preview = { p, v -> p.withAppearance { copy(glassDispersion = v) } }
                 ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
                 SettingItem.Slider(
                     R.string.glass_light, min = 0, max = 360, step = 15,
                     get = { it.glassLight },
                     set = { viewModel.set(Pref.glassLight, it) },
                     display = { context.getString(R.string.glass_degrees_value, it) },
-                    preview = { p, v -> p.copy(glassLight = v) }
+                    preview = { p, v -> p.withAppearance { copy(glassLight = v) } }
                 ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
                 SettingItem.Toggle(
                     R.string.dock_bg_behind_nav,
@@ -941,7 +943,7 @@ object SettingsCatalogue {
                     get = { (it.dockIconScale * 100f).roundToInt() },
                     set = { viewModel.set(Pref.dockIconScale, it / 100f) },
                     display = { context.getString(R.string.opacity_percent, it) },
-                    preview = { p, v -> p.copy(dockIconScale = v / 100f) }
+                    preview = { p, v -> p.withDock { copy(dockIconScale = v / 100f) } }
                 ).hiddenWhen { needsOff(R.string.dock_match_desktop, it.dockMatchDesktop) }
                     .waitsOn(R.string.dock_enabled, dockOff).nested(),
                 SettingItem.Toggle(
@@ -1066,14 +1068,12 @@ object SettingsCatalogue {
                             cols.takeIf { it > 0 }?.toString() ?: auto
                         )
                         val portrait = grid(prefs.drawerRows, prefs.drawerColumns)
-                        val landRows = com.supernova.launcher.data.DrawerLandscapeStore.rows(context)
-                        val landCols = com.supernova.launcher.data.DrawerLandscapeStore.columns(context)
                         // The landscape grid (#472) shows once it is set.
-                        if (landRows > 0 || landCols > 0) {
+                        if (prefs.drawerRowsLand > 0 || prefs.drawerColumnsLand > 0) {
                             context.getString(
                                 R.string.drawer_grid_value_land,
                                 portrait,
-                                grid(landRows, landCols)
+                                grid(prefs.drawerRowsLand, prefs.drawerColumnsLand)
                             )
                         } else {
                             portrait
@@ -1156,7 +1156,7 @@ object SettingsCatalogue {
                     get = { (it.drawerIconScale * 100f).roundToInt() },
                     set = { viewModel.set(Pref.drawerIconScale, it / 100f) },
                     display = { context.getString(R.string.opacity_percent, it) },
-                    preview = { p, v -> p.copy(drawerIconScale = v / 100f) },
+                    preview = { p, v -> p.withDrawer { copy(drawerIconScale = v / 100f) } },
                     note = { fitHint.drawer(it) }
                 ).hiddenWhen { needsOff(R.string.dock_match_desktop, it.drawerMatchDesktop) }.nested(),
                 SettingItem.Slider(
@@ -1166,7 +1166,7 @@ object SettingsCatalogue {
                     get = { it.drawerPaddingH },
                     set = { viewModel.set(Pref.drawerPaddingH, it) },
                     display = { context.getString(R.string.padding_dp_value, it) },
-                    preview = { p, v -> p.copy(drawerPaddingH = v) }
+                    preview = { p, v -> p.withDrawer { copy(drawerPaddingH = v) } }
                 ),
                 SettingItem.Slider(
                     R.string.drawer_padding_v,
@@ -1197,7 +1197,7 @@ object SettingsCatalogue {
                         if (it == 0) context.getString(R.string.mode_off)
                         else context.getString(R.string.opacity_percent, it)
                     },
-                    preview = { p, v -> p.copy(drawerBgBlur = v) },
+                    preview = { p, v -> p.withDrawer { copy(drawerBgBlur = v) } },
                     visibleIf = { com.supernova.launcher.ui.WindowBlur.isSupported(context) }
                 ).waitsOn(R.string.drawer_bg_opacity) { SurfaceOpacity.isOpaque(it, SurfaceId.DRAWER) },
                 SettingItem.Toggle(
@@ -1551,8 +1551,8 @@ object SettingsCatalogue {
                 ),
                 SettingItem.Toggle(
                     R.string.search_recent_apps,
-                    get = { com.supernova.launcher.data.SearchRecentsStore.showsRecentApps(context) },
-                    set = { com.supernova.launcher.data.SearchRecentsStore.setShowsRecentApps(context, it) }
+                    get = { it.searchRecentApps },
+                    set = { viewModel.set(Pref.searchRecentApps, it) }
                 ),
                 SettingItem.Toggle(
                     R.string.search_contact_cards,
@@ -1699,8 +1699,8 @@ object SettingsCatalogue {
                         R.string.feed_bg_blur,
                         min = 0, max = Pref.BG_BLUR_MAX,
                         step = 5,
-                        get = { com.supernova.launcher.data.BackdropStore.feedBlur(context) },
-                        set = { com.supernova.launcher.data.BackdropStore.setFeedBlur(context, it) },
+                        get = { it.feedBgBlur },
+                        set = { viewModel.set(Pref.feedBgBlur, it) },
                         display = {
                             if (it == 0) context.getString(R.string.mode_off)
                             else context.getString(R.string.opacity_percent, it)
@@ -1713,20 +1713,16 @@ object SettingsCatalogue {
                 add(
                     SettingItem.Row(
                         R.string.feed_shade_color,
-                        subtitle = {
-                            colorLabel(context, com.supernova.launcher.data.BackdropStore.feedShade(context), Pref.FEED_SHADE_DEFAULT)
-                        },
+                        subtitle = { colorLabel(context, it.feedShadeColor, Pref.FEED_SHADE_DEFAULT) },
                         onClick = {
                             actions.pickColor(
                                 R.string.feed_shade_color,
-                                com.supernova.launcher.data.BackdropStore.feedShade(context),
+                                viewModel.state.value.prefs.feedShadeColor,
                                 Pref.FEED_SHADE_DEFAULT,
                                 Pref.FEED_SHADE_STEP
-                            ) { com.supernova.launcher.data.BackdropStore.setFeedShade(context, it) }
+                            ) { viewModel.set(Pref.feedShadeColor, it) }
                         },
-                        look = SettingItem.RowLook(
-                            swatch = { swatchOf(com.supernova.launcher.data.BackdropStore.feedShade(context)) }
-                        )
+                        look = SettingItem.RowLook(swatch = { swatchOf(it.feedShadeColor) })
                     ).waitsOn(R.string.feed_enabled, feedOff)
                 )
                 // The feed bar's own buttons; gone with the bar.
@@ -1858,7 +1854,7 @@ object SettingsCatalogue {
                     get = { (it.folderIconScale * 100f).roundToInt() },
                     set = { viewModel.set(Pref.folderIconScale, it / 100f) },
                     display = { context.getString(R.string.opacity_percent, it) },
-                    preview = { p, v -> p.copy(folderIconScale = v / 100f) }
+                    preview = { p, v -> p.withFolder { copy(folderIconScale = v / 100f) } }
                 ).hiddenWhen { needsOff(R.string.dock_match_desktop, it.folderMatchDesktop) }.nested(),
                 SettingItem.Toggle(
                     R.string.folder_labels,
@@ -1910,11 +1906,13 @@ object SettingsCatalogue {
                     preview = { p, v ->
                         val config = com.supernova.launcher.ui.theme.StyleConfig.decode(p.styleConfig)
                         val folder = com.supernova.launcher.ui.theme.SurfaceId.FOLDER
-                        p.copy(
-                            styleConfig = config.with(
-                                folder, config.styleFor(folder).copy(cornerRadii = List(4) { v.toFloat() })
-                            ).encode()
-                        )
+                        p.withAppearance {
+                            copy(
+                                styleConfig = config.with(
+                                    folder, config.styleFor(folder).copy(cornerRadii = List(4) { v.toFloat() })
+                                ).encode()
+                            )
+                        }
                     }
                 ),
                 rows.choice(
@@ -2086,7 +2084,7 @@ object SettingsCatalogue {
                         com.supernova.launcher.data.FolderMotionStore.clear(context)
                     },
                     display = { context.getString(R.string.percent_value, it) },
-                    preview = { p, v -> p.copy(nestedFolderZoom = v) }
+                    preview = { p, v -> p.withFolder { copy(nestedFolderZoom = v) } }
                 ),
                 SettingItem.Slider(
                     R.string.folder_nested_dim,
@@ -2097,7 +2095,7 @@ object SettingsCatalogue {
                         com.supernova.launcher.data.FolderMotionStore.clear(context)
                     },
                     display = { context.getString(R.string.percent_value, it) },
-                    preview = { p, v -> p.copy(nestedFolderDim = v) }
+                    preview = { p, v -> p.withFolder { copy(nestedFolderDim = v) } }
                 ),
                 SettingItem.Slider(
                     R.string.folder_nested_tilt,
@@ -2108,7 +2106,7 @@ object SettingsCatalogue {
                         com.supernova.launcher.data.FolderMotionStore.clear(context)
                     },
                     display = { context.getString(R.string.degree_value, it) },
-                    preview = { p, v -> p.copy(nestedFolderTilt = v) }
+                    preview = { p, v -> p.withFolder { copy(nestedFolderTilt = v) } }
                 ),
                 SettingItem.Slider(
                     R.string.folder_nested_blur,
@@ -2119,7 +2117,7 @@ object SettingsCatalogue {
                         com.supernova.launcher.data.FolderMotionStore.clear(context)
                     },
                     display = { context.getString(R.string.padding_dp_value, it) },
-                    preview = { p, v -> p.copy(nestedFolderBlur = v) }
+                    preview = { p, v -> p.withFolder { copy(nestedFolderBlur = v) } }
                 )
             )
         ),
@@ -2330,7 +2328,7 @@ object SettingsCatalogue {
                     get = { it.badgeCornerRadius },
                     set = { viewModel.set(Pref.badgeCornerRadius, it) },
                     display = { context.getString(R.string.opacity_percent, it) },
-                    preview = { prefs, value -> prefs.copy(badgeCornerRadius = value) }
+                    preview = { prefs, value -> prefs.withAppearance { copy(badgeCornerRadius = value) } }
                 ).hiddenWhen {
                     dependsOn(R.string.badge_style, BadgeStyle.effective(it) != BadgeStyle.NUMERIC)
                 }.waitsOn(R.string.badges, badgesOff),
@@ -2356,7 +2354,7 @@ object SettingsCatalogue {
                     get = { (it.badgeScale * 100f).roundToInt() },
                     set = { viewModel.set(Pref.badgeScale, it / 100f) },
                     display = { context.getString(R.string.opacity_percent, it) },
-                    preview = { p, v -> p.copy(badgeScale = v / 100f) }
+                    preview = { p, v -> p.withAppearance { copy(badgeScale = v / 100f) } }
                 ).waitsOn(R.string.badges, badgesOff),
                 // Test notification badge: a badge to look at without
                 // waiting for a message.
@@ -3019,7 +3017,7 @@ internal object SearchBarPrefs {
         change: (DesktopSearchBarConfig) -> DesktopSearchBarConfig
     ): LauncherPrefs {
         val full = SearchBarConfig.decode(prefs.searchBarConfig)
-        return prefs.copy(searchBarConfig = full.copy(desktop = change(full.desktop)).encode())
+        return prefs.withSearch { copy(searchBarConfig = full.copy(desktop = change(full.desktop)).encode()) }
     }
 
     fun drawerBar(prefs: LauncherPrefs): DrawerSearchBarConfig =
@@ -3034,7 +3032,7 @@ internal object SearchBarPrefs {
         change: (DrawerSearchBarConfig) -> DrawerSearchBarConfig
     ): LauncherPrefs {
         val full = SearchBarConfig.decode(prefs.searchBarConfig)
-        return prefs.copy(searchBarConfig = full.copy(drawer = change(full.drawer)).encode())
+        return prefs.withSearch { copy(searchBarConfig = full.copy(drawer = change(full.drawer)).encode()) }
     }
 
 }

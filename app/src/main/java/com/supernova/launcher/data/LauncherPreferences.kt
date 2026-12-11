@@ -70,6 +70,39 @@ class LauncherPreferences(private val context: Context) {
             return decode(target)
         }
 
+        // One-time migration for the seven settings that lived in standalone
+        // SharedPreferences stores on vc 28/29 before LauncherPrefs was split.
+        fun migrateLegacyStores(context: Context) {
+            val app = context.applicationContext
+            val writes = mutableListOf<PrefWrite<*>>()
+            val toClear = mutableListOf<android.content.SharedPreferences>()
+            fun sp(name: String) = app.getSharedPreferences(name, Context.MODE_PRIVATE)
+            sp("backdrop").takeIf { it.all.isNotEmpty() }?.let { p ->
+                if (p.contains("feed_bg_blur")) writes += PrefWrite(Pref.feedBgBlur, p.getInt("feed_bg_blur", 0))
+                if (p.contains("feed_shade_color")) writes += PrefWrite(Pref.feedShadeColor, p.getString("feed_shade_color", "").orEmpty())
+                if (p.contains("dock_bg_blur")) writes += PrefWrite(Pref.dockBgBlur, p.getInt("dock_bg_blur", 0))
+                toClear += p
+            }
+            sp("desktop_lock").takeIf { it.all.isNotEmpty() }?.let { p ->
+                if (p.contains("auto_relock")) writes += PrefWrite(Pref.desktopAutoRelock, p.getBoolean("auto_relock", true))
+                toClear += p
+            }
+            sp("drawer_landscape").takeIf { it.all.isNotEmpty() }?.let { p ->
+                if (p.contains("drawer_rows_land")) writes += PrefWrite(Pref.drawerRowsLand, p.getInt("drawer_rows_land", 0))
+                if (p.contains("drawer_columns_land")) writes += PrefWrite(Pref.drawerColumnsLand, p.getInt("drawer_columns_land", 0))
+                toClear += p
+            }
+            sp("search_recents").takeIf { it.all.isNotEmpty() }?.let { p ->
+                if (p.contains("recent_apps")) writes += PrefWrite(Pref.searchRecentApps, p.getBoolean("recent_apps", true))
+                toClear += p
+            }
+            if (toClear.isEmpty()) return
+            kotlinx.coroutines.runBlocking {
+                if (writes.isNotEmpty()) LauncherPreferences(app).setAll(writes)
+            }
+            toClear.forEach { it.edit().clear().apply() }
+        }
+
         // The stored drawer groups once a smart-folder regeneration lands:
         // the user's own groups as they were, plus the generated folders.
         fun withSmartGroups(stored: Set<String>, generated: List<DrawerGroup>, dismissed: Set<String>): Set<String> {

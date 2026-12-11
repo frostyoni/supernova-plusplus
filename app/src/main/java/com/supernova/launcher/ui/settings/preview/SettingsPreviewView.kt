@@ -930,7 +930,7 @@ class SettingsPreviewView @JvmOverloads constructor(
             }
         }
         val radius = when (prefs.dockBgStyle) {
-            DockBgStyle.NONE -> return null
+            DockBgStyle.NONE, DockBgStyle.LIQUID -> return null
             DockBgStyle.ROUNDED -> dp(prefs.dockBgRadius).toFloat()
             DockBgStyle.SQUARE -> 0f
         }
