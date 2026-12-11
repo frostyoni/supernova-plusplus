@@ -320,13 +320,45 @@ class FolderPopup(private val context: Context) {
         var openScale = 0.3f
         var closing = false
         var activeMotionAnimator: android.animation.ValueAnimator? = null
-        fun animateClose() {
+        val scrubbed = animate && com.supernova.launcher.data.ScrubbedTimelineStore.isEnabled(context)
+        val folderSpring = TimelineSpring.Runner()
+        var motionProgress = 0f
+
+        fun applyFolderProgress(card: View, p: Float) {
+            val clamped = p.coerceIn(0f, 1f)
+            motionProgress = clamped
+            binding.root.alpha = clamped
+            if (resolvedMotion != null) {
+                applyMotionFrame(card, clamped)
+            } else {
+                val s = openScale + (1f - openScale) * clamped
+                card.scaleX = s
+                card.scaleY = s
+                card.translationY = restingY
+            }
+        }
+
+        fun animateClose(initialVelocity: Float = 0f) {
             if (closing) return
             closing = true
             onClosing?.invoke()
             activeMotionAnimator?.cancel()
+            val live = folderSpring.cancel()
             if (!animate) {
                 popup.dismiss()
+                return
+            }
+            if (scrubbed) {
+                val startVal = motionProgress.coerceIn(0f, 1f)
+                val startVel = if (initialVelocity != 0f) initialVelocity else live.velocity
+                folderSpring.start(
+                    initialValue = startVal,
+                    initialVelocity = startVel,
+                    target = 0f,
+                    speed = speed,
+                    onUpdate = { applyFolderProgress(binding.folderCard, it) },
+                    onSettled = { popup.dismiss() }
+                )
                 return
             }
             val duration = if (resolvedMotion != null && resolvedMotion.durationMs > 0) {
@@ -362,7 +394,76 @@ class FolderPopup(private val context: Context) {
                 .withEndAction { popup.dismiss() }
                 .start()
         }
-        binding.folderScrim.setOnClickListener { animateClose() }
+        if (scrubbed) {
+            val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+            var downY = 0f
+            var downX = 0f
+            var dragging = false
+            var tracker: android.view.VelocityTracker? = null
+            binding.folderScrim.setOnTouchListener { v, ev ->
+                if (closing) return@setOnTouchListener false
+                val scrubDist = (binding.folderCard.height.takeIf { it > 0 } ?: context.dp(240)).toFloat()
+                when (ev.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downX = ev.rawX
+                        downY = ev.rawY
+                        dragging = false
+                        tracker?.recycle()
+                        tracker = android.view.VelocityTracker.obtain().also { it.addMovement(ev) }
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        tracker?.addMovement(ev)
+                        val dy = ev.rawY - downY
+                        val dx = ev.rawX - downX
+                        if (!dragging && dy > touchSlop && dy > kotlin.math.abs(dx)) {
+                            dragging = true
+                            folderSpring.cancel()
+                        }
+                        if (dragging) {
+                            val p = (1f - dy / scrubDist).coerceIn(0f, 1f)
+                            applyFolderProgress(binding.folderCard, p)
+                        }
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        val velY = tracker?.let {
+                            it.computeCurrentVelocity(1000)
+                            it.yVelocity
+                        } ?: 0f
+                        tracker?.recycle()
+                        tracker = null
+                        if (!dragging) {
+                            if (ev.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                                v.performClick()
+                                animateClose()
+                            }
+                        } else {
+                            dragging = false
+                            val velProgress = -velY / scrubDist
+                            val stayOpen = TimelineSpring.shouldFinishOpen(
+                                motionProgress, velProgress, cancelled = false
+                            )
+                            if (stayOpen) {
+                                folderSpring.start(
+                                    initialValue = motionProgress,
+                                    initialVelocity = velProgress,
+                                    target = 1f,
+                                    speed = speed,
+                                    onUpdate = { applyFolderProgress(binding.folderCard, it) }
+                                )
+                            } else {
+                                animateClose(initialVelocity = velProgress)
+                            }
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        } else {
+            binding.folderScrim.setOnClickListener { animateClose() }
+        }
 
         // Renaming in the title brings up the keyboard, which covered a card
         // opened low on the screen, title and all. While it is up the card
@@ -403,6 +504,7 @@ class FolderPopup(private val context: Context) {
         }
 
         popup.setOnDismissListener {
+            folderSpring.cancel()
             val newName = binding.folderTitle.text?.toString().orEmpty()
             if (titleDirty && newName.isNotBlank() && newName != title) onRename(newName)
             onDismiss?.invoke()
@@ -418,6 +520,29 @@ class FolderPopup(private val context: Context) {
         }
 
         fun startExpand(card: View) {
+            if (scrubbed) {
+                if (resolvedMotion == null) {
+                    val anchorAt = IntArray(2).also(anchor::getLocationOnScreen)
+                    val rootAt = IntArray(2).also(binding.root::getLocationOnScreen)
+                    val anchorCenterX = anchorAt[0] + anchor.width / 2f
+                    val anchorCenterY = anchorAt[1] + anchor.height / 2f
+                    card.pivotX = (anchorCenterX - (rootAt[0] + card.left + card.translationX))
+                        .coerceIn(0f, card.width.toFloat())
+                    card.pivotY = (anchorCenterY - (rootAt[1] + card.top + card.translationY))
+                        .coerceIn(0f, card.height.toFloat())
+                    openScale = (anchor.width.toFloat() / card.width.coerceAtLeast(1))
+                        .coerceIn(0.15f, 0.45f)
+                }
+                applyFolderProgress(card, 0f)
+                folderSpring.start(
+                    initialValue = 0f,
+                    initialVelocity = 0f,
+                    target = 1f,
+                    speed = speed,
+                    onUpdate = { applyFolderProgress(card, it) }
+                )
+                return
+            }
             binding.root.animate().alpha(1f).setDuration((SCRIM_MS * speed).toLong()).start()
             if (!animate) return
             if (resolvedMotion != null) {

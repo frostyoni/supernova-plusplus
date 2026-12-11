@@ -809,6 +809,11 @@ class SettingsActivity : AppCompatActivity() {
                         adapter.refreshValues()
                     }
                 }
+                launch {
+                    com.supernova.launcher.data.ScrubbedTimelineStore.changes.drop(1).collect {
+                        adapter.refreshValues()
+                    }
+                }
                 viewModel.state.collect { state ->
                     // The Cards section's rows ARE the cards: a save, delete
                     // or pin from the editor rebuilds the catalogue so the

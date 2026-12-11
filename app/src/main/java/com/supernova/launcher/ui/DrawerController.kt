@@ -1217,9 +1217,11 @@ class DrawerController(
         viewModel.warmDrawerIcons()
         prepareContent(prefs)
         if (isPulling) return
+        timelineSpring.cancel()
         // A slide closing is turned round where it is (slideIn starts from
         // the current progress).
-        val turnRound = isClosing && transition == DrawerTransition.SLIDE_UP
+        val turnRound = isClosing && (transition == DrawerTransition.SLIDE_UP ||
+            com.supernova.launcher.data.ScrubbedTimelineStore.isEnabled(context))
         isClosing = false
         if (!isVisible || turnRound) {
             // Focus (and the keyboard it may bring) waits for the settle:
@@ -1326,6 +1328,7 @@ class DrawerController(
     fun hide(instant: Boolean = false) {
         imeSuspended = false
         isPulling = false
+        timelineSpring.cancel()
         hideKeyboard()
         val sheet = binding.drawerSheet
         if (sheet.visibility == View.VISIBLE && behavior.state != BottomSheetBehavior.STATE_HIDDEN) {
@@ -1364,50 +1367,126 @@ class DrawerController(
 
     // Where the pull started: 0, or the progress of a sheet caught closing.
     private var pullBase = 0f
+    private val timelineSpring = TimelineSpring.Runner()
+    private var pullCustomSpec: com.supernova.launcher.data.CustomTransition? = null
+
+    private fun scrubbed(): Boolean = com.supernova.launcher.data.ScrubbedTimelineStore.isEnabled(context)
+
+    private fun applyScrubbedProgress(p: Float) {
+        val sheet = binding.drawerSheet
+        val clamped = p.coerceIn(0f, 1f)
+        when (transition) {
+            DrawerTransition.SLIDE_UP -> setProgress(clamped)
+            DrawerTransition.CUSTOM -> {
+                val spec = pullCustomSpec ?: com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+                applyCustomDrawerFrame(sheet, spec, clamped)
+                setProgress(clamped, translate = false, content = false)
+            }
+            DrawerTransition.ZOOM -> {
+                sheet.alpha = clamped
+                val scale = ZOOM_FROM + (1f - ZOOM_FROM) * clamped
+                sheet.scaleX = scale
+                sheet.scaleY = scale
+                sheet.translationY = 0f
+                setProgress(clamped, translate = false, content = false)
+            }
+            DrawerTransition.FADE -> {
+                sheet.alpha = clamped
+                sheet.scaleX = 1f
+                sheet.scaleY = 1f
+                sheet.translationY = 0f
+                setProgress(clamped, translate = false, content = false)
+            }
+        }
+    }
+
+    private fun resetSheetTransforms(sheet: View) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            sheet.setRenderEffect(null)
+        }
+        sheet.alpha = 1f
+        sheet.scaleX = 1f
+        sheet.scaleY = 1f
+        sheet.rotation = 0f
+        sheet.rotationX = 0f
+        sheet.rotationY = 0f
+        sheet.translationX = 0f
+        sheet.translationY = 0f
+        sheet.translationZ = 0f
+    }
 
     fun beginPull() {
         if (isPulling) return
-        if (transition != DrawerTransition.SLIDE_UP) {
+        val allowScrub = scrubbed()
+        if (!allowScrub && transition != DrawerTransition.SLIDE_UP) {
             open()
             return
         }
         val prefs = viewModel.state.value.prefs
         isPulling = true
-        pullBase = if (isClosing) progress else 0f
+        val liveSpring = timelineSpring.cancel()
+        pullBase = when {
+            isClosing -> progress
+            liveSpring.value in 0.001f..0.999f && isVisible -> liveSpring.value
+            else -> 0f
+        }
         isClosing = false
+        pullCustomSpec = if (transition == DrawerTransition.CUSTOM) {
+            com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+        } else {
+            null
+        }
         viewModel.warmDrawerIcons()
         prepareContent(prefs)
         val sheet = binding.drawerSheet
         sheet.animate().cancel()
+        customDrawerAnimator?.cancel()
+        customDrawerAnimator = null
         progressAnimator?.cancel()
         ensureParkedExpanded()
-        sheet.alpha = 1f
-        sheet.scaleX = 1f
-        sheet.scaleY = 1f
-        setProgress(pullBase)
+        resetSheetTransforms(sheet)
+        if (allowScrub) {
+            applyScrubbedProgress(pullBase)
+        } else {
+            setProgress(pullBase)
+        }
         sheet.visibility = View.VISIBLE
     }
 
     // distance = how far the finger has travelled upward since the pull began.
     fun pullTo(distance: Float) {
         if (!isPulling) return
-        setProgress((pullBase + distance / sheetHeight()).coerceIn(0f, 1f))
+        val target = (pullBase + distance / sheetHeight()).coerceIn(0f, 1f)
+        if (scrubbed()) {
+            applyScrubbedProgress(target)
+        } else {
+            setProgress(target)
+        }
     }
 
     // A swipe down on the open sheet, as a pull run backwards: the sheet
     // rides the finger from fully open, and endPull settles it either way.
     // The paged style's (newPageSwipeClose); the other styles' lists close
-    // through the sheet behavior. Zoom and Fade have no position to hold, so
-    // the swipe closes them outright, as Back does.
+    // through the sheet behavior. Zoom and Fade have no position to hold when
+    // gesture-scrubbed timelines are off, so the swipe closes them outright.
     fun beginClosePull(): Boolean {
         val open = isVisible && !isPulling && !isClosing
         if (open) hideKeyboard()
-        val slides = open && transition == DrawerTransition.SLIDE_UP
+        val allowScrub = scrubbed()
+        val slides = open && (allowScrub || transition == DrawerTransition.SLIDE_UP)
         if (open && !slides) hide()
         if (slides) {
             isPulling = true
-            pullBase = 1f
+            timelineSpring.cancel()
+            pullBase = progress.coerceIn(0.01f, 1f)
+            pullCustomSpec = if (transition == DrawerTransition.CUSTOM) {
+                com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+            } else {
+                null
+            }
             binding.drawerSheet.animate().cancel()
+            customDrawerAnimator?.cancel()
+            customDrawerAnimator = null
             progressAnimator?.cancel()
         }
         return slides
@@ -1421,6 +1500,45 @@ class DrawerController(
         val prefs = viewModel.state.value.prefs
         val sheet = binding.drawerSheet
         val height = sheetHeight()
+        if (scrubbed()) {
+            val velocityProgress = -velocityY / height
+            val open = TimelineSpring.shouldFinishOpen(progress, velocityProgress, cancelled)
+            val speed = Animations.factor(prefs)
+            if (open) {
+                isClosing = false
+                onOpenStateChanged?.invoke(true)
+                timelineSpring.start(
+                    initialValue = progress,
+                    initialVelocity = velocityProgress,
+                    target = 1f,
+                    speed = speed,
+                    onUpdate = { applyScrubbedProgress(it) },
+                    onSettled = {
+                        pullCustomSpec = null
+                        resetSheetTransforms(sheet)
+                        setProgress(1f, translate = transition == DrawerTransition.SLIDE_UP, content = transition == DrawerTransition.SLIDE_UP)
+                        focusOnOpen(prefs, forSearch = false)
+                    }
+                )
+            } else {
+                isClosing = true
+                timelineSpring.start(
+                    initialValue = progress,
+                    initialVelocity = velocityProgress,
+                    target = 0f,
+                    speed = speed,
+                    onUpdate = { applyScrubbedProgress(it) },
+                    onSettled = {
+                        isClosing = false
+                        pullCustomSpec = null
+                        parkSheet()
+                        resetSearch()
+                        onOpenStateChanged?.invoke(false)
+                    }
+                )
+            }
+            return
+        }
         val minFling = android.view.ViewConfiguration.get(context).scaledMinimumFlingVelocity * 4f
         val open = when {
             cancelled -> false
@@ -1667,6 +1785,8 @@ class DrawerController(
     // and leaves the screen by going GONE.
     private fun parkSheet() {
         val sheet = binding.drawerSheet
+        timelineSpring.cancel()
+        pullCustomSpec = null
         sheet.animate().cancel()
         customDrawerAnimator?.cancel()
         customDrawerAnimator = null

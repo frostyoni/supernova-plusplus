@@ -999,6 +999,12 @@ object SettingsCatalogue {
                         it.drawerTransition != com.supernova.launcher.ui.DrawerTransition.CUSTOM
                     )
                 }.nested(),
+                SettingItem.Toggle(
+                    R.string.scrubbed_timelines,
+                    get = { com.supernova.launcher.data.ScrubbedTimelineStore.isEnabled(context) },
+                    set = { com.supernova.launcher.data.ScrubbedTimelineStore.setEnabled(context, it) },
+                    subtitle = R.string.scrubbed_timelines_summary
+                ).blockedWhen(animationsOff),
                 SettingItem.Row(
                     R.string.drawer_grid,
                     subtitle = { prefs ->
@@ -1818,6 +1824,12 @@ object SettingsCatalogue {
                             com.supernova.launcher.ui.FolderOpenAnimation.CUSTOM
                     )
                 }.nested(),
+                SettingItem.Toggle(
+                    R.string.scrubbed_timelines,
+                    get = { com.supernova.launcher.data.ScrubbedTimelineStore.isEnabled(context) },
+                    set = { com.supernova.launcher.data.ScrubbedTimelineStore.setEnabled(context, it) },
+                    subtitle = R.string.scrubbed_timelines_summary
+                ).blockedWhen(animationsOff),
                 SettingItem.Toggle(
                     R.string.folder_shadow,
                     get = { it.folderShadow },

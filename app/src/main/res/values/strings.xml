@@ -924,6 +924,8 @@
     <string name="folder_open_motion_invalid">That is not a valid folder open animation</string>
     <string name="drawer_motion_builder">Drawer open timeline</string>
     <string name="drawer_motion_builder_summary">Custom chip timeline for opening and closing the app drawer</string>
+    <string name="scrubbed_timelines">Gesture-scrubbed timelines</string>
+    <string name="scrubbed_timelines_summary">Scrub drawer and folder animations 1:1 with your finger and settle with velocity-coupled springs</string>
     <string name="drawer_motion_timeline_hint">One lane from closed to settled open drawer. Drag a chip to move it; ends resize it.</string>
     <string name="drawer_motion_lane">DRAWER</string>
     <string name="drawer_motion_builder_values">X/Y: drawer fraction · scale 1 normal · fade 0–1 · angles in degrees · blur and Z in dp. Progress 1 must be identity.</string>
