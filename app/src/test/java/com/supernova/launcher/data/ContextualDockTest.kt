@@ -158,4 +158,20 @@ class ContextualDockTest {
         assertEquals(ContextNeed.NOTIFICATION_ACCESS, ContextTrigger.MEDIA_PLAYING.need(36))
         assertEquals(ContextNeed.NONE, ContextTrigger.TIME_WINDOW.need(36))
     }
+
+    @Test
+    fun multiConditionRuleRequiresAllConditionsAndRoundTrips() {
+        val combined = rule("bedside", ContextTrigger.CHARGING_CABLE, page = 1).copy(
+            extraConditions = listOf(
+                ContextCondition(ContextTrigger.TIME_WINDOW, fromMinute = 22 * 60, toMinute = 7 * 60)
+            )
+        )
+        val chargingDay = ContextFacts(charger = ChargerFacts(wireless = false, watts = 25f), minute = 12 * 60)
+        val chargingNight = ContextFacts(charger = ChargerFacts(wireless = false, watts = 25f), minute = 23 * 60)
+        val unpluggedNight = ContextFacts(charger = null, minute = 23 * 60)
+        assertFalse(ContextMatcher.matches(combined, chargingDay))
+        assertFalse(ContextMatcher.matches(combined, unpluggedNight))
+        assertTrue(ContextMatcher.matches(combined, chargingNight))
+        assertEquals(listOf(combined), ContextRules.parse(ContextRules.encode(listOf(combined))))
+    }
 }

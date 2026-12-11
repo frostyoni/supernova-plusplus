@@ -384,6 +384,7 @@ object SettingsCatalogue {
         actions: Actions
     ): List<SettingsSection> {
         val rows = Rows(context, viewModel, actions)
+        val glassRows = GlassRows(context, actions)
         val motionRows = MotionChoiceSheet.Rows(context, viewModel, actions.pickChoice)
         // The drawer field's Top/Bottom/None, on its own page and on the
         // App drawer page.
@@ -1592,12 +1593,15 @@ object SettingsCatalogue {
                     set = { v -> rows.editDesktopBar { it.copy(alpha = v / 100f) } },
                     display = { context.getString(R.string.opacity_percent, it) },
                     preview = { p, v -> SearchBarPrefs.withDesktopBar(p) { it.copy(alpha = v / 100f) } }
-                ).waitsOnDesktopBar(),
-                rows.choice(
-                    R.string.icon_glass, IconGlass.entries,
-                    { IconGlass.fromName(SearchBarPrefs.desktopBar(it).glass) },
-                    { EnumLabels.of(it) }
-                ) { glass -> rows.editDesktopBar { it.copy(glass = glass.name) } }.waitsOnDesktopBar(),
+                ).waitsOnDesktopBar()
+            ) + glassRows.rows(
+                GlassRows.Pane(
+                    stored = { SearchBarPrefs.desktopBar(it).glassStored },
+                    write = { glass -> rows.editDesktopBar { it.withGlass(glass) } },
+                    prefs = { viewModel.state.value.prefs },
+                    preview = { p, glass -> SearchBarPrefs.withDesktopBar(p) { it.withGlass(glass) } }
+                )
+            ).map { it.waitsOnDesktopBar() } + listOf(
                 // Glass takes the place of wireframe and shadow; they keep
                 // their settings, out of sight, while it is on.
                 SettingItem.Toggle(
@@ -1631,12 +1635,15 @@ object SettingsCatalogue {
                     get = { SearchBarPrefs.drawerBar(it).globalOnTap },
                     set = { on -> rows.editDrawerBar { it.copy(globalOnTap = on) } }
                 ).waitsOnDrawerField(),
-                SettingItem.Header(R.string.group_appearance),
-                rows.choice(
-                    R.string.icon_glass, IconGlass.entries,
-                    { IconGlass.fromName(SearchBarPrefs.drawerBar(it).glass) },
-                    { EnumLabels.of(it) }
-                ) { glass -> rows.editDrawerBar { it.copy(glass = glass.name) } }.waitsOnDrawerField(),
+                SettingItem.Header(R.string.group_appearance)
+            ) + glassRows.rows(
+                GlassRows.Pane(
+                    stored = { SearchBarPrefs.drawerBar(it).glassStored },
+                    write = { glass -> rows.editDrawerBar { it.withGlass(glass) } },
+                    prefs = { viewModel.state.value.prefs },
+                    preview = { p, glass -> SearchBarPrefs.withDrawerBar(p) { it.withGlass(glass) } }
+                )
+            ).map { it.waitsOnDrawerField() } + listOf(
                 // Glass takes the place of the filled box and the outline.
                 SettingItem.Toggle(
                     R.string.drawer_bar_filled,
@@ -1954,12 +1961,41 @@ object SettingsCatalogue {
                     get = { com.supernova.launcher.data.ScrubbedTimelineStore.isEnabled(context) },
                     set = { com.supernova.launcher.data.ScrubbedTimelineStore.setEnabled(context, it) },
                     subtitle = R.string.scrubbed_timelines_summary
-                ).blockedWhen(animationsOff),
+                ).blockedWhen(animationsOff)
+            ) + glassRows.rows(
+                GlassRows.Pane(
+                    stored = com.supernova.launcher.data.GlassPrefs::folderStored,
+                    write = {
+                        val prefs = viewModel.state.value.prefs
+                        val blurs = com.supernova.launcher.ui.WindowBlur.isSupported(context)
+                        viewModel.setAll(com.supernova.launcher.data.GlassPrefs.folderEditWrites(prefs, it, blurs))
+                    },
+                    prefs = { viewModel.state.value.prefs },
+                    preview = { p, glass ->
+                        com.supernova.launcher.data.LauncherPreferences.applied(
+                            p,
+                            com.supernova.launcher.data.GlassPrefs.folderWrites(glass)
+                        )
+                    }
+                ),
+                between = if (com.supernova.launcher.ui.WindowBlur.isSupported(context)) {
+                    listOf(
+                        SettingItem.Slider(
+                            R.string.drawer_bg_blur, min = 0, max = Pref.BG_BLUR_MAX, step = 5,
+                            get = { it.folderGlassBlur },
+                            set = { viewModel.set(Pref.folderGlassBlur, it) },
+                            display = { context.getString(R.string.opacity_percent, it) }
+                        )
+                    )
+                } else {
+                    emptyList()
+                }
+            ) + listOf(
                 SettingItem.Toggle(
                     R.string.folder_shadow,
                     get = { it.folderShadow },
                     set = { viewModel.set(Pref.folderShadow, it) }
-                ),
+                ).hiddenWhen { needsOff(R.string.icon_glass, it.folderGlass != IconGlass.OFF) },
                 SettingItem.Slider(
                     R.string.folder_shadow_spread,
                     min = 0, max = 24,
@@ -2212,12 +2248,14 @@ object SettingsCatalogue {
                     R.string.icon_shape,
                     subtitle = { context.getString(EnumLabels.of(it.iconShape)) },
                     onClick = actions.pickIconShape
-                ),
-                rows.choice(
-                    R.string.icon_glass, com.supernova.launcher.data.IconGlass.entries,
-                    { it.iconGlass }, { EnumLabels.of(it) },
-                    onPick = { viewModel.set(Pref.iconGlass, it) }
-                ),
+                )
+            ) + glassRows.rows(
+                GlassRows.Pane(
+                    stored = com.supernova.launcher.data.GlassPrefs::iconStored,
+                    write = { viewModel.setAll(com.supernova.launcher.data.GlassPrefs.iconWrites(it)) },
+                    prefs = { viewModel.state.value.prefs }
+                )
+            ) + listOf(
                 // Bulk undo for per-app and per-folder icon picks.
                 SettingItem.Row(
                     R.string.reset_custom_icons,

@@ -119,9 +119,9 @@ class IconRenderer(context: Context) {
     var shadow: Boolean = false
     var shadowLight: IconShadowLight = IconShadowLight.BOTTOM_RIGHT
 
-    // iconGlass pref (IconGlass): adaptive icons, and the legacy plate, get a
+    // iconGlass pref (GlassPrefs.icons, null for off): adaptive icons, and the legacy plate, get a
     // glass pane in place of their background.
-    var glass: IconGlass = IconGlass.OFF
+    var glass: PaneGlass? = null
     private val glassPainter = GlassPainter()
 
     fun render(
@@ -129,7 +129,7 @@ class IconRenderer(context: Context) {
         decoration: IconPackDecoration? = null,
         shape: IconShape = IconShape.SYSTEM,
         customShape: CustomShapeSpec? = null,
-        glass: IconGlass = this.glass
+        glass: PaneGlass? = this.glass
     ): Drawable {
         val bitmap = Bitmap.createBitmap(iconSizePx, iconSizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -170,7 +170,7 @@ class IconRenderer(context: Context) {
         picture: Bitmap,
         shape: IconShape,
         customShape: CustomShapeSpec?,
-        glass: IconGlass = IconGlass.OFF
+        glass: PaneGlass? = null
     ): Drawable? {
         val side = picture.width
         // One that isn't square stays clear here, so it is no picture.
@@ -179,8 +179,8 @@ class IconRenderer(context: Context) {
         val box = PictureFrame.frame(pixels, side) ?: return null
         val size = iconSizePx
         val shapePath = shape.pathFor(size.toFloat(), customShape)
-        return if (shapePath == null && reshapeLegacy == ReshapeLegacy.OFF && glass == IconGlass.OFF) {
-            render(picture.toDrawable(resources), glass = IconGlass.OFF)
+        return if (shapePath == null && reshapeLegacy == ReshapeLegacy.OFF && glass == null) {
+            render(picture.toDrawable(resources), glass = null)
         } else {
             val mask = shapePath
                 ?: glassPainter.systemMask(AdaptiveIconDrawable(Color.BLACK.toDrawable(), null), size)
@@ -206,8 +206,10 @@ class IconRenderer(context: Context) {
             ?: glassPainter.systemMask(AdaptiveIconDrawable(Color.BLACK.toDrawable(), null), size)
         val bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)
-        canvas.withClip(mask) { glassPainter.drawPane(this, glass, Color.WHITE, size, size) }
-        glassPainter.drawEdge(canvas, mask, glass, size, size)
+        glass?.let { pane ->
+            canvas.withClip(mask) { glassPainter.drawPane(this, pane, size, size) }
+            glassPainter.drawEdge(canvas, mask, pane, size, size)
+        }
         canvas.drawBitmap(picture, 0f, 0f, null)
         return if (shadow) withShadow(bitmap, mask) else bitmap.toDrawable(resources)
     }
@@ -219,8 +221,8 @@ class IconRenderer(context: Context) {
     // overfilling a chosen shape cropped its art. A legacy logo is kept
     // whole on a plate of that shape (see legacyLogo). A pack's art, a picked picture
     // and the Original variant don't come here.
-    fun renderOwnIcon(source: Drawable, shape: IconShape, customShape: CustomShapeSpec?, glass: IconGlass): Drawable {
-        val reshapes = source !is AdaptiveIconDrawable && reshapeLegacy != ReshapeLegacy.OFF && glass == IconGlass.OFF
+    fun renderOwnIcon(source: Drawable, shape: IconShape, customShape: CustomShapeSpec?, glass: PaneGlass?): Drawable {
+        val reshapes = source !is AdaptiveIconDrawable && reshapeLegacy != ReshapeLegacy.OFF && glass == null
         val reshaped = if (reshapes) {
             val size = iconSizePx
             val picture = createBitmap(size, size)
@@ -246,7 +248,7 @@ class IconRenderer(context: Context) {
     // cut its outer lines away.
     fun renderPackArt(source: Drawable, shape: IconShape, customShape: CustomShapeSpec?): Drawable {
         val asMade = source !is AdaptiveIconDrawable && (shape == IconShape.SYSTEM || !solid(source))
-        if (!asMade) return render(source, null, shape, customShape, IconGlass.OFF)
+        if (!asMade) return render(source, null, shape, customShape, null)
         // Art drawn past the icon's edges gets a margin of its own, drawn
         // past the icon's bounds as a shadow is (ShadowedIconDrawable).
         val size = iconSizePx
@@ -287,7 +289,7 @@ class IconRenderer(context: Context) {
         val offset = (side - drawn) / 2f
         Canvas(bitmap).withTranslation(offset, offset) {
             scale(drawn / size.toFloat(), drawn / size.toFloat())
-            drawSource(this, source, decoration, null, IconGlass.OFF)
+            drawSource(this, source, decoration, null, null)
         }
         plated.recycle()
         return packArtDrawable(bitmap, margin)
@@ -346,7 +348,7 @@ class IconRenderer(context: Context) {
         box: IntArray,
         mask: Path,
         cover: Float,
-        glass: IconGlass = IconGlass.OFF
+        glass: PaneGlass? = null
     ): Drawable {
         val size = iconSizePx
         val left = box[BakedBacking.LEFT]
@@ -362,12 +364,11 @@ class IconRenderer(context: Context) {
                 scale(scale, scale)
                 drawBitmap(picture, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
             }
-            if (glass != IconGlass.OFF) {
-                val tint = picture.scale(1, 1)[0, 0]
-                glassPainter.drawPane(this, glass, tint or Color.BLACK, size, size)
+            if (glass != null) {
+                glassPainter.drawPane(this, glass, size, size)
             }
         }
-        if (glass != IconGlass.OFF) glassPainter.drawEdge(Canvas(bitmap), mask, glass, size, size)
+        if (glass != null) glassPainter.drawEdge(Canvas(bitmap), mask, glass, size, size)
         return if (shadow) withShadow(bitmap) else bitmap.toDrawable(resources)
     }
 
@@ -379,7 +380,7 @@ class IconRenderer(context: Context) {
         source: Drawable,
         decoration: IconPackDecoration?,
         shapePath: Path?,
-        glass: IconGlass
+        glass: PaneGlass?
     ): Path? {
         decoration?.back?.let { back ->
             back.setBounds(0, 0, iconSizePx, iconSizePx)
@@ -388,7 +389,7 @@ class IconRenderer(context: Context) {
 
         val scale = decoration?.scale?.takeIf { it > 0f } ?: 1f
         // A pack's back plate is the pack's look, so its icons keep it.
-        val glassMask = if (glass != IconGlass.OFF && decoration?.back == null) {
+        val glassMask = if (glass != null && decoration?.back == null) {
             val mask = glassShape(source, shapePath)
             // Drawn at the platform's bleed, as drawShapedBase draws them.
             glassPainter.drawIcon(canvas, source, mask, glass, PLATFORM_BLEED)

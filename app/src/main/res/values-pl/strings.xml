@@ -1147,4 +1147,6 @@
     <string name="action_first_item_in_folder">Pierwszy element folderu</string>
     <string name="drawer_keyboard_turns_off_global">To wyłączy też „Wyszukiwanie w menu otwiera wyszukiwanie globalne”, aby można było pisać w pasku wyszukiwania menu. Po ponownym włączeniu tej opcji klawiatura przestanie otwierać się razem z menu.</string>
     <string name="turn_on">Włącz</string>
+    <string name="glass_frost">Zmatowienie</string>
+    <string name="glass_tint">Kolor zabarwienia</string>
 </resources>

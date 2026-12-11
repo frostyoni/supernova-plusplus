@@ -1147,4 +1147,6 @@
     <string name="action_first_item_in_folder">Первый элемент папки</string>
     <string name="drawer_keyboard_turns_off_global">Это также отключит «Поиск в меню приложений открывает общий поиск», чтобы можно было печатать в строке поиска меню. Если снова включить эту настройку, клавиатура перестанет открываться вместе с меню.</string>
     <string name="turn_on">Включить</string>
+    <string name="glass_frost">Матовость</string>
+    <string name="glass_tint">Цвет тонировки</string>
 </resources>

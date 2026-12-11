@@ -1105,4 +1105,6 @@
     <string name="action_first_item_in_folder">Erstes Element im Ordner</string>
     <string name="drawer_keyboard_turns_off_global">Damit wird auch „Drawer-Suche öffnet die globale Suche“ ausgeschaltet, sodass du in der Suchleiste des Drawers tippen kannst. Schaltest du das wieder ein, öffnet sich die Tastatur nicht mehr mit dem Drawer.</string>
     <string name="turn_on">Einschalten</string>
+    <string name="glass_frost">Mattierung</string>
+    <string name="glass_tint">Tönungsfarbe</string>
 </resources>

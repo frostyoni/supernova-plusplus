@@ -1628,17 +1628,22 @@
     <string name="contextual_dock_summary">A dock page turns on its own when something you choose starts, such as headphones connecting or a charger going in.</string>
     <string name="contextual_dock_how">How it works</string>
     <string name="contextual_dock_how_summary">What each trigger checks, and how to stay in control.</string>
-    <string name="contextual_dock_how_message">Contextual dock turns a dock page on its own when something you pick starts: headphones connect, a charger goes in, media starts playing, a calendar event matches a word, or a time of day comes round.
-
-Your control
-• You choose every trigger and the page it turns to. Add, edit, switch off or delete any context.
-• Auto-turn is off by default. Then the dock only glows and shows an arrow toward the page.
-• With auto-turn on, the dock turns to the page as well.
-• Swipe away from the page and the dock stays where you put it until that trigger ends.
-• A context that needs a permission waits until you allow it. Each permission is explained where it is asked for.
-
-Privacy
-Every check runs on the phone and nothing leaves the device. A trigger only uses what it needs. Charging speed is the charger\'s advertised maximum, so a phone that does not report it cannot use the fast or slow triggers.</string>
+    <string name="contextual_dock_how_message">Contextual dock highlights or switches to a dock page when conditions you choose are met.</string>
+    <string name="contextual_dock_how_triggers_title">Triggers</string>
+    <string name="contextual_dock_how_triggers_body">• Audio: wired headphones, Bluetooth audio, or a specific paired device\n• Media: when audio or video starts playing\n• Charging: cable, wireless, fast (15 W+), or slow (&lt;15 W)\n• Schedule: calendar event keyword or a time-of-day window</string>
+    <string name="contextual_dock_how_multiple_title">Multiple contexts &amp; conditions</string>
+    <string name="contextual_dock_how_multiple_body">• Add as many contexts as you like. They are checked from top to bottom and the first match wins.\n• Tap any context to combine multiple conditions (all must match at once) or reorder priority.</string>
+    <string name="contextual_dock_how_control_title">Your control</string>
+    <string name="contextual_dock_how_control_body">• Auto-turn is off by default: the dock glows and shows an arrow so you can swipe over yourself.\n• With auto-turn on, the dock turns to the page automatically.\n• Swipe away to hold your current page until the context ends.</string>
+    <string name="contextual_dock_how_privacy_title">Privacy</string>
+    <string name="contextual_dock_how_privacy_body">Everything runs locally on your phone. Permissions are only requested for triggers that need them, and a context waits until granted.</string>
+    <string name="contextual_dock_add_condition">Add another condition (AND)</string>
+    <string name="contextual_dock_remove_condition">Remove condition</string>
+    <string name="contextual_dock_move_up">Move up (higher priority)</string>
+    <string name="contextual_dock_move_down">Move down (lower priority)</string>
+    <string name="contextual_dock_edit_title">Edit context</string>
+    <string name="contextual_dock_condition_n">Condition %1$d: %2$s</string>
+    <string name="contextual_dock_page_row">Dock page: %1$s</string>
     <string name="contextual_dock_auto_turn">Turn to the page automatically</string>
     <string name="contextual_dock_auto_turn_summary">Off: the dock glows and shows an arrow toward the page, and you swipe to it. On: the dock turns to it too.</string>
     <string name="contextual_dock_contexts">Contexts</string>
@@ -1707,4 +1712,6 @@ Every check runs on the phone and nothing leaves the device. A trigger only uses
     <string name="import_tab_internet">Internet</string>
     <string name="import_tab_media">Media</string>
     <string name="import_tab_utilities">Utilities</string>
+    <string name="glass_frost">Frost</string>
+    <string name="glass_tint">Tint color</string>
 </resources>

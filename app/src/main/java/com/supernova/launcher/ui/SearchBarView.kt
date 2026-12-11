@@ -114,8 +114,8 @@ class SearchBarView @JvmOverloads constructor(
 
             val radius = dp(config.radius.coerceIn(0, DesktopSearchBarConfig.MAX_RADIUS)).toFloat()
             val alpha = (config.alpha.coerceIn(0f, 1f) * 255).toInt()
-            val glass = IconGlass.fromName(config.glass)
-            if (glass != IconGlass.OFF) {
+            val glass = config.pane
+            if (glass != null) {
                 // A see-through bar would show its own shadow through it, and
                 // an outline-only one has no surface to be glass.
                 background = GlassPillDrawable(glass, radius).also { it.alpha = alpha }

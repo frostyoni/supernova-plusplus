@@ -1126,4 +1126,6 @@
     <string name="action_first_item_in_folder">Primer elemento de la carpeta</string>
     <string name="drawer_keyboard_turns_off_global">Esto también desactiva «La búsqueda del cajón abre la búsqueda global», para que puedas escribir en la barra de búsqueda del propio cajón. Si vuelves a activarlo, el teclado dejará de abrirse con el cajón.</string>
     <string name="turn_on">Activar</string>
+    <string name="glass_frost">Escarchado</string>
+    <string name="glass_tint">Color del tinte</string>
 </resources>

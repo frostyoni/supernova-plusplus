@@ -95,6 +95,8 @@ data class DesktopPrefs(
     val allowIconResize: Boolean = false,
     val iconShadowLight: IconShadowLight = IconShadowLight.BOTTOM_RIGHT,
     val iconGlass: IconGlass = IconGlass.OFF,
+    val iconGlassFrost: Int = 0,
+    val iconGlassTint: String = "",
     val iconSwipeIndicator: Boolean = true,
     val themedIcons: Boolean = false,
     val themedIconsAutogen: Boolean = true,
@@ -197,6 +199,10 @@ data class FolderPrefs(
     val folderShowCount: Boolean = false,
     val folderMode: FolderMode = FolderMode.WINDOW,
     val folderShadow: Boolean = true,
+    val folderGlass: IconGlass = IconGlass.OFF,
+    val folderGlassFrost: Int = 0,
+    val folderGlassTint: String = "",
+    val folderGlassBlur: Int = 0,
     val folderShadowSpread: Int = 8,
     val folderShadowColor: String = "",
     val folderBorderWidth: Int = 0,
@@ -399,6 +405,8 @@ data class LauncherPrefs(
     val allowIconResize: Boolean get() = desktop.allowIconResize
     val iconShadowLight: IconShadowLight get() = desktop.iconShadowLight
     val iconGlass: IconGlass get() = desktop.iconGlass
+    val iconGlassFrost: Int get() = desktop.iconGlassFrost
+    val iconGlassTint: String get() = desktop.iconGlassTint
     val iconSwipeIndicator: Boolean get() = desktop.iconSwipeIndicator
     val themedIcons: Boolean get() = desktop.themedIcons
     val themedIconsAutogen: Boolean get() = desktop.themedIconsAutogen
@@ -489,6 +497,10 @@ data class LauncherPrefs(
     val folderShowCount: Boolean get() = folder.folderShowCount
     val folderMode: FolderMode get() = folder.folderMode
     val folderShadow: Boolean get() = folder.folderShadow
+    val folderGlass: IconGlass get() = folder.folderGlass
+    val folderGlassFrost: Int get() = folder.folderGlassFrost
+    val folderGlassTint: String get() = folder.folderGlassTint
+    val folderGlassBlur: Int get() = folder.folderGlassBlur
     val folderShadowSpread: Int get() = folder.folderShadowSpread
     val folderShadowColor: String get() = folder.folderShadowColor
     val folderBorderWidth: Int get() = folder.folderBorderWidth

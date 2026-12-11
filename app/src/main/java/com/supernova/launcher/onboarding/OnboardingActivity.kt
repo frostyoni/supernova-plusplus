@@ -42,6 +42,7 @@ import com.supernova.launcher.data.IconRenderer
 import com.supernova.launcher.data.ItemType
 import com.supernova.launcher.data.LauncherModel
 import com.supernova.launcher.data.LauncherPrefs
+import com.supernova.launcher.data.PaneGlass
 import com.supernova.launcher.data.Pref
 import com.supernova.launcher.data.PrefWrite
 import com.supernova.launcher.databinding.ActivityOnboardingBinding
@@ -638,7 +639,12 @@ class OnboardingActivity : AppCompatActivity() {
             val image = ImageView(this)
             if (source != null) {
                 val icon = runCatching {
-                    renderer.render(source, shape = current.iconShape, customShape = custom, glass = finish.glass)
+                    renderer.render(
+                        source,
+                        shape = current.iconShape,
+                        customShape = custom,
+                        glass = PaneGlass.of(PaneGlass.Stored(finish.glass, 0, ""))
+                    )
                 }.getOrNull()
                 image.setImageDrawable(icon)
                 if (finish.themed) image.colorFilter = FinishSamples.duotone(accent)

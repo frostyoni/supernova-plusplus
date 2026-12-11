@@ -1126,4 +1126,6 @@
     <string name="action_first_item_in_folder">Primeiro item da pasta</string>
     <string name="drawer_keyboard_turns_off_global">Isso também desativa “Usar a pesquisa global na gaveta”, para você digitar na barra de pesquisa da própria gaveta. Se ativar de novo, o teclado deixa de abrir com a gaveta.</string>
     <string name="turn_on">Ativar</string>
+    <string name="glass_frost">Fosqueamento</string>
+    <string name="glass_tint">Cor da tonalidade</string>
 </resources>

@@ -1084,4 +1084,6 @@
     <string name="action_first_item_in_folder">文件夹中的第一项</string>
     <string name="drawer_keyboard_turns_off_global">这也会关闭“在抽屉中搜索时打开全局搜索”，以便在抽屉自己的搜索栏中输入。重新开启该选项后，打开抽屉时将不再显示键盘。</string>
     <string name="turn_on">开启</string>
+    <string name="glass_frost">磨砂程度</string>
+    <string name="glass_tint">着色颜色</string>
 </resources>

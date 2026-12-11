@@ -1126,4 +1126,6 @@
     <string name="action_first_item_in_folder">Primo elemento della cartella</string>
     <string name="drawer_keyboard_turns_off_global">Disattiva anche “La ricerca nel cassetto apre la ricerca globale”, così puoi scrivere nella barra di ricerca del cassetto. Se la riattivi, la tastiera non si aprirà più con il cassetto.</string>
     <string name="turn_on">Attiva</string>
+    <string name="glass_frost">Satinatura</string>
+    <string name="glass_tint">Colore della tinta</string>
 </resources>

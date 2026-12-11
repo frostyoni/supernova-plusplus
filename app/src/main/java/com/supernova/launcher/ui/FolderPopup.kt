@@ -58,6 +58,13 @@ class FolderPopup(private val context: Context) {
         // shadow colour, and an optional stroke. The window's background is
         // transparent, so the card's elevation is the shadow anyone sees.
         look: FolderLook = FolderLook(),
+        // The folder glass settings (GlassPrefs.folder): the card as a glass
+        // pane in place of its colour, with no shadow, which would show
+        // through it. Null keeps the colour.
+        glass: com.supernova.launcher.data.PaneGlass? = null,
+        // The glass's Background blur in percent (GlassPrefs.folderBlur): what
+        // lies behind the card, blurred, where the phone blurs. 0 = none.
+        blurPercent: Int = 0,
         // Animations.enabled: false skips the open/close transition.
         animate: Boolean = true,
         // Duration multiplier from the animation-speed pref.
@@ -118,22 +125,33 @@ class FolderPopup(private val context: Context) {
                 (binding.folderCard.background?.mutate() as? GradientDrawable)?.setColor(color)
             }
         }
-        // The card's shadow: elevation is its spread; its colour is settable
-        // from Android 9 (the app's floor). The border is a stroke on the
-        // same shape, so the corners follow it.
-        binding.folderCard.elevation = if (look.shadow) context.dp(look.shadowSpreadDp).toFloat() else 0f
-        if (look.shadow) {
-            // The stored colour or the default: the settings' swatch shows
-            // the same colour the card draws with.
-            val shadow = LabelStyler.parseColor(look.shadowColor, FOLDER_SHADOW_COLOR_DEFAULT)
-            binding.folderCard.outlineAmbientShadowColor = shadow
-            binding.folderCard.outlineSpotShadowColor = shadow
-        }
-        if (look.borderWidthDp > 0) {
-            (binding.folderCard.background?.mutate() as? GradientDrawable)?.setStroke(
-                context.dp(look.borderWidthDp),
-                LabelStyler.parseColor(look.borderColor, FOLDER_BORDER_COLOR_DEFAULT)
+        if (glass != null) {
+            val density = context.resources.displayMetrics.density
+            binding.folderCard.background = GlassPillDrawable(
+                glass,
+                context.dp(DEFAULT_WINDOW_RADIUS_DP).toFloat(),
+                cornerRadiiDp?.let { dp -> FloatArray(dp.size) { dp[it] * density } },
+                edgePx = GLASS_EDGE_DP * density
             )
+            binding.folderCard.elevation = 0f
+        } else {
+            // The card's shadow: elevation is its spread; its colour is settable
+            // from Android 9 (the app's floor). The border is a stroke on the
+            // same shape, so the corners follow it.
+            binding.folderCard.elevation = if (look.shadow) context.dp(look.shadowSpreadDp).toFloat() else 0f
+            if (look.shadow) {
+                // The stored colour or the default: the settings' swatch shows
+                // the same colour the card draws with.
+                val shadow = LabelStyler.parseColor(look.shadowColor, FOLDER_SHADOW_COLOR_DEFAULT)
+                binding.folderCard.outlineAmbientShadowColor = shadow
+                binding.folderCard.outlineSpotShadowColor = shadow
+            }
+            if (look.borderWidthDp > 0) {
+                (binding.folderCard.background?.mutate() as? GradientDrawable)?.setStroke(
+                    context.dp(look.borderWidthDp),
+                    LabelStyler.parseColor(look.borderColor, FOLDER_BORDER_COLOR_DEFAULT)
+                )
+            }
         }
         // The title row reads on the card's own color: a fixed hint was white
         // on the light theme's white card, so an unnamed folder showed nothing.
@@ -263,6 +281,34 @@ class FolderPopup(private val context: Context) {
             } else {
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             }
+        }
+
+        // Under the glass, in a window of its own (FolderBlur); null where
+        // there's no glass, no blur asked for, or the phone doesn't blur.
+        val cornerPx = context.dp((cornerRadiiDp?.min() ?: DEFAULT_WINDOW_RADIUS_DP.toFloat()).coerceAtLeast(0f))
+        val blurAsked = if (glass != null && WindowBlur.isSupported(context)) blurPercent else 0
+        val blur = if (blurAsked > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            FolderBlur(context, blurPercent, cornerPx)
+        } else {
+            null
+        }
+
+        // The blur onto the card as it is drawn now: its outline's box, through
+        // its scale and move, on screen.
+        val blurOutline = android.graphics.Outline()
+        val blurBox = android.graphics.Rect()
+        val blurOnScreen = android.graphics.RectF()
+        fun coverBlur() {
+            val card = binding.folderCard
+            if (blur == null || !card.isLaidOut) return
+            blurOutline.setEmpty()
+            card.outlineProvider?.getOutline(card, blurOutline)
+            if (!blurOutline.getRect(blurBox)) blurBox.set(0, 0, card.width, card.height)
+            blurOnScreen.set(blurBox)
+            card.matrix.mapRect(blurOnScreen)
+            val rootAt = IntArray(2).also(binding.root::getLocationOnScreen)
+            blurOnScreen.offset(rootAt[0] + card.left.toFloat(), rootAt[1] + card.top.toFloat())
+            blur.cover(blurOnScreen)
         }
 
         // The root always fills the window so the card can expand from the
@@ -480,9 +526,12 @@ class FolderPopup(private val context: Context) {
             if (card.translationY == target) return
             if (animate) {
                 card.animate().translationY(target)
-                    .setDuration((LIFT_MS * speed).toLong()).setInterpolator(EXPAND).start()
+                    .setDuration((LIFT_MS * speed).toLong()).setInterpolator(EXPAND)
+                    .setUpdateListener { coverBlur() }
+                    .withEndAction { coverBlur() }.start()
             } else {
                 card.translationY = target
+                coverBlur()
             }
         }
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { root, insets ->
@@ -506,6 +555,7 @@ class FolderPopup(private val context: Context) {
 
         popup.setOnDismissListener {
             folderSpring.cancel()
+            blur?.fadeOut(if (animate) (CLOSE_MS * speed * BLUR_OUT).toLong() else 0L)
             val newName = binding.folderTitle.text?.toString().orEmpty()
             if (titleDirty && newName.isNotBlank() && newName != title) onRename(newName)
             onDismiss?.invoke()
@@ -584,6 +634,8 @@ class FolderPopup(private val context: Context) {
                 .scaleX(1f).scaleY(1f)
                 .setDuration((OPEN_MS * speed).toLong())
                 .setInterpolator(EXPAND)
+                .setUpdateListener { coverBlur() }
+                .withEndAction { coverBlur() }
                 .start()
         }
 
@@ -642,10 +694,34 @@ class FolderPopup(private val context: Context) {
                 card.translationY = restingY
             }
             startExpand(card)
+            coverBlur()
+            if (animate) {
+                val openMs = (OPEN_MS * speed).toLong()
+                blur?.fadeIn((openMs * BLUR_IN_FROM).toLong(), (openMs * BLUR_IN_FOR).toLong())
+            } else {
+                blur?.fadeIn(0L, 0L)
+            }
+        }
+        binding.folderCard.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> coverBlur() }
+        if (blur != null) {
+            binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    v.removeOnAttachStateChangeListener(this)
+                    blur.dismiss()
+                }
+            })
         }
 
         if (immersive) layOutInScreen(popup, binding.root)
-        popup.showAtLocation(windowAnchor, Gravity.CENTER, 0, 0)
+        blur?.show()
+        try {
+            popup.showAtLocation(windowAnchor, Gravity.CENTER, 0, 0)
+        } catch (e: WindowManager.BadTokenException) {
+            blur?.dismiss()
+            throw e
+        }
         if (immersive) layOutBehindBars(binding.root)
         return popup
     }
@@ -806,6 +882,11 @@ class FolderPopup(private val context: Context) {
         private const val CLOSE_MS = 160L
         private const val SCRIM_MS = 120L
         private const val LIFT_MS = 200L
+        const val DEFAULT_WINDOW_RADIUS_DP = 32
+        const val GLASS_EDGE_DP = 1.25f
+        private const val BLUR_IN_FROM = 0.15f
+        private const val BLUR_IN_FOR = 0.5f
+        private const val BLUR_OUT = 0.6f
 
         // Room left between the card's title row and the keyboard's top.
         private const val KEYBOARD_GAP_DP = 12

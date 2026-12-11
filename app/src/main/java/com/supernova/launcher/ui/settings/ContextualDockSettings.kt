@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.AppFormat
 import com.supernova.launcher.R
+import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextNeed
 import com.supernova.launcher.data.ContextRule
 import com.supernova.launcher.data.ContextTrigger
@@ -111,20 +112,56 @@ object ContextualDockSettings {
     }
 
     private fun showHowItWorks(context: Context) {
+        val padH = context.dp(24)
+        val padTop = context.dp(12)
+        val sectionGap = context.dp(14)
+        val bodyGap = context.dp(4)
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padH, padTop, padH, context.dp(8))
+        }
+        fun addText(text: String, sizeSp: Float, bold: Boolean = false, topMargin: Int = 0, alpha: Float = 1f) {
+            val tv = TextView(context).apply {
+                this.text = text
+                textSize = sizeSp
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                this.alpha = alpha
+                setLineSpacing(0f, 1.25f)
+            }
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { this.topMargin = topMargin }
+            container.addView(tv, lp)
+        }
+        addText(context.getString(R.string.contextual_dock_how_message), 14f, alpha = 0.9f)
+        val sections = listOf(
+            R.string.contextual_dock_how_triggers_title to R.string.contextual_dock_how_triggers_body,
+            R.string.contextual_dock_how_multiple_title to R.string.contextual_dock_how_multiple_body,
+            R.string.contextual_dock_how_control_title to R.string.contextual_dock_how_control_body,
+            R.string.contextual_dock_how_privacy_title to R.string.contextual_dock_how_privacy_body
+        )
+        sections.forEach { (titleRes, bodyRes) ->
+            addText(context.getString(titleRes), 14f, bold = true, topMargin = sectionGap)
+            addText(context.getString(bodyRes), 13.5f, topMargin = bodyGap, alpha = 0.85f)
+        }
+        val scroll = android.widget.ScrollView(context).apply { addView(container) }
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.contextual_dock_how)
-            .setMessage(R.string.contextual_dock_how_message)
+            .setView(scroll)
             .setPositiveButton(R.string.ok, null)
             .show()
     }
 
     // ---- Labels -----------------------------------------------------------
 
-    fun ruleTitle(context: Context, rule: ContextRule): String =
-        context.getString(R.string.contextual_dock_rule_title, pageLabel(context, rule.page), triggerLabel(context, rule))
+    fun ruleTitle(context: Context, rule: ContextRule): String {
+        val triggers = rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
+        return context.getString(R.string.contextual_dock_rule_title, pageLabel(context, rule.page), triggers)
+    }
 
     private fun ruleStatus(context: Context, rule: ContextRule): String {
-        val missing = missing(context, rule.trigger)
+        val missing = rule.allConditions().firstNotNullOfOrNull { missing(context, it.trigger) }
         return if (missing != null) {
             context.getString(R.string.contextual_dock_waiting, context.getString(missing.title))
         } else {
@@ -141,21 +178,21 @@ object ContextualDockSettings {
         }
     }
 
-    private fun triggerLabel(context: Context, rule: ContextRule): String = when (rule.trigger) {
+    private fun conditionLabel(context: Context, condition: ContextCondition): String = when (condition.trigger) {
         ContextTrigger.AUDIO_DEVICE -> context.getString(
             R.string.contextual_dock_trigger_device_named,
-            rule.deviceName?.takeIf { it.isNotBlank() } ?: context.getString(R.string.contextual_dock_device_unnamed)
+            condition.deviceName?.takeIf { it.isNotBlank() } ?: context.getString(R.string.contextual_dock_device_unnamed)
         )
         ContextTrigger.CALENDAR_KEYWORD -> context.getString(
-            R.string.contextual_dock_trigger_calendar_named, rule.keyword.orEmpty()
+            R.string.contextual_dock_trigger_calendar_named, condition.keyword.orEmpty()
         )
         ContextTrigger.TIME_WINDOW -> context.getString(
             R.string.contextual_dock_window,
-            daysLabel(context, rule.days),
-            clock(context, rule.fromMinute),
-            clock(context, rule.toMinute)
+            daysLabel(context, condition.days),
+            clock(context, condition.fromMinute),
+            clock(context, condition.toMinute)
         )
-        else -> context.getString(triggerName(rule.trigger))
+        else -> context.getString(triggerName(condition.trigger))
     }
 
     @StringRes
@@ -246,35 +283,121 @@ object ContextualDockSettings {
     // ---- Editor -----------------------------------------------------------
 
     private fun editRule(context: Context, viewModel: LauncherViewModel, existing: ContextRule?) {
-        if (existing == null && viewModel.state.value.prefs.dockPages < 2) {
-            Toast.makeText(context, R.string.contextual_dock_needs_pages, Toast.LENGTH_SHORT).show()
+        if (existing == null) {
+            if (viewModel.state.value.prefs.dockPages < 2) {
+                Toast.makeText(context, R.string.contextual_dock_needs_pages, Toast.LENGTH_SHORT).show()
+                return
+            }
+            pickCondition(context, current = null, allowRemove = false) { condition ->
+                val draft = ContextRule(
+                    id = UUID.randomUUID().toString(),
+                    page = 0,
+                    trigger = condition.trigger
+                ).withConditions(listOf(condition))
+                choosePage(context, viewModel, existing = null, draft = draft) { saved ->
+                    save(context, saved)
+                }
+            }
             return
         }
+        showRuleSummary(context, viewModel, existing)
+    }
+
+    private fun showRuleSummary(context: Context, viewModel: LauncherViewModel, rule: ContextRule) {
+        val allRules = ContextualDockStore.rules(context)
+        val index = allRules.indexOfFirst { it.id == rule.id }
+        val conditions = rule.allConditions()
+        val entries = mutableListOf<Pair<String, () -> Unit>>()
+        entries += context.getString(R.string.contextual_dock_page_row, pageLabel(context, rule.page)) to {
+            choosePage(context, viewModel, existing = rule, draft = rule) { updated ->
+                save(context, updated)
+                showRuleSummary(context, viewModel, updated)
+            }
+        }
+        conditions.forEachIndexed { idx, cond ->
+            entries += context.getString(
+                R.string.contextual_dock_condition_n, idx + 1, conditionLabel(context, cond)
+            ) to {
+                pickCondition(context, current = cond, allowRemove = conditions.size > 1, onRemove = {
+                    val updated = rule.withConditions(conditions.filterIndexed { i, _ -> i != idx })
+                    save(context, updated)
+                    showRuleSummary(context, viewModel, updated)
+                }) { nextCond ->
+                    val nextList = conditions.mapIndexed { i, c -> if (i == idx) nextCond else c }
+                    val updated = rule.withConditions(nextList)
+                    save(context, updated)
+                    showRuleSummary(context, viewModel, updated)
+                }
+            }
+        }
+        entries += "+ " + context.getString(R.string.contextual_dock_add_condition) to {
+            pickCondition(context, current = null, allowRemove = false) { extra ->
+                val updated = rule.withConditions(conditions + extra)
+                save(context, updated)
+                showRuleSummary(context, viewModel, updated)
+            }
+        }
+        if (index > 0) {
+            entries += context.getString(R.string.contextual_dock_move_up) to {
+                moveRule(context, rule.id, -1)
+            }
+        }
+        if (index in 0 until allRules.lastIndex) {
+            entries += context.getString(R.string.contextual_dock_move_down) to {
+                moveRule(context, rule.id, +1)
+            }
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.contextual_dock_edit_title)
+            .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
+            .setNeutralButton(R.string.contextual_dock_delete) { _, _ ->
+                ContextualDockStore.saveRules(context, ContextualDockStore.rules(context).filterNot { it.id == rule.id })
+            }
+            .setPositiveButton(R.string.ok, null)
+            .show()
+    }
+
+    private fun moveRule(context: Context, id: String, delta: Int) {
+        val rules = ContextualDockStore.rules(context).toMutableList()
+        val idx = rules.indexOfFirst { it.id == id }
+        val target = idx + delta
+        if (idx < 0 || target !in rules.indices) return
+        val item = rules.removeAt(idx)
+        rules.add(target, item)
+        ContextualDockStore.saveRules(context, rules)
+    }
+
+    private fun pickCondition(
+        context: Context,
+        current: ContextCondition?,
+        allowRemove: Boolean,
+        onRemove: (() -> Unit)? = null,
+        then: (ContextCondition) -> Unit
+    ) {
         val triggers = ContextTrigger.entries
         val labels = triggers.map { context.getString(triggerName(it)) }.toTypedArray()
         val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.contextual_dock_step_trigger)
-            .setSingleChoiceItems(labels, existing?.trigger?.let { triggers.indexOf(it) } ?: -1) { picked, which ->
+            .setSingleChoiceItems(labels, current?.trigger?.let { triggers.indexOf(it) } ?: -1) { picked, which ->
                 picked.dismiss()
-                configure(context, viewModel, existing, triggers[which])
+                configureCondition(context, current, triggers[which], then)
             }
             .setNegativeButton(R.string.cancel, null)
-        if (existing != null) {
-            dialog.setNeutralButton(R.string.contextual_dock_delete) { _, _ ->
-                ContextualDockStore.saveRules(context, ContextualDockStore.rules(context).filterNot { it.id == existing.id })
-            }
+        if (allowRemove && onRemove != null) {
+            dialog.setNeutralButton(R.string.contextual_dock_remove_condition) { _, _ -> onRemove() }
         }
         dialog.show()
     }
 
-    private fun configure(context: Context, viewModel: LauncherViewModel, existing: ContextRule?, trigger: ContextTrigger) {
-        // Keep the page and id; the trigger's details carry over only when the trigger stays.
+    private fun configureCondition(
+        context: Context,
+        existing: ContextCondition?,
+        trigger: ContextTrigger,
+        then: (ContextCondition) -> Unit
+    ) {
         val keep = existing?.takeIf { it.trigger == trigger }
-        val draft = ContextRule(
-            id = existing?.id ?: UUID.randomUUID().toString(),
-            page = existing?.page ?: 0,
+        val draft = ContextCondition(
             trigger = trigger,
-            enabled = existing?.enabled ?: true,
             deviceAddress = keep?.deviceAddress,
             deviceName = keep?.deviceName,
             keyword = keep?.keyword,
@@ -282,17 +405,19 @@ object ContextualDockSettings {
             fromMinute = keep?.fromMinute ?: 0,
             toMinute = keep?.toMinute ?: 0
         )
-        val next = { rule: ContextRule -> choosePage(context, viewModel, existing, rule) }
+        val finish: (ContextCondition) -> Unit = { cond ->
+            askPermission(context, cond.trigger) { then(cond) }
+        }
         when (trigger) {
-            ContextTrigger.AUDIO_DEVICE -> pickDevice(context, draft, next)
-            ContextTrigger.CALENDAR_KEYWORD -> askKeyword(context, draft, next)
-            ContextTrigger.TIME_WINDOW -> askDays(context, draft, next)
-            else -> next(draft)
+            ContextTrigger.AUDIO_DEVICE -> pickDevice(context, draft, finish)
+            ContextTrigger.CALENDAR_KEYWORD -> askKeyword(context, draft, finish)
+            ContextTrigger.TIME_WINDOW -> askDays(context, draft, finish)
+            else -> finish(draft)
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun pickDevice(context: Context, draft: ContextRule, then: (ContextRule) -> Unit) {
+    private fun pickDevice(context: Context, draft: ContextCondition, then: (ContextCondition) -> Unit) {
         if (missing(context, ContextTrigger.AUDIO_DEVICE) != null) {
             askPermission(context, ContextTrigger.AUDIO_DEVICE) {}
             return
@@ -331,7 +456,7 @@ object ContextualDockSettings {
             .sortedBy { it.name }
     }
 
-    private fun askKeyword(context: Context, draft: ContextRule, then: (ContextRule) -> Unit) {
+    private fun askKeyword(context: Context, draft: ContextCondition, then: (ContextCondition) -> Unit) {
         val input = EditText(context).apply {
             setSingleLine()
             hint = context.getString(R.string.contextual_dock_keyword_hint)
@@ -356,14 +481,14 @@ object ContextualDockSettings {
                 if (word.isBlank()) {
                     Toast.makeText(context, R.string.contextual_dock_keyword_required, Toast.LENGTH_SHORT).show()
                 } else {
-                    askPermission(context, ContextTrigger.CALENDAR_KEYWORD) { then(draft.copy(keyword = word)) }
+                    then(draft.copy(keyword = word))
                 }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
-    private fun askDays(context: Context, draft: ContextRule, then: (ContextRule) -> Unit) {
+    private fun askDays(context: Context, draft: ContextCondition, then: (ContextCondition) -> Unit) {
         val chosen = BooleanArray(7) { draft.days.isEmpty() || (it + 1) in draft.days }
         val labels = (1..7).map { weekdayName(context, it) }.toTypedArray()
         MaterialAlertDialogBuilder(context)
@@ -382,7 +507,7 @@ object ContextualDockSettings {
     }
 
     // From, then Until. The same time for both means all day.
-    private fun askTimes(context: Context, draft: ContextRule, then: (ContextRule) -> Unit) {
+    private fun askTimes(context: Context, draft: ContextCondition, then: (ContextCondition) -> Unit) {
         val is24 = DateFormat.is24HourFormat(context)
         val fromMinute = if (draft.fromMinute == 0 && draft.toMinute == 0) 9 * 60 else draft.fromMinute
         val untilMinute = if (draft.fromMinute == 0 && draft.toMinute == 0) 17 * 60 else draft.toMinute
@@ -406,24 +531,28 @@ object ContextualDockSettings {
         ).apply { setTitle(R.string.contextual_dock_from) }.show()
     }
 
-    private fun choosePage(context: Context, viewModel: LauncherViewModel, existing: ContextRule?, draft: ContextRule) {
-        askPermission(context, draft.trigger) {
-            val pages = viewModel.state.value.prefs.dockPages.coerceAtLeast(1)
-            val labels = (0 until pages).map { pageLabel(context, it) }.toTypedArray()
-            val dialog = MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.contextual_dock_step_page)
-                .setSingleChoiceItems(labels, draft.page.coerceIn(0, pages - 1)) { picked, which ->
-                    picked.dismiss()
-                    save(context, draft.copy(page = which))
-                }
-                .setNegativeButton(R.string.cancel, null)
-            if (existing != null) {
-                dialog.setNeutralButton(R.string.contextual_dock_delete) { _, _ ->
-                    ContextualDockStore.saveRules(context, ContextualDockStore.rules(context).filterNot { it.id == existing.id })
-                }
+    private fun choosePage(
+        context: Context,
+        viewModel: LauncherViewModel,
+        existing: ContextRule?,
+        draft: ContextRule,
+        onPicked: (ContextRule) -> Unit
+    ) {
+        val pages = viewModel.state.value.prefs.dockPages.coerceAtLeast(1)
+        val labels = (0 until pages).map { pageLabel(context, it) }.toTypedArray()
+        val dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.contextual_dock_step_page)
+            .setSingleChoiceItems(labels, draft.page.coerceIn(0, pages - 1)) { picked, which ->
+                picked.dismiss()
+                onPicked(draft.copy(page = which))
             }
-            dialog.show()
+            .setNegativeButton(R.string.cancel, null)
+        if (existing != null) {
+            dialog.setNeutralButton(R.string.contextual_dock_delete) { _, _ ->
+                ContextualDockStore.saveRules(context, ContextualDockStore.rules(context).filterNot { it.id == existing.id })
+            }
         }
+        dialog.show()
     }
 
     private fun save(context: Context, rule: ContextRule) {

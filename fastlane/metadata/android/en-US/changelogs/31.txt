@@ -1,0 +1,7 @@
+Glass panes for icons, search bars and folders, and contextual dock rules with several conditions.
+
+- Glass with Frost and Tint for icons, both search bars and the open folder window
+- Folder window background blur where the phone supports it
+- Contextual dock rules can combine conditions (all must hold)
+- Contextual dock "How it works" is laid out as sections
+- Fixes a crash when scrolling some slider rows in Settings

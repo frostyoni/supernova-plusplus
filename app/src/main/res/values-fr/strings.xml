@@ -1126,4 +1126,6 @@
     <string name="action_first_item_in_folder">Premier élément du dossier</string>
     <string name="drawer_keyboard_turns_off_global">Cela désactive aussi « La recherche du tiroir ouvre la recherche globale », pour que vous puissiez taper dans la barre de recherche du tiroir. Si vous la réactivez, le clavier ne s’ouvrira plus avec le tiroir.</string>
     <string name="turn_on">Activer</string>
+    <string name="glass_frost">Givrage</string>
+    <string name="glass_tint">Couleur de teinte</string>
 </resources>

@@ -36,7 +36,21 @@ enum class ContextTrigger {
     }
 }
 
-// One context: the dock page it turns to, and the trigger that turns it.
+// One condition inside a ContextRule. A rule holds its primary condition on
+// its own fields (for compatibility with earlier backups) plus any extra
+// conditions that must also hold (AND).
+@Serializable
+data class ContextCondition(
+    val trigger: ContextTrigger,
+    val deviceAddress: String? = null,
+    val deviceName: String? = null,
+    val keyword: String? = null,
+    val days: Set<Int> = emptySet(),
+    val fromMinute: Int = 0,
+    val toMinute: Int = 0
+)
+
+// One context: the dock page it turns to, and the trigger(s) that turn it.
 // Rules are checked in list order and the first one that holds wins, so the
 // list order is the user's priority.
 @Serializable
@@ -54,8 +68,29 @@ data class ContextRule(
     // minutes since midnight. From equal to Until means all day.
     val days: Set<Int> = emptySet(),
     val fromMinute: Int = 0,
-    val toMinute: Int = 0
-)
+    val toMinute: Int = 0,
+    // Additional conditions that must also hold at the same time (AND).
+    val extraConditions: List<ContextCondition> = emptyList()
+) {
+    fun primaryCondition(): ContextCondition =
+        ContextCondition(trigger, deviceAddress, deviceName, keyword, days, fromMinute, toMinute)
+
+    fun allConditions(): List<ContextCondition> = listOf(primaryCondition()) + extraConditions
+
+    fun withConditions(conditions: List<ContextCondition>): ContextRule {
+        val first = conditions.first()
+        return copy(
+            trigger = first.trigger,
+            deviceAddress = first.deviceAddress,
+            deviceName = first.deviceName,
+            keyword = first.keyword,
+            days = first.days,
+            fromMinute = first.fromMinute,
+            toMinute = first.toMinute,
+            extraConditions = conditions.drop(1)
+        )
+    }
+}
 
 enum class OutputKind { WIRED, BLUETOOTH, OTHER }
 
@@ -85,17 +120,20 @@ object ContextMatcher {
     fun active(rules: List<ContextRule>, facts: ContextFacts, pages: Int): ContextRule? =
         rules.firstOrNull { it.enabled && it.page in 0 until pages && matches(it, facts) }
 
-    fun matches(rule: ContextRule, facts: ContextFacts): Boolean = when (rule.trigger) {
+    fun matches(rule: ContextRule, facts: ContextFacts): Boolean =
+        rule.allConditions().all { matchesCondition(it, facts) }
+
+    fun matchesCondition(condition: ContextCondition, facts: ContextFacts): Boolean = when (condition.trigger) {
         ContextTrigger.WIRED_HEADPHONES -> facts.outputs.any { it.kind == OutputKind.WIRED }
         ContextTrigger.BLUETOOTH_AUDIO -> facts.outputs.any { it.kind == OutputKind.BLUETOOTH }
-        ContextTrigger.AUDIO_DEVICE -> facts.outputs.any { sameDevice(rule, it) }
+        ContextTrigger.AUDIO_DEVICE -> facts.outputs.any { sameDevice(condition, it) }
         ContextTrigger.MEDIA_PLAYING -> facts.mediaPlaying
-        ContextTrigger.CALENDAR_KEYWORD -> rule.keyword?.trim()?.let { it in facts.calendarKeywords } == true
-        ContextTrigger.TIME_WINDOW -> timeWindowHolds(rule, facts)
+        ContextTrigger.CALENDAR_KEYWORD -> condition.keyword?.trim()?.let { it in facts.calendarKeywords } == true
+        ContextTrigger.TIME_WINDOW -> timeWindowHolds(condition, facts)
         ContextTrigger.CHARGING_CABLE,
         ContextTrigger.CHARGING_WIRELESS,
         ContextTrigger.CHARGING_FAST,
-        ContextTrigger.CHARGING_SLOW -> chargerMatches(rule.trigger, facts.charger)
+        ContextTrigger.CHARGING_SLOW -> chargerMatches(condition.trigger, facts.charger)
     }
 
     private fun chargerMatches(trigger: ContextTrigger, charger: ChargerFacts?): Boolean {
@@ -110,23 +148,23 @@ object ContextMatcher {
     }
 
     // The address decides when both sides have one; otherwise the name does.
-    private fun sameDevice(rule: ContextRule, output: AudioOutput): Boolean {
-        val address = rule.deviceAddress
+    private fun sameDevice(condition: ContextCondition, output: AudioOutput): Boolean {
+        val address = condition.deviceAddress
         if (!address.isNullOrBlank() && output.address.isNotBlank()) {
             return output.address.equals(address, ignoreCase = true)
         }
-        val name = rule.deviceName
+        val name = condition.deviceName
         return !name.isNullOrBlank() && output.name.equals(name, ignoreCase = true)
     }
 
     // A window that runs past midnight belongs to the day it started on, so
     // its early-morning part is checked against the previous day's days.
-    private fun timeWindowHolds(rule: ContextRule, facts: ContextFacts): Boolean {
-        val wrapped = rule.fromMinute > rule.toMinute
-        val early = wrapped && facts.minute < rule.toMinute
+    private fun timeWindowHolds(condition: ContextCondition, facts: ContextFacts): Boolean {
+        val wrapped = condition.fromMinute > condition.toMinute
+        val early = wrapped && facts.minute < condition.toMinute
         val day = if (early) previousDay(facts.day) else facts.day
-        return (rule.days.isEmpty() || day in rule.days) &&
-            windowContains(rule.fromMinute, rule.toMinute, facts.minute)
+        return (condition.days.isEmpty() || day in condition.days) &&
+            windowContains(condition.fromMinute, condition.toMinute, facts.minute)
     }
 
     fun windowContains(from: Int, until: Int, minute: Int): Boolean = when {

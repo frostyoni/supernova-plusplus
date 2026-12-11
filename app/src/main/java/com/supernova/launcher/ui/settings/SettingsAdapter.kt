@@ -464,6 +464,9 @@ class SettingsAdapter(private val previews: PreviewController) : RecyclerView.Ad
 
         fun bind(item: SettingItem.Slider, prefs: LauncherPrefs) {
             binding.settingTitle.setText(item.title)
+            // Detach first: setMax and progress fire the previous row's listener,
+            // which still holds that row's min against this row's max.
+            binding.settingSeek.setOnSeekBarChangeListener(null)
             val current = item.get(prefs)
             max = maxOf(item.maxFor(prefs), current)
             binding.settingSeek.max = max - item.min
@@ -810,6 +813,7 @@ class SettingsAdapter(private val previews: PreviewController) : RecyclerView.Ad
             // Same contract as a Slider row: ticks preview, release commits,
             // and a rebind never yanks the thumb out from under a finger.
             val seek = binding.labelSizeSeek
+            seek.setOnSeekBarChangeListener(null)
             seek.max = item.sizeMax - item.sizeMin
             val size = item.size(prefs)
             if (!seek.isPressed) seek.progress = size - item.sizeMin

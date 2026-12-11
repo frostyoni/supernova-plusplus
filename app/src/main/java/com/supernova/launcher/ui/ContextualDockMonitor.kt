@@ -175,6 +175,7 @@ class ContextualDockMonitor(
     // only for the keywords the rules use.
     private fun refreshCalendar() {
         val keywords = rules
+            .flatMap { it.allConditions() }
             .filter { it.trigger == ContextTrigger.CALENDAR_KEYWORD }
             .mapNotNull { it.keyword?.trim()?.takeIf(String::isNotEmpty) }
             .toSet()
@@ -199,7 +200,7 @@ class ContextualDockMonitor(
     }
 
     private fun startMedia() {
-        val wanted = rules.any { it.trigger == ContextTrigger.MEDIA_PLAYING } &&
+        val wanted = rules.any { r -> r.allConditions().any { it.trigger == ContextTrigger.MEDIA_PLAYING } } &&
             SupernovaNotificationListener.isEnabled(app)
         val manager = app.getSystemService(MediaSessionManager::class.java)
         if (!wanted || manager == null) return
