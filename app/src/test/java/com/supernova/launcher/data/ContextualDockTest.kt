@@ -1,0 +1,161 @@
+@file:Suppress("MaxLineLength", "LongParameterList")
+
+package com.supernova.launcher.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ContextualDockTest {
+
+    private fun rule(
+        id: String,
+        trigger: ContextTrigger,
+        page: Int = 1,
+        enabled: Boolean = true,
+        deviceAddress: String? = null,
+        deviceName: String? = null,
+        keyword: String? = null,
+        days: Set<Int> = emptySet(),
+        from: Int = 0,
+        until: Int = 0
+    ) = ContextRule(
+        id = id, page = page, trigger = trigger, enabled = enabled, deviceAddress = deviceAddress,
+        deviceName = deviceName, keyword = keyword, days = days, fromMinute = from, toMinute = until
+    )
+
+    private fun facts(
+        outputs: List<AudioOutput> = emptyList(),
+        media: Boolean = false,
+        charger: ChargerFacts? = null,
+        keywords: Set<String> = emptySet(),
+        minute: Int = 12 * 60,
+        day: Int = 1
+    ) = ContextFacts(outputs, media, charger, keywords, minute, day)
+
+    private val wired = AudioOutput(OutputKind.WIRED, "", "Wired")
+    private val buds = AudioOutput(OutputKind.BLUETOOTH, "AA:BB:CC:DD:EE:01", "Buds")
+
+    @Test
+    fun audioTriggersReadTheirOutputKind() {
+        assertTrue(ContextMatcher.matches(rule("w", ContextTrigger.WIRED_HEADPHONES), facts(listOf(wired))))
+        assertFalse(ContextMatcher.matches(rule("w", ContextTrigger.WIRED_HEADPHONES), facts(listOf(buds))))
+        assertTrue(ContextMatcher.matches(rule("b", ContextTrigger.BLUETOOTH_AUDIO), facts(listOf(buds))))
+        assertFalse(ContextMatcher.matches(rule("b", ContextTrigger.BLUETOOTH_AUDIO), facts(listOf(wired))))
+    }
+
+    @Test
+    fun specificDeviceMatchesByAddressWhenBothHaveOne() {
+        val byAddress = rule("d", ContextTrigger.AUDIO_DEVICE, deviceAddress = "aa:bb:cc:dd:ee:01", deviceName = "Buds")
+        assertTrue(ContextMatcher.matches(byAddress, facts(listOf(buds))))
+        // Same name, different address: a different device, so no match.
+        val other = AudioOutput(OutputKind.BLUETOOTH, "11:22:33:44:55:66", "Buds")
+        assertFalse(ContextMatcher.matches(byAddress, facts(listOf(other))))
+    }
+
+    @Test
+    fun specificDeviceFallsBackToNameWithoutAnAddress() {
+        val byName = rule("d", ContextTrigger.AUDIO_DEVICE, deviceName = "buds")
+        assertTrue(ContextMatcher.matches(byName, facts(listOf(buds))))
+        assertFalse(ContextMatcher.matches(byName, facts(listOf(wired))))
+    }
+
+    @Test
+    fun chargerTriggersSplitCableWirelessAndPower() {
+        val cable = ChargerFacts(wireless = false, watts = 25f)
+        val wireless = ChargerFacts(wireless = true, watts = 7.5f)
+        val unknown = ChargerFacts(wireless = false, watts = null)
+        assertTrue(ContextMatcher.matches(rule("c", ContextTrigger.CHARGING_CABLE), facts(charger = cable)))
+        assertFalse(ContextMatcher.matches(rule("c", ContextTrigger.CHARGING_CABLE), facts(charger = wireless)))
+        assertTrue(ContextMatcher.matches(rule("w", ContextTrigger.CHARGING_WIRELESS), facts(charger = wireless)))
+        assertTrue(ContextMatcher.matches(rule("f", ContextTrigger.CHARGING_FAST), facts(charger = cable)))
+        assertTrue(ContextMatcher.matches(rule("s", ContextTrigger.CHARGING_SLOW), facts(charger = wireless)))
+        // Fifteen watts is fast; a phone that reports no power is neither.
+        assertTrue(ContextMatcher.matches(rule("f", ContextTrigger.CHARGING_FAST), facts(charger = ChargerFacts(false, 15f))))
+        assertFalse(ContextMatcher.matches(rule("s", ContextTrigger.CHARGING_SLOW), facts(charger = ChargerFacts(false, 15f))))
+        assertFalse(ContextMatcher.matches(rule("f", ContextTrigger.CHARGING_FAST), facts(charger = unknown)))
+        assertFalse(ContextMatcher.matches(rule("s", ContextTrigger.CHARGING_SLOW), facts(charger = unknown)))
+        assertFalse(ContextMatcher.matches(rule("c", ContextTrigger.CHARGING_CABLE), facts(charger = null)))
+    }
+
+    @Test
+    fun mediaAndCalendarReadTheirFacts() {
+        assertTrue(ContextMatcher.matches(rule("m", ContextTrigger.MEDIA_PLAYING), facts(media = true)))
+        assertFalse(ContextMatcher.matches(rule("m", ContextTrigger.MEDIA_PLAYING), facts(media = false)))
+        val gym = rule("g", ContextTrigger.CALENDAR_KEYWORD, keyword = " Gym ")
+        assertTrue(ContextMatcher.matches(gym, facts(keywords = setOf("Gym"))))
+        assertFalse(ContextMatcher.matches(gym, facts(keywords = setOf("Dentist"))))
+    }
+
+    @Test
+    fun timeWindowChecksDaysAndMinutes() {
+        val weekdayMornings = rule("t", ContextTrigger.TIME_WINDOW, days = setOf(1, 2, 3, 4, 5), from = 9 * 60, until = 17 * 60)
+        assertTrue(ContextMatcher.matches(weekdayMornings, facts(minute = 9 * 60, day = 3)))
+        assertFalse(ContextMatcher.matches(weekdayMornings, facts(minute = 17 * 60, day = 3)))
+        assertFalse(ContextMatcher.matches(weekdayMornings, facts(minute = 10 * 60, day = 6)))
+    }
+
+    @Test
+    fun overnightWindowBelongsToTheDayItStartedOn() {
+        // Fridays, 22:00 until 02:00.
+        val night = rule("n", ContextTrigger.TIME_WINDOW, days = setOf(5), from = 22 * 60, until = 2 * 60)
+        assertTrue(ContextMatcher.matches(night, facts(minute = 23 * 60, day = 5)))
+        // Saturday 01:00 is the tail of Friday's window.
+        assertTrue(ContextMatcher.matches(night, facts(minute = 60, day = 6)))
+        // Saturday 23:00 is not Friday's window.
+        assertFalse(ContextMatcher.matches(night, facts(minute = 23 * 60, day = 6)))
+        // Friday 01:00 is the tail of Thursday's window, which is not selected.
+        assertFalse(ContextMatcher.matches(night, facts(minute = 60, day = 5)))
+    }
+
+    @Test
+    fun equalStartAndEndMeansAllDay() {
+        val always = rule("a", ContextTrigger.TIME_WINDOW)
+        assertTrue(ContextMatcher.matches(always, facts(minute = 0, day = 1)))
+        assertTrue(ContextMatcher.matches(always, facts(minute = 23 * 60 + 59, day = 7)))
+    }
+
+    @Test
+    fun firstEnabledMatchInListOrderWins() {
+        val rules = listOf(
+            rule("off", ContextTrigger.WIRED_HEADPHONES, page = 1, enabled = false),
+            rule("gone", ContextTrigger.WIRED_HEADPHONES, page = 9),
+            rule("first", ContextTrigger.WIRED_HEADPHONES, page = 2),
+            rule("second", ContextTrigger.WIRED_HEADPHONES, page = 3)
+        )
+        assertEquals("first", ContextMatcher.active(rules, facts(listOf(wired)), pages = 4)?.id)
+        assertNull(ContextMatcher.active(rules, facts(emptyList()), pages = 4))
+    }
+
+    @Test
+    fun aRuleOnAPageTheDockDoesNotHaveIsSkipped() {
+        val rules = listOf(rule("beyond", ContextTrigger.WIRED_HEADPHONES, page = 3))
+        assertNull(ContextMatcher.active(rules, facts(listOf(wired)), pages = 2))
+    }
+
+    @Test
+    fun rulesSurviveAStoredRoundTrip() {
+        val rules = listOf(
+            rule("d", ContextTrigger.AUDIO_DEVICE, page = 2, deviceAddress = "AA", deviceName = "Buds"),
+            rule("t", ContextTrigger.TIME_WINDOW, days = setOf(1, 6), from = 540, until = 1020, enabled = false)
+        )
+        assertEquals(rules, ContextRules.parse(ContextRules.encode(rules)))
+    }
+
+    @Test
+    fun brokenStorageReadsAsNoRules() {
+        assertEquals(emptyList<ContextRule>(), ContextRules.parse("{not json"))
+        assertEquals(emptyList<ContextRule>(), ContextRules.parse(null))
+    }
+
+    @Test
+    fun specificDeviceNeedsNearbyDevicesFromAndroid12Only() {
+        assertEquals(ContextNeed.NONE, ContextTrigger.AUDIO_DEVICE.need(30))
+        assertEquals(ContextNeed.NEARBY_DEVICES, ContextTrigger.AUDIO_DEVICE.need(31))
+        assertEquals(ContextNeed.CALENDAR, ContextTrigger.CALENDAR_KEYWORD.need(36))
+        assertEquals(ContextNeed.NOTIFICATION_ACCESS, ContextTrigger.MEDIA_PLAYING.need(36))
+        assertEquals(ContextNeed.NONE, ContextTrigger.TIME_WINDOW.need(36))
+    }
+}

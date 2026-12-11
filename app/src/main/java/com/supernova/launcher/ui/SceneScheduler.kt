@@ -175,7 +175,21 @@ class SceneScheduler(
         }
     }
 
-    private fun calendarMatches(keyword: String): Boolean {
+    private fun calendarMatches(keyword: String): Boolean = CalendarKeyword.matchesToday(context, keyword)
+
+    private fun key(scene: Scene, day: Int): String = "${scene.id}:$day"
+    private fun conditionKey(scene: Scene): String = "${scene.id}:cond"
+
+    private companion object {
+        const val CHECK_MS = 60_000L
+        const val RETRY_MS = 5 * 60_000L
+    }
+}
+
+// Whether a title of today's calendar events holds the keyword. Needs
+// READ_CALENDAR; false without it. Blocking: call it off the main thread.
+internal object CalendarKeyword {
+    fun matchesToday(context: Context, keyword: String): Boolean {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALENDAR) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -207,13 +221,5 @@ class SceneScheduler(
                 false
             } ?: false
         }.getOrDefault(false)
-    }
-
-    private fun key(scene: Scene, day: Int): String = "${scene.id}:$day"
-    private fun conditionKey(scene: Scene): String = "${scene.id}:cond"
-
-    private companion object {
-        const val CHECK_MS = 60_000L
-        const val RETRY_MS = 5 * 60_000L
     }
 }

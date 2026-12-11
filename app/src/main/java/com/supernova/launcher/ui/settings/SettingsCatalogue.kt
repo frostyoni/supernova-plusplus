@@ -946,7 +946,7 @@ object SettingsCatalogue {
                     set = { viewModel.set(Pref.dockAutoClose, it) }
                 ).hiddenWhen { needsOn(R.string.dock_overlay, !it.dockOverlay) }
                     .waitsOn(R.string.dock_enabled, dockOff).nested()
-            )
+            ) + ContextualDockSettings.items(context, viewModel)
         ),
         SettingsSection(
             R.string.settings_section_drawer,

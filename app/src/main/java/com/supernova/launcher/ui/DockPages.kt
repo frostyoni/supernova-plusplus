@@ -14,6 +14,8 @@ import android.view.animation.Interpolator
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
 import androidx.core.view.isEmpty
+import kotlin.math.abs
+import kotlin.math.sign
 
 // Where each dock page sits. Page 0, the dock a one-page dock has and the one
 // Home brings back, is drawn in the middle; the pages added after it go right,
@@ -47,6 +49,15 @@ object DockPages {
     // the right, -1 from the left, 0 when it is the same page.
     fun direction(from: Int, to: Int, pages: Int): Int =
         position(to, pages).compareTo(position(from, pages))
+
+    // Which edge `to` lies off from `from`: -1 left, 1 right, 0 for the same
+    // page. With infinite scroll the shorter way round wins.
+    fun sideToward(from: Int, to: Int, pages: Int, wrap: Boolean): Int {
+        val direct = position(to, pages) - position(from, pages)
+        if (!wrap) return direct.sign
+        val around = if (direct > 0) direct - pages else direct + pages
+        return if (abs(direct) <= abs(around)) direct.sign else around.sign
+    }
 }
 
 // The dock's page turn: the page that was showing slides out one way while the

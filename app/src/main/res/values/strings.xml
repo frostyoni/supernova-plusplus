@@ -1609,4 +1609,65 @@
     <string name="a11y_taller">Make taller</string>
     <string name="a11y_shorter">Make shorter</string>
     <string name="a11y_no_room">No free spot there</string>
+
+    <string name="contextual_dock">Contextual dock</string>
+    <string name="contextual_dock_summary">A dock page turns on its own when something you choose starts, such as headphones connecting or a charger going in.</string>
+    <string name="contextual_dock_how">How it works</string>
+    <string name="contextual_dock_how_summary">What each trigger checks, and how to stay in control.</string>
+    <string name="contextual_dock_how_message">Contextual dock turns a dock page on its own when something you pick starts: headphones connect, a charger goes in, media starts playing, a calendar event matches a word, or a time of day comes round.
+
+Your control
+• You choose every trigger and the page it turns to. Add, edit, switch off or delete any context.
+• Auto-turn is off by default. Then the dock only glows and shows an arrow toward the page.
+• With auto-turn on, the dock turns to the page as well.
+• Swipe away from the page and the dock stays where you put it until that trigger ends.
+• A context that needs a permission waits until you allow it. Each permission is explained where it is asked for.
+
+Privacy
+Every check runs on the phone and nothing leaves the device. A trigger only uses what it needs. Charging speed is the charger\'s advertised maximum, so a phone that does not report it cannot use the fast or slow triggers.</string>
+    <string name="contextual_dock_auto_turn">Turn to the page automatically</string>
+    <string name="contextual_dock_auto_turn_summary">Off: the dock glows and shows an arrow toward the page, and you swipe to it. On: the dock turns to it too.</string>
+    <string name="contextual_dock_contexts">Contexts</string>
+    <string name="contextual_dock_none">No contexts yet</string>
+    <string name="contextual_dock_none_summary">Put apps on a spare dock page, then add a context that turns to it.</string>
+    <string name="contextual_dock_add">Add a context</string>
+    <string name="contextual_dock_add_summary">Pick a trigger and the dock page it turns to.</string>
+    <string name="contextual_dock_needs_pages">Set Dock pages to 2 or more first</string>
+    <string name="contextual_dock_page">Dock page %1$s</string>
+    <string name="contextual_dock_page_main">Dock page %1$s (main)</string>
+    <string name="contextual_dock_rule_title">%1$s · %2$s</string>
+    <string name="contextual_dock_waiting">Waiting for %1$s</string>
+    <string name="contextual_dock_ready">Ready</string>
+    <string name="contextual_dock_step_trigger">When</string>
+    <string name="contextual_dock_step_page">Turn to</string>
+    <string name="contextual_dock_delete">Delete</string>
+    <string name="contextual_dock_trigger_wired">Wired headphones connect</string>
+    <string name="contextual_dock_trigger_bluetooth">Bluetooth audio connects</string>
+    <string name="contextual_dock_trigger_device">A specific device connects</string>
+    <string name="contextual_dock_trigger_device_named">%1$s connects</string>
+    <string name="contextual_dock_device_unnamed">Device</string>
+    <string name="contextual_dock_device_pick">Which device?</string>
+    <string name="contextual_dock_device_none">No paired audio devices found. Pair one in Bluetooth settings first.</string>
+    <string name="contextual_dock_trigger_media">Media starts playing</string>
+    <string name="contextual_dock_trigger_cable">Charging by cable</string>
+    <string name="contextual_dock_trigger_wireless">Charging wirelessly</string>
+    <string name="contextual_dock_trigger_fast">Charging fast (15 W or more)</string>
+    <string name="contextual_dock_trigger_slow">Charging slowly (under 15 W)</string>
+    <string name="contextual_dock_trigger_calendar">A calendar event today has a word</string>
+    <string name="contextual_dock_trigger_calendar_named">Calendar: %1$s</string>
+    <string name="contextual_dock_keyword_hint">A word from the event title</string>
+    <string name="contextual_dock_keyword_help">Matches a word in any event title today, ignoring capitals. Needs calendar access.</string>
+    <string name="contextual_dock_keyword_required">Type a word first</string>
+    <string name="contextual_dock_trigger_time">A time of day</string>
+    <string name="contextual_dock_window">%1$s, %2$s–%3$s</string>
+    <string name="contextual_dock_every_day">Every day</string>
+    <string name="contextual_dock_days">Which days?</string>
+    <string name="contextual_dock_days_required">Pick at least one day</string>
+    <string name="contextual_dock_from">From</string>
+    <string name="contextual_dock_until">Until</string>
+    <string name="contextual_dock_permission_body">%1$s This context waits until you allow it.</string>
+    <string name="contextual_dock_allow">Allow</string>
+    <string name="contextual_dock_not_now">Not now</string>
+    <string name="permission_nearby_devices">Nearby devices</string>
+    <string name="permission_nearby_devices_use">Names your paired headphones and speakers, so a context can wait for one specific device. Only that trigger uses it.</string>
 </resources>

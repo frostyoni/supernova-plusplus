@@ -38,6 +38,12 @@
          READ_CALENDAR backs the upcoming-events card. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <!-- Contextual dock's specific-device trigger lists paired audio devices.
+         BLUETOOTH_CONNECT is asked for at runtime from Android 12, and only
+         when that trigger is set up. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

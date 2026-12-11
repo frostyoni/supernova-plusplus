@@ -831,6 +831,9 @@ data class BackupPayload(
     val customTransitionPresets: String? = null,
     // Local bang macros (!work scene:…); null in older backups, blank clears.
     val bangMacros: String? = null,
+    // Contextual dock switches and contexts (ContextualDockBackup JSON); null
+    // in older backups leaves the current ones alone.
+    val contextualDock: String? = null,
     // Nested-folder motion timeline JSON; null leaves the current one alone,
     // blank clears it back to linear peaks from the prefs.
     val folderMotion: String? = null,

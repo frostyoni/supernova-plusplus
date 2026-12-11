@@ -22,6 +22,19 @@ class DockPagesTest {
     }
 
     @Test
+    fun sideTowardPointsAtThePageAndTheShorterWayRound() {
+        // Three pages sit main, page 1, page 2 from the middle out: page 1 is
+        // on the right of main, page 2 on the left.
+        assertEquals(1, DockPages.sideToward(0, 1, 3, wrap = false))
+        assertEquals(-1, DockPages.sideToward(0, 2, 3, wrap = false))
+        assertEquals(0, DockPages.sideToward(2, 2, 3, wrap = false))
+        assertEquals(0, DockPages.sideToward(0, 0, 1, wrap = true))
+        // Page 1 to page 2 is two places left without wrapping, one right with it.
+        assertEquals(-1, DockPages.sideToward(1, 2, 3, wrap = false))
+        assertEquals(1, DockPages.sideToward(1, 2, 3, wrap = true))
+    }
+
+    @Test
     fun flicksMoveOnePlaceAndStopAtTheEdges() {
         assertEquals(1, DockPages.step(0, 3, toRight = true, wrap = false))
         assertEquals(2, DockPages.step(0, 3, toRight = false, wrap = false))

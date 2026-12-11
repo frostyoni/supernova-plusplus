@@ -814,6 +814,18 @@ class SettingsActivity : AppCompatActivity() {
                         adapter.refreshValues()
                     }
                 }
+                // Contexts are rows of their own: adding, removing or switching
+                // one rebuilds the catalogue, as a Scenes change does.
+                launch {
+                    com.supernova.launcher.data.ContextualDockStore.changes.drop(1).collect {
+                        val shownTitle = currentSection?.title
+                        sections = SettingsCatalogue.sections(
+                            context = this@SettingsActivity, viewModel = viewModel, actions = actions
+                        )
+                        if (shownTitle != null) currentSection = sections.firstOrNull { it.title == shownTitle }
+                        if (!searchActive) render()
+                    }
+                }
                 viewModel.state.collect { state ->
                     // The Cards section's rows ARE the cards: a save, delete
                     // or pin from the editor rebuilds the catalogue so the

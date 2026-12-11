@@ -435,6 +435,22 @@ class LauncherActivity :
     private var appliedAccent: AccentColor = AccentColor.BLUE
     private var lastRenderedState: LauncherUiState? = null
     private val sceneScheduler by lazy { com.supernova.launcher.ui.SceneScheduler(this, viewModel) }
+
+    // Contextual dock: the context whose trigger holds now, and whether the
+    // user swiped off its page during this episode (held until it ends).
+    private var contextRule: com.supernova.launcher.data.ContextRule? = null
+    private var contextHeldOff = false
+    private val contextual by lazy {
+        com.supernova.launcher.ui.ContextualDockMonitor(this) { onContextChanged(it) }
+    }
+    private val contextCue by lazy {
+        val cue = com.supernova.launcher.ui.ContextualDockCue(resources.displayMetrics.density, dockAccent())
+        // The dock may be laid out already, and a layout change only comes later.
+        cue.setBounds(0, 0, binding.dockBar.width, binding.dockBar.height)
+        binding.dockBar.overlay.add(cue)
+        binding.dockBar.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> cue.setBounds(0, 0, r - l, b - t) }
+        cue
+    }
     // What the dock currently shows; see dockSignature. Null forces a rebuild.
     private var renderedDock: List<Any?>? = null
     // The icon box the dock last drew at (#383).
@@ -1128,6 +1144,7 @@ class LauncherActivity :
 
     override fun onStart() {
         sceneScheduler.start()
+        startContextualDock()
         super.onStart()
         // Before the widgets start: AppCompat's onStart made the app
         // language the process default (#485; Android 9 has no post-start).
@@ -1155,6 +1172,7 @@ class LauncherActivity :
 
     override fun onStop() {
         sceneScheduler.stop()
+        contextual.stop()
         // The launched app covers the launcher now: its circle can go, and
         // the lifted icon comes back.
         launchPrelude.clear()
@@ -1736,6 +1754,8 @@ class LauncherActivity :
         )
         if (next == dockPage) return
         dockPage = next
+        // Swiping off a contextual page holds it until its trigger ends.
+        contextHeldOff = contextRule?.let { it.page != next } ?: false
         if (prefs.dockRememberPosition) viewModel.persistDockPage(dockPage)
         renderDock(viewModel.state.value, slide = if (toRight) 1 else -1)
     }
@@ -2255,15 +2275,89 @@ class LauncherActivity :
     // Back to the dock's main page (page 0, the middle one): a Home press on
     // the home screen and the Default page action slide it there; leaving home
     // with Remember position off puts it there unseen.
-    private fun showMainDockPage(animate: Boolean) {
-        if (dockPage == 0) return
+    private fun showMainDockPage(animate: Boolean) = showDockPage(homeDockPage(), animate)
+
+    private fun showDockPage(target: Int, animate: Boolean) {
+        if (dockPage == target) return
         val state = viewModel.state.value
-        val direction = com.supernova.launcher.ui.DockPages.direction(dockPage, 0, state.prefs.dockPages)
-        dockPage = 0
-        if (state.prefs.dockRememberPosition) viewModel.persistDockPage(0)
-        // Not yet bindable: the emission that flips iconsReady renders page 0.
+        val direction = com.supernova.launcher.ui.DockPages.direction(dockPage, target, state.prefs.dockPages)
+        dockPage = target
+        if (state.prefs.dockRememberPosition) viewModel.persistDockPage(dockPage)
+        // Not yet bindable: the emission that flips iconsReady renders the page.
         if (state.iconsReady) renderDock(state, slide = if (animate) direction else 0)
     }
+
+    // The page Home brings the dock back to: the contextual page while its
+    // trigger holds, auto-turn is on and the user has not swiped off it;
+    // otherwise the main page.
+    private fun homeDockPage(): Int {
+        val rule = contextRule ?: return 0
+        val pages = viewModel.state.value.prefs.dockPages
+        val autoTurn = com.supernova.launcher.data.ContextualDockStore.autoTurn(this)
+        return if (!contextHeldOff && rule.page < pages && autoTurn) rule.page else 0
+    }
+
+    // Only runs while the launcher is started; with the feature off or no
+    // usable dock, any context left over from before is dropped.
+    private fun startContextualDock() {
+        val prefs = viewModel.state.value.prefs
+        if (com.supernova.launcher.data.ContextualDockStore.isEnabled(this) && prefs.dockEnabled && prefs.dockPages > 1) {
+            contextual.start(prefs.dockPages)
+        } else {
+            contextual.stop()
+            onContextChanged(null)
+        }
+    }
+
+    // A context starts or ends. A new one turns the dock when auto-turn is on
+    // and pulses the page; the monitor repeats its answer on every check, so
+    // the same context changes nothing.
+    private fun onContextChanged(rule: com.supernova.launcher.data.ContextRule?) {
+        if (rule?.id == contextRule?.id) return
+        contextRule = rule
+        contextHeldOff = false
+        val prefs = viewModel.state.value.prefs
+        autoTurnTarget(rule, prefs)?.let { showDockPage(it, animate = true) }
+        refreshContextCue(pulse = rule != null)
+    }
+
+    // The page a context turns the dock to now, or null when it should not:
+    // the dock can't show it, it is already there, or auto-turn is off.
+    private fun autoTurnTarget(rule: com.supernova.launcher.data.ContextRule?, prefs: LauncherPrefs): Int? =
+        rule?.takeIf {
+            contextPageUsable(it, prefs) && it.page != dockPage &&
+                com.supernova.launcher.data.ContextualDockStore.autoTurn(this)
+        }?.page
+
+    // Whether the dock has the context's page to show at all.
+    private fun contextPageUsable(rule: com.supernova.launcher.data.ContextRule, prefs: LauncherPrefs): Boolean =
+        prefs.dockEnabled && prefs.dockPages > 1 && rule.page < prefs.dockPages
+
+    // The arrow shows while the context's page is off screen, on the side it
+    // lies; the glow only pulses when the context starts and animations are on.
+    private fun refreshContextCue(pulse: Boolean = false) {
+        val prefs = viewModel.state.value.prefs
+        val cue = contextCue
+        cue.accent = dockAccent()
+        val rule = contextRule?.takeIf { contextPageUsable(it, prefs) }
+        if (rule == null) {
+            cue.showSide(0)
+            cue.cancelPulse()
+            return
+        }
+        cue.showSide(
+            if (rule.page == dockPage) {
+                0
+            } else {
+                val wrap = prefs.dockInfiniteScroll
+                com.supernova.launcher.ui.DockPages.sideToward(dockPage, rule.page, prefs.dockPages, wrap)
+            }
+        )
+        if (pulse && Animations.enabled(prefs)) cue.pulse()
+    }
+
+    private fun dockAccent(): Int =
+        com.supernova.launcher.ui.theme.ThemeEngine.accentColor(this, viewModel.state.value.prefs.accentColor)
 
     private fun restoreDockPage() {
         lifecycleScope.launch {
@@ -2569,6 +2663,7 @@ class LauncherActivity :
         binding.dockBar.removeAllViews()
         if (!prefs.dockEnabled) {
             applyDockChrome(prefs)
+            refreshContextCue()
             return
         }
 
@@ -2647,6 +2742,7 @@ class LauncherActivity :
         // after the slots: the height it spaces from is theirs.
         applyDockChrome(prefs)
         leaving?.let { dockSlide.play(it, slide, Animations.duration(prefs, DOCK_SLIDE_MS)) }
+        refreshContextCue()
     }
 
     // A suggested app in an empty dock slot: the dock's own cell, labels and
