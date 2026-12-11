@@ -162,6 +162,9 @@ object UnlockMotionStore {
     @Suppress("ComplexCondition", "ReturnCount")
     private fun validatedUnlock(spec: CustomTransition): CustomTransition? {
         if (spec.version != 1 && spec.version != 2) return null
+        if (spec.durationMs != 0 && spec.durationMs !in CustomTransition.MIN_DURATION_MS..CustomTransition.MAX_DURATION_MS) {
+            return null
+        }
         if (spec.outgoing.isNotEmpty()) return null
         if (spec.incoming.size > CustomTransition.MAX_CHIPS) return null
         if (spec.incoming.any { it.channel !in channels }) return null

@@ -20,7 +20,9 @@ data class CustomTransition(
     val version: Int = 2,
     val name: String = "Custom",
     val incoming: List<Chip> = emptyList(),
-    val outgoing: List<Chip> = emptyList()
+    val outgoing: List<Chip> = emptyList(),
+    // Optional custom duration in ms (50..5000). 0 = follow global Animation speed.
+    val durationMs: Int = 0
 ) {
 
     @Serializable
@@ -84,6 +86,7 @@ data class CustomTransition(
     @Suppress("CyclomaticComplexMethod", "ComplexCondition", "ReturnCount")
     fun validated(): CustomTransition? {
         if (version != 1 && version != 2) return null
+        if (durationMs != 0 && durationMs !in MIN_DURATION_MS..MAX_DURATION_MS) return null
         if (incoming.size > MAX_CHIPS || outgoing.size > MAX_CHIPS) return null
         val chips = incoming + outgoing
         if (!sample(incomingLane = true, progress = 0f).isIdentity() ||
@@ -111,6 +114,8 @@ data class CustomTransition(
         const val MAX_PRESETS = 24
         const val MAX_BLUR_DP = 24f
         const val MAX_Z_DP = 200f
+        const val MIN_DURATION_MS = 50
+        const val MAX_DURATION_MS = 5000
         const val EPSILON = 0.0001f
 
         // Pretty, so a shared spec is readable in a chat or an issue.

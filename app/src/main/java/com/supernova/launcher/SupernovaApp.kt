@@ -23,6 +23,7 @@ class SupernovaApp : Application() {
         super.onCreate()
         installCrashHandler()
         Diagnostics.install(this)
+        com.supernova.launcher.data.AnimationSpeedStore.init(this)
         com.supernova.launcher.data.StoreRecovery.install(this)
         applyStoredTheme()
         followLauncherAnimations()
@@ -64,6 +65,7 @@ class SupernovaApp : Application() {
         runLogged("apply stored theme") {
             val preferences = graph.preferences
             val prefs = runBlocking {
+                com.supernova.launcher.data.FolderOpenMotionStore.migrateFromDataStore(this@SupernovaApp)
                 // Before the first snapshot, so the launcher's first frame is
                 // already on the grid this screen deserves.
                 preferences.applyDeviceProfileOnce(DeviceProfile.forDevice(this@SupernovaApp))

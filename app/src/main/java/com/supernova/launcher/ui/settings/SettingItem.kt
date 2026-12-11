@@ -118,7 +118,11 @@ sealed class SettingItem {
         // The max while Labs' Big grid size options is on; null = max.
         val bigGridMax: Int? = null,
         // A note under the bar; null = none.
-        val note: ((LauncherPrefs) -> CharSequence?)? = null
+        val note: ((LauncherPrefs) -> CharSequence?)? = null,
+        // Snap drag positions to multiples of step for easier sliding.
+        val snapToStep: Boolean = false,
+        // Tap the numeric readout to type an exact value in min..max.
+        val editableValue: Boolean = false
     ) : SettingItem() {
         fun maxFor(prefs: LauncherPrefs): Int = bigGridMax?.takeIf { prefs.labsBigGrid } ?: max
     }

@@ -143,4 +143,44 @@ class CustomTransitionTest {
             )
         )
     }
+
+    @Test
+    fun drawerAndFolderOpenMotionLooksParseAndValidate() {
+        DrawerMotionStore.looks().forEach { (name, spec) ->
+            val parsed = DrawerMotionStore.parse(CustomTransition.encode(spec))
+            assertEquals(spec.name, parsed?.name, "Drawer look $name should parse")
+        }
+        FolderOpenMotionStore.looks().forEach { (name, spec) ->
+            val parsed = FolderOpenMotionStore.parse(CustomTransition.encode(spec))
+            assertEquals(spec.name, parsed?.name, "Folder open look $name should parse")
+        }
+        val nonIdentityEnd = CustomTransition.encode(
+            CustomTransition(
+                name = "Bad",
+                incoming = listOf(
+                    CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ALPHA, 0f, 0.5f)
+                )
+            )
+        )
+        assertNull(DrawerMotionStore.parse(nonIdentityEnd))
+        assertNull(FolderOpenMotionStore.parse(nonIdentityEnd))
+
+        val withOutgoing = CustomTransition.encode(
+            DrawerMotionStore.rise().copy(
+                outgoing = listOf(
+                    CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ALPHA, 1f, 0f)
+                )
+            )
+        )
+        assertNull(DrawerMotionStore.parse(withOutgoing))
+        assertNull(FolderOpenMotionStore.parse(withOutgoing))
+
+        val validCustomDuration = CustomTransition.encode(DrawerMotionStore.rise().copy(durationMs = 1500))
+        assertEquals(1500, DrawerMotionStore.parse(validCustomDuration)?.durationMs)
+        val tooLong = CustomTransition.encode(DrawerMotionStore.rise().copy(durationMs = 5001))
+        assertNull(DrawerMotionStore.parse(tooLong))
+        assertNull(FolderOpenMotionStore.parse(tooLong))
+        val tooShort = CustomTransition.encode(DrawerMotionStore.rise().copy(durationMs = 10))
+        assertNull(DrawerMotionStore.parse(tooShort))
+    }
 }

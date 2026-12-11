@@ -510,6 +510,25 @@ object SettingsCatalogue {
                     R.string.animation_speed, com.supernova.launcher.ui.AnimationSpeed.entries,
                     { it.animationSpeed }, { EnumLabels.of(it) }
                 ) { viewModel.set(Pref.animationSpeed, it) }.waitsOn(R.string.disable_animations, noAnimations),
+                SettingItem.Slider(
+                    R.string.animation_speed_custom,
+                    min = 10, max = 500, step = 25,
+                    get = { com.supernova.launcher.data.AnimationSpeedStore.get(context) },
+                    set = {
+                        com.supernova.launcher.data.AnimationSpeedStore.set(context, it)
+                        viewModel.set(Pref.animationSpeed, com.supernova.launcher.ui.AnimationSpeed.CUSTOM)
+                    },
+                    display = { String.format(java.util.Locale.US, "%.2fx (%d%%)", it / 100f, it) },
+                    note = { context.getString(R.string.animation_speed_custom_note) },
+                    snapToStep = true,
+                    editableValue = true
+                ).waitsOn(R.string.disable_animations, noAnimations)
+                    .hiddenWhen {
+                        dependsOn(
+                            R.string.animation_speed,
+                            it.animationSpeed != com.supernova.launcher.ui.AnimationSpeed.CUSTOM
+                        )
+                    }.nested(),
                 motionRows.choice(
                     R.string.scroll_effect, ChoicePreview.PageEffect,
                     { it.scrollEffect }, { EnumLabels.of(it) }
@@ -1761,12 +1780,14 @@ object SettingsCatalogue {
                 ) { viewModel.set(Pref.folderScroll, it) },
                 rows.choice(
                     R.string.folder_open_offset, com.supernova.launcher.ui.FolderOpenOffset.entries,
-                    { it.folderOpenOffset }, { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.folderOpenOffset, it) },
+                    { _ -> com.supernova.launcher.data.FolderOpenMotionStore.offset(context) },
+                    { EnumLabels.of(it) }
+                ) { com.supernova.launcher.data.FolderOpenMotionStore.setOffset(context, it) },
                 rows.choice(
                     R.string.folder_open_animation, com.supernova.launcher.ui.FolderOpenAnimation.entries,
-                    { it.folderOpenAnimation }, { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.folderOpenAnimation, it) },
+                    { _ -> com.supernova.launcher.data.FolderOpenMotionStore.animation(context) },
+                    { EnumLabels.of(it) }
+                ) { com.supernova.launcher.data.FolderOpenMotionStore.setAnimation(context, it) },
                 SettingItem.Row(
                     R.string.folder_open_motion_builder,
                     subtitle = { context.getString(R.string.folder_open_motion_builder_summary) },
@@ -1779,7 +1800,8 @@ object SettingsCatalogue {
                 ).hiddenWhen {
                     dependsOn(
                         R.string.folder_open_animation,
-                        it.folderOpenAnimation != com.supernova.launcher.ui.FolderOpenAnimation.CUSTOM
+                        com.supernova.launcher.data.FolderOpenMotionStore.animation(context) !=
+                            com.supernova.launcher.ui.FolderOpenAnimation.CUSTOM
                     )
                 }.nested(),
                 SettingItem.Toggle(

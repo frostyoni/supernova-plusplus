@@ -37,11 +37,13 @@ object FolderMotionPrompt {
             {"at": 0.0, "to": 1.0, "channel": "ROLL", "from": 0.0, "value": 4.0, "ease": "EASE_OUT", "add": false},
             {"at": 0.0, "to": 1.0, "channel": "BLUR", "from": 0.0, "value": 6.0, "ease": "EASE_OUT", "add": false}
           ],
-          "outgoing": []
+          "outgoing": [],
+          "durationMs": 0
         }
 
         Rules:
         - outgoing must be [].
+        - durationMs: 0 follows global Animation speed, or 50..5000 for a custom duration in ms.
         - Use ONLY SCALE, ALPHA, ROLL, BLUR. Any other channel will be rejected.
         - Prefer fewer than 12 chips.
         - Keep progress 0 at identity (SCALE 1, ALPHA 1, ROLL 0, BLUR 0) so opening a subfolder starts smoothly without a jump.

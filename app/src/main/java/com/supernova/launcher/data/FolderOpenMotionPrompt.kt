@@ -33,11 +33,13 @@ object FolderOpenMotionPrompt {
             {"at": 0.0, "to": 1.0, "channel": "SCALE", "from": 0.82, "value": 1.0, "ease": "OVERSHOOT", "add": false},
             {"at": 0.0, "to": 0.7, "channel": "ALPHA", "from": 0.0, "value": 1.0, "ease": "EASE_OUT", "add": false}
           ],
-          "outgoing": []
+          "outgoing": [],
+          "durationMs": 0
         }
 
         Rules:
         - outgoing must be [].
+        - durationMs: 0 follows global Animation speed, or 50..5000 for a custom duration in ms.
         - Prefer fewer than 10 chips.
         - FINAL CHECK: at progress 1, every channel must be identity (MOVE 0, SCALE 1, ALPHA 1, ROLL/PITCH/YAW 0, BLUR 0, Z 0).
 

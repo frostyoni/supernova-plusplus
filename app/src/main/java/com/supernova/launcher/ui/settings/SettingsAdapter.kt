@@ -175,6 +175,9 @@ class SettingsAdapter(private val previews: PreviewController) : RecyclerView.Ad
         rebuild()
     }
 
+    // For values that live outside LauncherPrefs: they change without a new prefs snapshot.
+    fun refreshValues() = rebuild()
+
     private fun rebuild() {
         // A pending search highlight must be reachable: expand the accordion
         // that covers it before computing visibility.
@@ -479,8 +482,15 @@ class SettingsAdapter(private val previews: PreviewController) : RecyclerView.Ad
             binding.stepDown.contentDescription = binding.root.context.getString(R.string.a11y_decrease, title)
             binding.stepUp.contentDescription = binding.root.context.getString(R.string.a11y_increase, title)
             binding.settingSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                private fun snapped(progress: Int): Int {
+                    val raw = item.min + progress
+                    if (!item.snapToStep || item.step <= 1) return raw.coerceIn(item.min, max)
+                    val rounded = ((raw + item.step / 2) / item.step) * item.step
+                    return rounded.coerceIn(item.min, max)
+                }
+
                 override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                    val value = item.min + progress
+                    val value = if (fromUser) snapped(progress) else (item.min + progress).coerceIn(item.min, max)
                     binding.settingValue.text = item.display(value)
                     androidx.core.view.ViewCompat.setStateDescription(seekBar, item.display(value))
                     if (fromUser) previews.onTick(item, value)
@@ -494,10 +504,45 @@ class SettingsAdapter(private val previews: PreviewController) : RecyclerView.Ad
                 // rebuilding the workspace) on every tick.
                 override fun onStopTrackingTouch(seekBar: SeekBar) {
                     previews.isTracking = false
-                    item.set(item.min + seekBar.progress)
+                    val value = snapped(seekBar.progress)
+                    seekBar.progress = value - item.min
+                    item.set(value)
                 }
             })
             val waitsFor = item.waitingOn(prefs)
+            if (item.editableValue && waitsFor == null) {
+                binding.settingValue.paintFlags =
+                    binding.settingValue.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                binding.settingValue.isClickable = true
+                binding.settingValue.setOnClickListener {
+                    val ctx = binding.root.context
+                    val input = android.widget.EditText(ctx).apply {
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                        setText(item.get(prefs).toString())
+                        setSelection(text.length)
+                        hint = ctx.getString(R.string.slider_value_input_hint, item.min, max)
+                    }
+                    val pad = (20 * ctx.resources.displayMetrics.density).toInt()
+                    val wrap = android.widget.FrameLayout(ctx).apply {
+                        setPadding(pad, pad / 2, pad, 0)
+                        addView(input)
+                    }
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                        .setTitle(item.title)
+                        .setView(wrap)
+                        .setPositiveButton(android.R.string.ok) { _, _ ->
+                            val parsed = input.text?.toString()?.trim()?.toIntOrNull() ?: return@setPositiveButton
+                            item.set(parsed.coerceIn(item.min, max))
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            } else {
+                binding.settingValue.paintFlags =
+                    binding.settingValue.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG.inv()
+                binding.settingValue.isClickable = false
+                binding.settingValue.setOnClickListener(null)
+            }
             if (waitsFor != null) {
                 Steppers.tap(binding.stepDown) { onShowRow(waitsFor) }
                 Steppers.tap(binding.stepUp) { onShowRow(waitsFor) }

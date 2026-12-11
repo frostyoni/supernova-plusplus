@@ -308,7 +308,7 @@ class FolderPopup(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 card.setRenderEffect(
                     if (frame.blur > 0.1f) {
-                        val r = context.dp(frame.blur.toInt().coerceAtLeast(1)).toFloat()
+                        val r = (frame.blur * density).coerceAtLeast(1f)
                         android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP)
                     } else null
                 )
@@ -329,7 +329,14 @@ class FolderPopup(private val context: Context) {
                 popup.dismiss()
                 return
             }
-            val duration = (CLOSE_MS * speed).toLong().coerceAtLeast(1L)
+            val duration = if (resolvedMotion != null && resolvedMotion.durationMs > 0) {
+                resolvedMotion.durationMs.coerceIn(
+                    com.supernova.launcher.data.CustomTransition.MIN_DURATION_MS,
+                    com.supernova.launcher.data.CustomTransition.MAX_DURATION_MS
+                ).toLong()
+            } else {
+                (CLOSE_MS * speed).toLong().coerceAtLeast(1L)
+            }
             if (resolvedMotion != null) {
                 binding.root.animate().alpha(0f).setDuration(duration).start()
                 activeMotionAnimator = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
@@ -414,7 +421,14 @@ class FolderPopup(private val context: Context) {
             binding.root.animate().alpha(1f).setDuration((SCRIM_MS * speed).toLong()).start()
             if (!animate) return
             if (resolvedMotion != null) {
-                val duration = (OPEN_MS * speed).toLong().coerceAtLeast(1L)
+                val duration = if (resolvedMotion.durationMs > 0) {
+                    resolvedMotion.durationMs.coerceIn(
+                        com.supernova.launcher.data.CustomTransition.MIN_DURATION_MS,
+                        com.supernova.launcher.data.CustomTransition.MAX_DURATION_MS
+                    ).toLong()
+                } else {
+                    (OPEN_MS * speed).toLong().coerceAtLeast(1L)
+                }
                 applyMotionFrame(card, 0f)
                 activeMotionAnimator?.cancel()
                 activeMotionAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {

@@ -20,6 +20,14 @@ data class Scene(
     val wallpaper: String? = null,
     // Optional custom transition JSON applied with the scene (local pin).
     val transition: String? = null,
+    // Optional custom motion JSON specs bundled with the scene.
+    val drawerMotion: String? = null,
+    val folderOpenMotion: String? = null,
+    val folderMotion: String? = null,
+    val unlockMotionSpec: String? = null,
+    // Folder open animation and offset names, captured with the scene.
+    val folderOpenAnimation: String? = null,
+    val folderOpenOffset: String? = null,
     // Optional SavedTheme id applied with the scene.
     val themeId: String? = null,
     val triggerMinute: Int? = null,

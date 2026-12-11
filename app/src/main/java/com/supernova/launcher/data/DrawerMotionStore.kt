@@ -1,6 +1,7 @@
 package com.supernova.launcher.data
 
 import android.content.Context
+import kotlinx.serialization.json.Json
 import kotlin.math.abs
 
 // Custom drawer open animation: single DRAWER lane over 0..1.
@@ -91,13 +92,39 @@ object DrawerMotionStore {
         "Zoom" to zoom()
     )
 
-    fun parse(raw: String): CustomTransition? {
-        val parsed = CustomTransition.parse(raw)?.validated() ?: return null
-        if (parsed.outgoing.isNotEmpty()) return null
-        if (parsed.incoming.any { it.channel !in channels }) return null
-        val settled = parsed.sample(incomingLane = true, progress = 1f)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    fun parse(raw: String): CustomTransition? =
+        runCatching { json.decodeFromString(CustomTransition.serializer(), raw) }
+            .getOrNull()
+            ?.let(::validated)
+
+    @Suppress("ComplexCondition", "ReturnCount")
+    private fun validated(spec: CustomTransition): CustomTransition? {
+        if (spec.version != 1 && spec.version != 2) return null
+        if (spec.durationMs != 0 && spec.durationMs !in CustomTransition.MIN_DURATION_MS..CustomTransition.MAX_DURATION_MS) {
+            return null
+        }
+        if (spec.outgoing.isNotEmpty()) return null
+        if (spec.incoming.size > CustomTransition.MAX_CHIPS) return null
+        if (spec.incoming.any { it.channel !in channels }) return null
+        if (spec.incoming.any { chip ->
+                !chip.at.isFinite() || !chip.to.isFinite() ||
+                    !chip.from.isFinite() || !chip.value.isFinite() ||
+                    chip.at < 0f || chip.to > 1f || chip.to <= chip.at ||
+                    (chip.channel == CustomTransition.Channel.BLUR &&
+                        (chip.from !in 0f..CustomTransition.MAX_BLUR_DP ||
+                            chip.value !in 0f..CustomTransition.MAX_BLUR_DP)) ||
+                    (chip.channel == CustomTransition.Channel.Z &&
+                        (chip.from !in -CustomTransition.MAX_Z_DP..CustomTransition.MAX_Z_DP ||
+                            chip.value !in -CustomTransition.MAX_Z_DP..CustomTransition.MAX_Z_DP))
+            }
+        ) {
+            return null
+        }
+        val settled = spec.sample(incomingLane = true, progress = 1f)
         if (!isIdentity(settled)) return null
-        return parsed.copy(outgoing = emptyList())
+        return spec.copy(outgoing = emptyList())
     }
 
     private fun isIdentity(frame: CustomTransition.Frame): Boolean =

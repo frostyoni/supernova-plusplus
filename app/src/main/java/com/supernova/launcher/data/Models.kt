@@ -465,10 +465,6 @@ data class LauncherPrefs(
     // VERTICAL scrolls the folder grid; HORIZONTAL, the default, pages it
     // (FolderScroll).
     val folderScroll: FolderScroll = FolderScroll.HORIZONTAL,
-    val folderOpenAnimation: com.supernova.launcher.ui.FolderOpenAnimation =
-        com.supernova.launcher.ui.FolderOpenAnimation.DEFAULT,
-    val folderOpenOffset: com.supernova.launcher.ui.FolderOpenOffset =
-        com.supernova.launcher.ui.FolderOpenOffset.COVER,
     // IconShape name clipping the folder preview plate; "" = the default
     // rounded plate.
     val folderIconShape: String = "",
@@ -623,7 +619,7 @@ data class LauncherPrefs(
     val undoRemove: Boolean = true,
     // Master animation kill switch consulted via ui/Animations.enabled.
     val disableAnimations: Boolean = false,
-    // Playback speed multiplier (ui/AnimationSpeed): RELAXED or FAST.
+    // Playback speed multiplier (ui/AnimationSpeed): RELAXED, FAST, or CUSTOM.
     val animationSpeed: AnimationSpeed = AnimationSpeed.RELAXED,
     // App-launch transition style (ui/LaunchAnimation name). REVEAL is the
     // pre-phase-6 clip-reveal behavior; Adaptive icon is the default.
@@ -846,6 +842,11 @@ data class BackupPayload(
     val folderOpenMotionSpec: String? = null,
     // Custom drawer open animation timeline JSON; null leaves current alone.
     val drawerMotionSpec: String? = null,
+    // Folder open animation and offset names (FolderOpenMotionStore); null leaves current alone.
+    val folderOpenAnimation: String? = null,
+    val folderOpenOffset: String? = null,
+    // Custom global animation speed percent (AnimationSpeedStore); null leaves current alone.
+    val animationSpeedPercent: Int? = null,
     val sceneWallpapers: Map<String, String>? = null,
     val sceneLayouts: Map<String, String>? = null
 )

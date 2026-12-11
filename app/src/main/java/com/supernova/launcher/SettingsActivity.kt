@@ -797,6 +797,11 @@ class SettingsActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    com.supernova.launcher.data.FolderOpenMotionStore.styleChanges.collect {
+                        if (!searchActive) adapter.refreshValues()
+                    }
+                }
                 viewModel.state.collect { state ->
                     // The Cards section's rows ARE the cards: a save, delete
                     // or pin from the editor rebuilds the catalogue so the

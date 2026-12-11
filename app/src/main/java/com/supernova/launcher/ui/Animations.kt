@@ -17,12 +17,27 @@ object Animations {
         !prefs.disableAnimations && !prefs.lowSpec && !prefs.lowRam && ValueAnimator.areAnimatorsEnabled()
 
     // Duration multiplier for the launcher's own animations; 0 when disabled.
-    fun factor(prefs: LauncherPrefs): Float =
-        if (!enabled(prefs)) 0f else prefs.animationSpeed.factor
+    fun factor(prefs: LauncherPrefs): Float = when {
+        !enabled(prefs) -> 0f
+        prefs.animationSpeed == AnimationSpeed.CUSTOM ->
+            com.supernova.launcher.data.AnimationSpeedStore.cachedPercent.coerceIn(10, 500) / 100f
+        else -> prefs.animationSpeed.factor
+    }
 
     // Scales a base duration by the animation-speed preference.
     fun duration(prefs: LauncherPrefs, baseMs: Long): Long =
         (baseMs * factor(prefs)).toLong().coerceAtLeast(0L)
+
+    // Uses a custom animation's own duration (ms) when set, or falls back to
+    // the global animation speed. Still respects the master disable switch.
+    fun customDuration(prefs: LauncherPrefs, baseMs: Long, customMs: Int): Long = when {
+        !enabled(prefs) -> 0L
+        customMs > 0 -> customMs.coerceIn(
+            com.supernova.launcher.data.CustomTransition.MIN_DURATION_MS,
+            com.supernova.launcher.data.CustomTransition.MAX_DURATION_MS
+        ).toLong()
+        else -> duration(prefs, baseMs)
+    }
 
     // Whether a jump to another page (home press, page action, desktop
     // previews, a drag's edge flip) or a list's paging scrolls there or lands
@@ -56,7 +71,8 @@ enum class UnlockBlurQuality {
 @kotlinx.serialization.Serializable(with = AnimationSpeed.Names::class)
 enum class AnimationSpeed(val factor: Float) {
     RELAXED(1.0f),
-    FAST(0.5f);
+    FAST(0.5f),
+    CUSTOM(1.0f);
 
     // Its name in the store and in a backup, read back leniently. The four
     // speeds before these two map to the nearer one.

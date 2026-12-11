@@ -41,7 +41,7 @@ class DrawerPreviewView(
         setPadding(paddingLeft, paddingBottom, paddingRight, paddingBottom)
     }
     private val sheet: FrameLayout
-    private val speed = prefs.animationSpeed.factor
+    private val speed = com.supernova.launcher.ui.Animations.factor(prefs).let { if (it <= 0f) 1f else it }
     private var transition = DrawerTransition.SLIDE_UP
     private val clock = PreviewClock(this, ::onFrame)
     private val decelerate = DecelerateInterpolator()
@@ -101,17 +101,29 @@ class DrawerPreviewView(
     }
 
     private fun onFrame(elapsed: Long) {
+        val custom = transition == DrawerTransition.CUSTOM
+        val customMs = if (custom) com.supernova.launcher.data.DrawerMotionStore.resolve(context).durationMs else 0
         val base =
             if (transition == DrawerTransition.SLIDE_UP) DrawerOpenCurve.SLIDE_MS else DrawerOpenCurve.IN_PLACE_MS
-        val move = (base * speed).toLong().coerceAtLeast(1L)
+        val move = if (customMs > 0) {
+            customMs.toLong()
+        } else {
+            (base * speed).toLong().coerceAtLeast(1L)
+        }
         val closeAt = IDLE_MS + move + HOLD_MS
         val t = elapsed % (closeAt + move + PAUSE_MS)
         draw(
             when {
                 t < IDLE_MS -> 0f
-                t < IDLE_MS + move -> decelerate.getInterpolation((t - IDLE_MS) / move.toFloat())
+                t < IDLE_MS + move -> {
+                    val f = (t - IDLE_MS) / move.toFloat()
+                    if (custom) f else decelerate.getInterpolation(f)
+                }
                 t < closeAt -> 1f
-                t < closeAt + move -> 1f - accelerate.getInterpolation((t - closeAt) / move.toFloat())
+                t < closeAt + move -> {
+                    val f = (t - closeAt) / move.toFloat()
+                    if (custom) 1f - f else 1f - accelerate.getInterpolation(f)
+                }
                 else -> 0f
             }
         )
@@ -124,6 +136,42 @@ class DrawerPreviewView(
         home.translationY = -DrawerOpenCurve.homeShift(p) * travel
         scrim.alpha = DrawerOpenCurve.scrimAlpha(p)
         sheet.visibility = if (p > 0f) VISIBLE else INVISIBLE
+        if (transition == DrawerTransition.CUSTOM) {
+            val spec = com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+            val frame = spec.sample(incomingLane = true, progress = p.coerceIn(0f, 1f))
+            sheet.pivotX = sheet.width / 2f
+            sheet.pivotY = sheet.height / 2f
+            sheet.cameraDistance = 8_000f * density
+            sheet.scaleX = frame.scale
+            sheet.scaleY = frame.scale
+            sheet.alpha = frame.alpha
+            sheet.rotation = frame.roll
+            sheet.rotationX = frame.pitch
+            sheet.rotationY = frame.yaw
+            sheet.translationX = frame.moveX * sheet.width
+            sheet.translationY = frame.moveY * sheet.height
+            sheet.translationZ = frame.z * density
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                sheet.setRenderEffect(
+                    if (frame.blur > 0.1f) {
+                        val r = (frame.blur * density).coerceAtLeast(1f)
+                        android.graphics.RenderEffect.createBlurEffect(
+                            r, r, android.graphics.Shader.TileMode.CLAMP
+                        )
+                    } else null
+                )
+            }
+            content.alpha = 1f
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            sheet.setRenderEffect(null)
+        }
+        sheet.rotation = 0f
+        sheet.rotationX = 0f
+        sheet.rotationY = 0f
+        sheet.translationX = 0f
+        sheet.translationZ = 0f
         if (transition == DrawerTransition.SLIDE_UP) {
             sheet.translationY = (1f - p) * travel
             sheet.alpha = 1f

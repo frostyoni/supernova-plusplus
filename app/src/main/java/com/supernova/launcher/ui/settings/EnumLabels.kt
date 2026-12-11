@@ -104,6 +104,7 @@ object EnumLabels {
     fun of(speed: AnimationSpeed): Int = when (speed) {
         AnimationSpeed.RELAXED -> R.string.anim_speed_relaxed
         AnimationSpeed.FAST -> R.string.anim_speed_fast
+        AnimationSpeed.CUSTOM -> R.string.anim_speed_custom
     }
 
     @StringRes

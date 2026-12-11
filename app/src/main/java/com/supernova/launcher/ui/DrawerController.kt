@@ -1663,11 +1663,21 @@ class DrawerController(
     private fun parkSheet() {
         val sheet = binding.drawerSheet
         sheet.animate().cancel()
+        customDrawerAnimator?.cancel()
+        customDrawerAnimator = null
         progressAnimator?.cancel()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            sheet.setRenderEffect(null)
+        }
         sheet.alpha = 1f
         sheet.scaleX = 1f
         sheet.scaleY = 1f
+        sheet.rotation = 0f
+        sheet.rotationX = 0f
+        sheet.rotationY = 0f
+        sheet.translationX = 0f
         sheet.translationY = 0f
+        sheet.translationZ = 0f
         ensureParkedExpanded()
         sheet.visibility = View.GONE
         // Whatever path closed it: the desktop is back, the scrim is gone,
@@ -1682,11 +1692,20 @@ class DrawerController(
     // down (#294). The behavior still moves the sheet by layout offset;
     // the translation holds it where it was opened.
     private fun dragInPlace(sheet: View, open: Float) {
-        holdInPlace(sheet)
-        sheet.alpha = open
-        val scale = if (transition == DrawerTransition.ZOOM) ZOOM_FROM + (1f - ZOOM_FROM) * open else 1f
-        sheet.scaleX = scale
-        sheet.scaleY = scale
+        if (transition == DrawerTransition.CUSTOM) {
+            applyCustomDrawerFrame(sheet, com.supernova.launcher.data.DrawerMotionStore.resolve(context), open)
+            val parentHeight = (sheet.parent as? View)?.height
+            if (parentHeight != null) {
+                val expandedTop = (parentHeight - sheet.height).coerceAtLeast(0)
+                sheet.translationY -= (sheet.top - expandedTop).toFloat()
+            }
+        } else {
+            holdInPlace(sheet)
+            sheet.alpha = open
+            val scale = if (transition == DrawerTransition.ZOOM) ZOOM_FROM + (1f - ZOOM_FROM) * open else 1f
+            sheet.scaleX = scale
+            sheet.scaleY = scale
+        }
         setProgress(open, translate = false, content = false)
     }
 
@@ -1740,17 +1759,23 @@ class DrawerController(
         ensureParkedExpanded()
         sheet.translationY = 0f
         sheet.visibility = View.VISIBLE
-        val duration = Animations.duration(prefs, TRANSITION_MS)
-        if (transition == DrawerTransition.CUSTOM) {
-            val spec = com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+        val customSpec = if (transition == DrawerTransition.CUSTOM) {
+            com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+        } else null
+        val duration = if (customSpec != null) {
+            Animations.customDuration(prefs, TRANSITION_MS, customSpec.durationMs)
+        } else {
+            Animations.duration(prefs, TRANSITION_MS)
+        }
+        if (customSpec != null) {
             if (duration == 0L) {
-                applyCustomDrawerFrame(sheet, spec, 1f)
+                applyCustomDrawerFrame(sheet, customSpec, 1f)
             } else {
-                applyCustomDrawerFrame(sheet, spec, 0f)
+                applyCustomDrawerFrame(sheet, customSpec, 0f)
                 customDrawerAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
                     this.duration = duration
                     interpolator = android.view.animation.LinearInterpolator()
-                    addUpdateListener { applyCustomDrawerFrame(sheet, spec, it.animatedValue as Float) }
+                    addUpdateListener { applyCustomDrawerFrame(sheet, customSpec, it.animatedValue as Float) }
                     start()
                 }
             }
@@ -1786,32 +1811,36 @@ class DrawerController(
         sheet.animate().cancel()
         customDrawerAnimator?.cancel()
         val finish = Runnable {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) sheet.setRenderEffect(null)
-            sheet.rotation = 0f
-            sheet.rotationX = 0f
-            sheet.rotationY = 0f
-            sheet.translationX = 0f
-            sheet.translationZ = 0f
             parkSheet()
             resetSearch()
             onOpenStateChanged?.invoke(false)
         }
-        val duration = if (instant) 0L else Animations.duration(prefs, TRANSITION_MS)
+        val customSpec = if (transition == DrawerTransition.CUSTOM) {
+            com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+        } else null
+        val duration = when {
+            instant -> 0L
+            customSpec != null -> Animations.customDuration(prefs, TRANSITION_MS, customSpec.durationMs)
+            else -> Animations.duration(prefs, TRANSITION_MS)
+        }
         animateProgress(
             0f, duration, android.view.animation.AccelerateInterpolator(),
             translate = false, content = false
         )
         if (duration == 0L) {
             finish.run()
-        } else if (transition == DrawerTransition.CUSTOM) {
-            val spec = com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+        } else if (customSpec != null) {
             customDrawerAnimator = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
                 this.duration = duration
                 interpolator = android.view.animation.LinearInterpolator()
-                addUpdateListener { applyCustomDrawerFrame(sheet, spec, it.animatedValue as Float) }
+                var cancelled = false
+                addUpdateListener { applyCustomDrawerFrame(sheet, customSpec, it.animatedValue as Float) }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationCancel(animation: android.animation.Animator) {
+                        cancelled = true
+                    }
                     override fun onAnimationEnd(animation: android.animation.Animator) {
-                        finish.run()
+                        if (!cancelled) finish.run()
                     }
                 })
                 start()

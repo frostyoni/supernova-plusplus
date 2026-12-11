@@ -883,10 +883,18 @@ class LauncherViewModel(
                 val layout = Scenes.stripSceneState(repository.exportBackup(prefs))
                 val layoutStored = SceneLayoutStore.write(getApplication(), id, layout)
                 val wallpaper = SceneWallpapers.capture(getApplication(), id)
+                val ctx = getApplication<android.app.Application>()
                 val scene = Scene(
                     id = id, name = name, values = Scenes.capture(prefs),
                     layout = layout.takeUnless { layoutStored }, layoutId = id.takeIf { layoutStored },
-                    wallpaper = wallpaper, updatedAt = System.currentTimeMillis()
+                    wallpaper = wallpaper,
+                    drawerMotion = com.supernova.launcher.data.DrawerMotionStore.raw(ctx) ?: "",
+                    folderOpenMotion = com.supernova.launcher.data.FolderOpenMotionStore.raw(ctx) ?: "",
+                    folderMotion = com.supernova.launcher.data.FolderMotionStore.raw(ctx) ?: "",
+                    unlockMotionSpec = com.supernova.launcher.data.UnlockMotionStore.raw(ctx) ?: "",
+                    folderOpenAnimation = com.supernova.launcher.data.FolderOpenMotionStore.animation(ctx).name,
+                    folderOpenOffset = com.supernova.launcher.data.FolderOpenMotionStore.offset(ctx).name,
+                    updatedAt = System.currentTimeMillis()
                 )
                 val next = Scenes.cleanAll(Scenes.decode(prefs.scenes) + scene)
                 sceneList.value = next
@@ -905,10 +913,18 @@ class LauncherViewModel(
                 val layoutStored = SceneLayoutStore.write(getApplication(), scene.id, layout)
                 if (!layoutStored) SceneLayoutStore.delete(getApplication(), scene.layoutId)
                 val wallpaper = SceneWallpapers.capture(getApplication(), scene.id)
+                val ctx = getApplication<android.app.Application>()
                 val updated = scene.copy(
                     values = Scenes.capture(prefs),
                     layout = layout.takeUnless { layoutStored }, layoutId = scene.id.takeIf { layoutStored },
-                    wallpaper = wallpaper, updatedAt = System.currentTimeMillis()
+                    wallpaper = wallpaper,
+                    drawerMotion = com.supernova.launcher.data.DrawerMotionStore.raw(ctx) ?: "",
+                    folderOpenMotion = com.supernova.launcher.data.FolderOpenMotionStore.raw(ctx) ?: "",
+                    folderMotion = com.supernova.launcher.data.FolderMotionStore.raw(ctx) ?: "",
+                    unlockMotionSpec = com.supernova.launcher.data.UnlockMotionStore.raw(ctx) ?: "",
+                    folderOpenAnimation = com.supernova.launcher.data.FolderOpenMotionStore.animation(ctx).name,
+                    folderOpenOffset = com.supernova.launcher.data.FolderOpenMotionStore.offset(ctx).name,
+                    updatedAt = System.currentTimeMillis()
                 )
                 val next = Scenes.cleanAll(
                     Scenes.decode(prefs.scenes).map { if (it.id == scene.id) updated else it }
@@ -978,6 +994,28 @@ class LauncherViewModel(
                         } else {
                             com.supernova.launcher.data.CustomTransitionStore.save(getApplication(), raw)
                         }
+                    }
+                    scene.drawerMotion?.let { raw ->
+                        com.supernova.launcher.data.DrawerMotionStore.restore(getApplication(), raw)
+                    }
+                    scene.folderOpenMotion?.let { raw ->
+                        com.supernova.launcher.data.FolderOpenMotionStore.restore(getApplication(), raw)
+                    }
+                    scene.folderMotion?.let { raw ->
+                        com.supernova.launcher.data.FolderMotionStore.restore(getApplication(), raw)
+                    }
+                    scene.unlockMotionSpec?.let { raw ->
+                        com.supernova.launcher.data.UnlockMotionStore.restore(getApplication(), raw)
+                    }
+                    scene.folderOpenAnimation?.let { name ->
+                        com.supernova.launcher.data.FolderOpenMotionStore.setAnimation(
+                            getApplication(), com.supernova.launcher.ui.FolderOpenAnimation.fromName(name)
+                        )
+                    }
+                    scene.folderOpenOffset?.let { name ->
+                        com.supernova.launcher.data.FolderOpenMotionStore.setOffset(
+                            getApplication(), com.supernova.launcher.ui.FolderOpenOffset.fromName(name)
+                        )
                     }
                     scene.themeId?.takeIf { it.isNotBlank() }?.let { id ->
                         com.supernova.launcher.data.ThemeStore.findById(getApplication(), id)?.let { theme ->

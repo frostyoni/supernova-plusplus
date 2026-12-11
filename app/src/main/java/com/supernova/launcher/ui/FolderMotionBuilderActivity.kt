@@ -83,15 +83,18 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
     private lateinit var duplicateButton: MaterialButton
     private lateinit var deleteButton: MaterialButton
     private lateinit var looksGroup: ChipGroup
+    private lateinit var durationControl: MotionDurationControl
+    private lateinit var playPauseButton: MaterialButton
 
     private var spec: CustomTransition = CustomTransition(name = "Nested")
     private var populating = false
     private var playhead = 0f
     private var playing = false
+    private var slowMo = false
     private val previewTick = object : Runnable {
         override fun run() {
             if (!playing || isFinishing || !::parentCard.isInitialized) return
-            playhead += 0.02f
+            playhead += MotionDurationControl.previewStep(spec.durationMs, slowMo)
             if (playhead > 1f) playhead = 0f
             applyPreview(playhead)
             timeline.playhead = playhead
@@ -178,6 +181,7 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
 
         root.addView(topBar())
         root.addView(previewCard())
+        root.addView(durationCard())
         root.addView(timelineCard())
         root.addView(chipCard())
         root.addView(specCard())
@@ -268,9 +272,31 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
             )
         }
         card.addView(looksGroup)
-        card.addView(
-            button(getString(R.string.custom_transition_replay), Kind.TONAL) { refresh(play = true) },
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        playPauseButton = button(getString(R.string.motion_preview_pause), Kind.TONAL) { togglePreview() }
+        controls.addView(playPauseButton)
+        controls.addView(
+            button(getString(R.string.custom_transition_replay), Kind.OUTLINED) { refresh(play = true) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(8)
+            }
+        )
+        controls.addView(
+            Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                text = getString(R.string.motion_preview_slowmo)
+                isCheckable = true
+                setOnCheckedChangeListener { _, checked -> slowMo = checked }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(8)
+            }
+        )
+        card.addView(
+            controls,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
         )
@@ -289,6 +315,16 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
             }
             elevation = dp(6).toFloat()
         }
+
+    private fun durationCard(): View {
+        val card = card(getString(R.string.motion_duration_title))
+        durationControl = MotionDurationControl(this, ink, inkSoft, accent, defaultCustomMs = 250) { ms ->
+            spec = spec.copy(durationMs = ms)
+            timeline.transition = spec.copy(outgoing = emptyList())
+        }
+        card.addView(durationControl.view)
+        return card
+    }
 
     private fun timelineCard(): View {
         val card = card(getString(R.string.custom_transition_section_timeline))
@@ -430,6 +466,7 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
 
     private fun refresh(play: Boolean) {
         timeline.transition = spec.copy(outgoing = emptyList())
+        durationControl.sync(spec.durationMs)
         populate()
         if (play) loopPreview() else applyPreview(playhead)
     }
@@ -437,11 +474,24 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
     private fun stopPreview() {
         playing = false
         if (::parentCard.isInitialized) parentCard.removeCallbacks(previewTick)
+        if (::playPauseButton.isInitialized) playPauseButton.text = getString(R.string.motion_preview_play)
+    }
+
+    private fun togglePreview() {
+        if (playing) {
+            stopPreview()
+        } else {
+            playing = true
+            playPauseButton.text = getString(R.string.motion_preview_pause)
+            parentCard.removeCallbacks(previewTick)
+            parentCard.post(previewTick)
+        }
     }
 
     private fun loopPreview() {
         stopPreview()
         playing = true
+        if (::playPauseButton.isInitialized) playPauseButton.text = getString(R.string.motion_preview_pause)
         playhead = 0f
         applyPreview(0f)
         timeline.playhead = 0f
@@ -459,10 +509,9 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             parentCard.setRenderEffect(
                 if (frame.blur > 0.1f) {
+                    val r = (frame.blur * density()).coerceAtLeast(1f)
                     android.graphics.RenderEffect.createBlurEffect(
-                        dp(frame.blur.roundToInt()).toFloat(),
-                        dp(frame.blur.roundToInt()).toFloat(),
-                        android.graphics.Shader.TileMode.CLAMP
+                        r, r, android.graphics.Shader.TileMode.CLAMP
                     )
                 } else {
                     null
@@ -604,7 +653,8 @@ class FolderMotionBuilderActivity : AppCompatActivity() {
                 CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ALPHA, 1f, 1f - dim / 100f, CustomTransition.Ease.EASE_OUT),
                 CustomTransition.Chip(0f, 1f, CustomTransition.Channel.ROLL, 0f, tilt.toFloat(), CustomTransition.Ease.EASE_OUT),
                 CustomTransition.Chip(0f, 1f, CustomTransition.Channel.BLUR, 0f, blur.toFloat(), CustomTransition.Ease.EASE_OUT)
-            )
+            ),
+            durationMs = spec.durationMs
         )
         timeline.selected = null
     }

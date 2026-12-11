@@ -75,15 +75,18 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
     private lateinit var duplicateButton: MaterialButton
     private lateinit var deleteButton: MaterialButton
     private lateinit var looksGroup: ChipGroup
+    private lateinit var durationControl: MotionDurationControl
+    private lateinit var playPauseButton: MaterialButton
 
     private var spec: CustomTransition = UnlockMotionStore.default()
     private var populating = false
     private var playhead = 0f
     private var playing = false
+    private var slowMo = false
     private val previewTick = object : Runnable {
         override fun run() {
             if (!playing || isFinishing || !::homeCard.isInitialized) return
-            playhead += 0.02f
+            playhead += MotionDurationControl.previewStep(spec.durationMs, slowMo)
             if (playhead > 1f) playhead = 0f
             applyPreview(playhead)
             timeline.playhead = playhead
@@ -165,6 +168,7 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
 
         root.addView(topBar())
         root.addView(previewCard())
+        root.addView(durationCard())
         root.addView(timelineCard())
         root.addView(chipCard())
         root.addView(specCard())
@@ -254,7 +258,7 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
                     text = getString(label)
                     isCheckable = true
                     setOnClickListener {
-                        spec = look
+                        spec = look.copy(durationMs = spec.durationMs)
                         timeline.selected = null
                         refresh(play = true)
                     }
@@ -262,12 +266,44 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
             )
         }
         card.addView(looksGroup)
-        card.addView(
-            button(getString(R.string.custom_transition_replay), Kind.TONAL) { refresh(play = true) },
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        playPauseButton = button(getString(R.string.motion_preview_pause), Kind.TONAL) { togglePreview() }
+        controls.addView(playPauseButton)
+        controls.addView(
+            button(getString(R.string.custom_transition_replay), Kind.OUTLINED) { refresh(play = true) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(8)
+            }
+        )
+        controls.addView(
+            Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                text = getString(R.string.motion_preview_slowmo)
+                isCheckable = true
+                setOnCheckedChangeListener { _, checked -> slowMo = checked }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(8)
+            }
+        )
+        card.addView(
+            controls,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
         )
+        return card
+    }
+
+    private fun durationCard(): View {
+        val card = card(getString(R.string.motion_duration_title))
+        durationControl = MotionDurationControl(this, ink, inkSoft, accent, defaultCustomMs = 450) { ms ->
+            spec = spec.copy(durationMs = ms)
+            timeline.transition = spec.copy(outgoing = emptyList())
+        }
+        card.addView(durationControl.view)
         return card
     }
 
@@ -411,6 +447,7 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
 
     private fun refresh(play: Boolean) {
         timeline.transition = spec.copy(outgoing = emptyList())
+        durationControl.sync(spec.durationMs)
         populate()
         if (play) loopPreview() else applyPreview(playhead)
     }
@@ -418,11 +455,24 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
     private fun stopPreview() {
         playing = false
         if (::homeCard.isInitialized) homeCard.removeCallbacks(previewTick)
+        if (::playPauseButton.isInitialized) playPauseButton.text = getString(R.string.motion_preview_play)
+    }
+
+    private fun togglePreview() {
+        if (playing) {
+            stopPreview()
+        } else {
+            playing = true
+            playPauseButton.text = getString(R.string.motion_preview_pause)
+            homeCard.removeCallbacks(previewTick)
+            homeCard.post(previewTick)
+        }
     }
 
     private fun loopPreview() {
         stopPreview()
         playing = true
+        if (::playPauseButton.isInitialized) playPauseButton.text = getString(R.string.motion_preview_pause)
         playhead = 0f
         applyPreview(0f)
         timeline.playhead = 0f
@@ -446,10 +496,9 @@ class UnlockMotionBuilderActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             homeCard.setRenderEffect(
                 if (frame.blur > 0.1f) {
+                    val r = (frame.blur * density()).coerceAtLeast(1f)
                     android.graphics.RenderEffect.createBlurEffect(
-                        dp(frame.blur.roundToInt()).toFloat(),
-                        dp(frame.blur.roundToInt()).toFloat(),
-                        android.graphics.Shader.TileMode.CLAMP
+                        r, r, android.graphics.Shader.TileMode.CLAMP
                     )
                 } else null
             )

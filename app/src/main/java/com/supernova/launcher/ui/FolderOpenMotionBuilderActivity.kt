@@ -45,7 +45,6 @@ import com.supernova.launcher.data.ChipEdit
 import com.supernova.launcher.data.CustomTransition
 import com.supernova.launcher.data.FolderOpenMotionPrompt
 import com.supernova.launcher.data.FolderOpenMotionStore
-import kotlin.math.roundToInt
 
 // Custom folder open animation builder: one FOLDER lane over 0..1.
 // Progress 1 must be identity (settled open folder).
@@ -75,15 +74,18 @@ class FolderOpenMotionBuilderActivity : AppCompatActivity() {
     private lateinit var duplicateButton: MaterialButton
     private lateinit var deleteButton: MaterialButton
     private lateinit var looksGroup: ChipGroup
+    private lateinit var durationControl: MotionDurationControl
+    private lateinit var playPauseButton: MaterialButton
 
     private var spec: CustomTransition = FolderOpenMotionStore.default()
     private var populating = false
     private var playhead = 0f
     private var playing = false
+    private var slowMo = false
     private val previewTick = object : Runnable {
         override fun run() {
             if (!playing || isFinishing || !::folderCard.isInitialized) return
-            playhead += 0.02f
+            playhead += MotionDurationControl.previewStep(spec.durationMs, slowMo)
             if (playhead > 1f) playhead = 0f
             applyPreview(playhead)
             timeline.playhead = playhead
@@ -165,6 +167,7 @@ class FolderOpenMotionBuilderActivity : AppCompatActivity() {
 
         root.addView(topBar())
         root.addView(previewCard())
+        root.addView(durationCard())
         root.addView(timelineCard())
         root.addView(chipCard())
         root.addView(specCard())
@@ -250,7 +253,7 @@ class FolderOpenMotionBuilderActivity : AppCompatActivity() {
                     text = getString(label)
                     isCheckable = true
                     setOnClickListener {
-                        spec = look
+                        spec = look.copy(durationMs = spec.durationMs)
                         timeline.selected = null
                         refresh(play = true)
                     }
@@ -258,12 +261,44 @@ class FolderOpenMotionBuilderActivity : AppCompatActivity() {
             )
         }
         card.addView(looksGroup)
-        card.addView(
-            button(getString(R.string.custom_transition_replay), Kind.TONAL) { refresh(play = true) },
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        playPauseButton = button(getString(R.string.motion_preview_pause), Kind.TONAL) { togglePreview() }
+        controls.addView(playPauseButton)
+        controls.addView(
+            button(getString(R.string.custom_transition_replay), Kind.OUTLINED) { refresh(play = true) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(8)
+            }
+        )
+        controls.addView(
+            Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                text = getString(R.string.motion_preview_slowmo)
+                isCheckable = true
+                setOnCheckedChangeListener { _, checked -> slowMo = checked }
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(8)
+            }
+        )
+        card.addView(
+            controls,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
         )
+        return card
+    }
+
+    private fun durationCard(): View {
+        val card = card(getString(R.string.motion_duration_title))
+        durationControl = MotionDurationControl(this, ink, inkSoft, accent, defaultCustomMs = 240) { ms ->
+            spec = spec.copy(durationMs = ms)
+            timeline.transition = spec.copy(outgoing = emptyList())
+        }
+        card.addView(durationControl.view)
         return card
     }
 
@@ -407,6 +442,7 @@ class FolderOpenMotionBuilderActivity : AppCompatActivity() {
 
     private fun refresh(play: Boolean) {
         timeline.transition = spec.copy(outgoing = emptyList())
+        durationControl.sync(spec.durationMs)
         populate()
         if (play) loopPreview() else applyPreview(playhead)
     }
@@ -414,11 +450,24 @@ class FolderOpenMotionBuilderActivity : AppCompatActivity() {
     private fun stopPreview() {
         playing = false
         if (::folderCard.isInitialized) folderCard.removeCallbacks(previewTick)
+        if (::playPauseButton.isInitialized) playPauseButton.text = getString(R.string.motion_preview_play)
+    }
+
+    private fun togglePreview() {
+        if (playing) {
+            stopPreview()
+        } else {
+            playing = true
+            playPauseButton.text = getString(R.string.motion_preview_pause)
+            folderCard.removeCallbacks(previewTick)
+            folderCard.post(previewTick)
+        }
     }
 
     private fun loopPreview() {
         stopPreview()
         playing = true
+        if (::playPauseButton.isInitialized) playPauseButton.text = getString(R.string.motion_preview_pause)
         playhead = 0f
         applyPreview(0f)
         timeline.playhead = 0f
@@ -442,10 +491,9 @@ class FolderOpenMotionBuilderActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             folderCard.setRenderEffect(
                 if (frame.blur > 0.1f) {
+                    val r = (frame.blur * density()).coerceAtLeast(1f)
                     android.graphics.RenderEffect.createBlurEffect(
-                        dp(frame.blur.roundToInt()).toFloat(),
-                        dp(frame.blur.roundToInt()).toFloat(),
-                        android.graphics.Shader.TileMode.CLAMP
+                        r, r, android.graphics.Shader.TileMode.CLAMP
                     )
                 } else null
             )
@@ -505,27 +553,39 @@ class FolderOpenMotionBuilderActivity : AppCompatActivity() {
         )
     }
 
+    private fun chipValid(chip: CustomTransition.Chip): Boolean =
+        chip.channel in channels &&
+            chip.at.isFinite() && chip.to.isFinite() &&
+            chip.from.isFinite() && chip.value.isFinite() &&
+            chip.at >= 0f && chip.to <= 1f && chip.to > chip.at &&
+            (chip.channel != CustomTransition.Channel.BLUR ||
+                (chip.from in 0f..CustomTransition.MAX_BLUR_DP &&
+                    chip.value in 0f..CustomTransition.MAX_BLUR_DP)) &&
+            (chip.channel != CustomTransition.Channel.Z ||
+                (chip.from in -CustomTransition.MAX_Z_DP..CustomTransition.MAX_Z_DP &&
+                    chip.value in -CustomTransition.MAX_Z_DP..CustomTransition.MAX_Z_DP))
+
     private fun editSelected(change: (CustomTransition.Chip) -> CustomTransition.Chip) {
         if (populating) return
         val selected = timeline.selected?.takeIf { it.incoming } ?: return
         val chips = spec.incoming.toMutableList()
         if (selected.index !in chips.indices) return
-        chips[selected.index] = change(chips[selected.index])
-        val next = FolderOpenMotionStore.parse(CustomTransition.encode(spec.copy(incoming = chips, outgoing = emptyList())))
-            ?: return
+        val updatedChip = change(chips[selected.index])
+        if (!chipValid(updatedChip)) return
+        chips[selected.index] = updatedChip
+        val next = spec.copy(incoming = chips, outgoing = emptyList())
         spec = next
         timeline.transition = next
         looksGroup.clearCheck()
         applyPreview(timeline.playhead)
-        next.incoming.getOrNull(selected.index)?.let { updated ->
-            chipSummary.text = getString(
-                R.string.custom_transition_builder_span,
-                channelLabel(updated.channel), updated.at, updated.to
-            )
-        }
+        chipSummary.text = getString(
+            R.string.custom_transition_builder_span,
+            channelLabel(updatedChip.channel), updatedChip.at, updatedChip.to
+        )
     }
 
     private fun addChip() {
+        if (spec.incoming.size >= CustomTransition.MAX_CHIPS) return
         val at = timeline.playhead.coerceIn(0f, 0.8f)
         val chip = CustomTransition.Chip(
             at = at, to = (at + 0.35f).coerceAtMost(1f),
@@ -533,9 +593,7 @@ class FolderOpenMotionBuilderActivity : AppCompatActivity() {
             from = 0f, value = 1f,
             ease = CustomTransition.Ease.EASE_OUT
         )
-        val next = FolderOpenMotionStore.parse(
-            CustomTransition.encode(spec.copy(incoming = spec.incoming + chip, outgoing = emptyList()))
-        ) ?: return
+        val next = spec.copy(incoming = spec.incoming + chip, outgoing = emptyList())
         spec = next
         timeline.transition = next
         timeline.selected = TransitionTimelineView.Selection(true, next.incoming.lastIndex)
@@ -545,15 +603,15 @@ class FolderOpenMotionBuilderActivity : AppCompatActivity() {
     }
 
     private fun duplicateChip() {
+        if (spec.incoming.size >= CustomTransition.MAX_CHIPS) return
         val selected = timeline.selected?.takeIf { it.incoming } ?: return
         val source = spec.incoming.getOrNull(selected.index) ?: return
         val chip = source.copy(
             at = (source.at + 0.05f).coerceAtMost(0.95f),
             to = (source.to + 0.05f).coerceAtMost(1f)
         )
-        val next = FolderOpenMotionStore.parse(
-            CustomTransition.encode(spec.copy(incoming = spec.incoming + chip, outgoing = emptyList()))
-        ) ?: return
+        if (!chipValid(chip)) return
+        val next = spec.copy(incoming = spec.incoming + chip, outgoing = emptyList())
         spec = next
         timeline.transition = next
         timeline.selected = TransitionTimelineView.Selection(true, next.incoming.lastIndex)

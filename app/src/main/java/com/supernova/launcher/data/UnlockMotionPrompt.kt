@@ -37,11 +37,13 @@ object UnlockMotionPrompt {
             {"at": 0.0, "to": 1.0, "channel": "ALPHA", "from": 0.0, "value": 1.0, "ease": "EASE_OUT", "add": false},
             {"at": 0.0, "to": 1.0, "channel": "SCALE", "from": 0.94, "value": 1.0, "ease": "EASE_OUT", "add": false}
           ],
-          "outgoing": []
+          "outgoing": [],
+          "durationMs": 0
         }
 
         Rules:
         - outgoing must be [].
+        - durationMs: 0 follows global Animation speed, or 50..5000 for a custom duration in ms.
         - Use only the channels listed above.
         - Prefer fewer than 12 chips.
         - Keep 3D angles at or below 18 degrees unless I ask for an extreme effect.

@@ -1305,6 +1305,19 @@
     <string name="animation_speed">Animation speed</string>
     <string name="anim_speed_relaxed">Relaxed</string>
     <string name="anim_speed_fast">Fast</string>
+    <string name="anim_speed_custom">Custom</string>
+    <string name="animation_speed_custom">Custom animation speed</string>
+    <string name="animation_speed_custom_note">Duration multiplier (100% = normal, 50% = 2x faster, 500% = 5x slower). Tap the value to enter an exact percent.</string>
+    <string name="motion_duration_title">Duration</string>
+    <string name="motion_duration_global">Global</string>
+    <string name="motion_duration_custom">Custom</string>
+    <string name="motion_duration_global_hint">Follows Home screen → Animation speed.</string>
+    <string name="motion_duration_custom_hint">Tap the value to enter an exact duration (50–5000 ms).</string>
+    <string name="motion_duration_input_hint">Milliseconds (50–5000)</string>
+    <string name="motion_preview_pause">Pause</string>
+    <string name="motion_preview_play">Play</string>
+    <string name="motion_preview_slowmo">0.25x</string>
+    <string name="slider_value_input_hint">Value (%1$d–%2$d)</string>
 
     <!-- Phase 6: drag UX -->
     <string name="drop_targets">Drag drop targets</string>

@@ -1343,6 +1343,9 @@ class LauncherRepository(private val context: Context) {
             savedThemes = ThemeStore.raw(context) ?: "",
             folderOpenMotionSpec = FolderOpenMotionStore.raw(context) ?: "",
             drawerMotionSpec = DrawerMotionStore.raw(context) ?: "",
+            folderOpenAnimation = FolderOpenMotionStore.animation(context).name,
+            folderOpenOffset = FolderOpenMotionStore.offset(context).name,
+            animationSpeedPercent = AnimationSpeedStore.get(context),
             sceneWallpapers = withContext(Dispatchers.IO) {
                 SceneWallpapers.export(context, scenes.map { it.wallpaper })
             },
@@ -1518,6 +1521,13 @@ class LauncherRepository(private val context: Context) {
             payload.drawerMotionSpec?.let { spec ->
                 DrawerMotionStore.restore(context, spec)
             }
+            payload.folderOpenAnimation?.let { name ->
+                FolderOpenMotionStore.setAnimation(context, com.supernova.launcher.ui.FolderOpenAnimation.fromName(name))
+            }
+            payload.folderOpenOffset?.let { name ->
+                FolderOpenMotionStore.setOffset(context, com.supernova.launcher.ui.FolderOpenOffset.fromName(name))
+            }
+            payload.animationSpeedPercent?.let { AnimationSpeedStore.set(context, it) }
         }
         // A backup from another install comes without its shortcut pins.
         ShortcutPins.repin(context, validated.items)

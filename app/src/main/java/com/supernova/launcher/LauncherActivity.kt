@@ -1311,7 +1311,12 @@ class LauncherActivity :
                     return true
                 }
                 applyUnlockRevealFrame(prefs, 0f)
-                val duration = (UNLOCK_REVEAL_MS * Animations.factor(prefs)).toLong().coerceAtLeast(1L)
+                val spec = com.supernova.launcher.data.UnlockMotionStore.resolve(this@LauncherActivity)
+                val duration = Animations.customDuration(prefs, UNLOCK_REVEAL_MS, spec.durationMs)
+                if (duration <= 0L) {
+                    resetUnlockRevealViews()
+                    return true
+                }
                 unlockRevealAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
                     this.duration = duration
                     interpolator = android.view.animation.LinearInterpolator()
@@ -5041,7 +5046,7 @@ class LauncherActivity :
             card.setTag(R.id.tag_folder_stack_animator, null)
             return
         }
-        val duration = (FOLDER_STACK_ANIM_MS * Animations.factor(prefs)).toLong()
+        val duration = Animations.customDuration(prefs, FOLDER_STACK_ANIM_MS, motion.durationMs)
         if (!Animations.enabled(prefs) || duration <= 0L) {
             applyProgress(to)
             card.setTag(R.id.tag_folder_stack_progress, to)
@@ -5178,11 +5183,14 @@ class LauncherActivity :
             look = com.supernova.launcher.ui.folderLookOf(prefs, nested = folder.folderId != null),
             animate = Animations.enabled(prefs),
             speed = Animations.factor(prefs),
-            openAnimation = prefs.folderOpenAnimation,
-            openMotionSpec = if (prefs.folderOpenAnimation == com.supernova.launcher.ui.FolderOpenAnimation.CUSTOM) {
+            openAnimation = com.supernova.launcher.data.FolderOpenMotionStore.animation(this),
+            openMotionSpec = if (
+                com.supernova.launcher.data.FolderOpenMotionStore.animation(this) ==
+                    com.supernova.launcher.ui.FolderOpenAnimation.CUSTOM
+            ) {
                 com.supernova.launcher.data.FolderOpenMotionStore.resolve(this)
             } else null,
-            openOffset = prefs.folderOpenOffset,
+            openOffset = com.supernova.launcher.data.FolderOpenMotionStore.offset(this),
             keepAboveScreenY = dockTopOnScreen(),
             // A nested card is hosted by the activity, not by the window of
             // the folder it was opened from: that window can be closing.
