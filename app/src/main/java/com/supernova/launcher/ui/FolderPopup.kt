@@ -360,6 +360,7 @@ class FolderPopup(private val context: Context) {
                     } else null
                 )
             }
+            coverBlur()
         }
 
         // Collapse back into the folder icon, then dismiss for real. The
@@ -382,6 +383,7 @@ class FolderPopup(private val context: Context) {
                 card.scaleX = s
                 card.scaleY = s
                 card.translationY = restingY
+                coverBlur()
             }
         }
 
@@ -392,10 +394,12 @@ class FolderPopup(private val context: Context) {
             activeMotionAnimator?.cancel()
             val live = folderSpring.cancel()
             if (!animate) {
+                blur?.fadeOut(0L)
                 popup.dismiss()
                 return
             }
             if (scrubbed) {
+                blur?.fadeOut((CLOSE_MS * speed * BLUR_OUT).toLong())
                 val startVal = motionProgress.coerceIn(0f, 1f)
                 val startVel = if (initialVelocity != 0f) initialVelocity else live.velocity
                 folderSpring.start(
@@ -416,6 +420,7 @@ class FolderPopup(private val context: Context) {
             } else {
                 (CLOSE_MS * speed).toLong().coerceAtLeast(1L)
             }
+            blur?.fadeOut((duration * BLUR_OUT).toLong())
             if (resolvedMotion != null) {
                 binding.root.animate().alpha(0f).setDuration(duration).start()
                 activeMotionAnimator = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
@@ -438,6 +443,7 @@ class FolderPopup(private val context: Context) {
                 .translationY(restingY)
                 .setDuration(duration)
                 .setInterpolator(COLLAPSE)
+                .setUpdateListener { coverBlur() }
                 .withEndAction { popup.dismiss() }
                 .start()
         }
@@ -555,7 +561,7 @@ class FolderPopup(private val context: Context) {
 
         popup.setOnDismissListener {
             folderSpring.cancel()
-            blur?.fadeOut(if (animate) (CLOSE_MS * speed * BLUR_OUT).toLong() else 0L)
+            if (closing) blur?.dismiss() else blur?.fadeOut(if (animate) (CLOSE_MS * speed * BLUR_OUT).toLong() else 0L)
             val newName = binding.folderTitle.text?.toString().orEmpty()
             if (titleDirty && newName.isNotBlank() && newName != title) onRename(newName)
             onDismiss?.invoke()
