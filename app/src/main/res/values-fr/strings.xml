@@ -1112,4 +1112,18 @@
     <string name="a11y_taller">Agrandir en hauteur</string>
     <string name="a11y_shorter">Réduire en hauteur</string>
     <string name="a11y_no_room">Aucun emplacement libre ici</string>
+    <string name="import_not_a_backup">ce n’est pas une sauvegarde de lanceur</string>
+    <string name="import_nothing_to_bring">rien à récupérer dans la sauvegarde</string>
+    <string name="import_cant_open">impossible d’ouvrir le fichier ; une copie dans Téléchargements s’ouvrira peut-être</string>
+    <string name="import_no_layout">aucune disposition d’écran d’accueil dans le fichier</string>
+    <string name="import_too_many_files">trop de fichiers dans la sauvegarde</string>
+    <string name="import_too_big">le fichier est trop volumineux pour une sauvegarde</string>
+    <string name="failure_unknown">raison inconnue</string>
+    <string name="import_tab_contacts">Contacts</string>
+    <string name="import_tab_internet">Internet</string>
+    <string name="import_tab_media">Multimédia</string>
+    <string name="import_tab_utilities">Utilitaires</string>
+    <string name="action_first_item_in_folder">Premier élément du dossier</string>
+    <string name="drawer_keyboard_turns_off_global">Cela désactive aussi « La recherche du tiroir ouvre la recherche globale », pour que vous puissiez taper dans la barre de recherche du tiroir. Si vous la réactivez, le clavier ne s’ouvrira plus avec le tiroir.</string>
+    <string name="turn_on">Activer</string>
 </resources>

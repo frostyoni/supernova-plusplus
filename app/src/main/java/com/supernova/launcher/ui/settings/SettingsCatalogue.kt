@@ -807,7 +807,7 @@ object SettingsCatalogue {
                     preview = { p, v -> SurfaceOpacity.preview(p, SurfaceId.DOCK, v) }
                 ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
                 // Only where the phone blurs behind a view: One UI's blur
-                // (SamsungBlur). An opaque dock hides it, so none is drawn.
+                // (SamsungBlur). An opaque dock or Liquid glass draws no blur.
                 SettingItem.Slider(
                     R.string.dock_bg_blur,
                     min = 0, max = Pref.BG_BLUR_MAX,
@@ -819,7 +819,15 @@ object SettingsCatalogue {
                         else context.getString(R.string.opacity_percent, it)
                     },
                     visibleIf = { com.supernova.launcher.ui.SamsungBlur.isSupported(context) }
-                ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
+                ).hiddenWhen {
+                    dockBgHidden(it) ?: dependsOn(R.string.dock_bg_style, it.dockBgStyle == DockBgStyle.LIQUID)
+                }.waitsOn {
+                    when {
+                        !it.dockEnabled -> R.string.dock_enabled
+                        SurfaceOpacity.isOpaque(it, SurfaceId.DOCK) -> R.string.dock_bg_opacity
+                        else -> null
+                    }
+                }.nested(),
                 SettingItem.Slider(
                     R.string.dock_bg_radius,
                     min = 0, max = 24,
@@ -1052,11 +1060,24 @@ object SettingsCatalogue {
                     R.string.drawer_grid,
                     subtitle = { prefs ->
                         val auto = context.getString(R.string.drawer_columns_auto)
-                        context.getString(
+                        fun grid(rows: Int, cols: Int) = context.getString(
                             R.string.drawer_grid_value,
-                            prefs.drawerRows.takeIf { it > 0 }?.toString() ?: auto,
-                            prefs.drawerColumns.takeIf { it > 0 }?.toString() ?: auto
+                            rows.takeIf { it > 0 }?.toString() ?: auto,
+                            cols.takeIf { it > 0 }?.toString() ?: auto
                         )
+                        val portrait = grid(prefs.drawerRows, prefs.drawerColumns)
+                        val landRows = com.supernova.launcher.data.DrawerLandscapeStore.rows(context)
+                        val landCols = com.supernova.launcher.data.DrawerLandscapeStore.columns(context)
+                        // The landscape grid (#472) shows once it is set.
+                        if (landRows > 0 || landCols > 0) {
+                            context.getString(
+                                R.string.drawer_grid_value_land,
+                                portrait,
+                                grid(landRows, landCols)
+                            )
+                        } else {
+                            portrait
+                        }
                     },
                     onClick = actions.pickDrawerGrid
                 ).hiddenWhen { dependsOn(R.string.drawer_style, it.drawerStyle == DrawerStyle.VERTICAL_LIST) },

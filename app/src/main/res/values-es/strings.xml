@@ -1112,4 +1112,18 @@
     <string name="a11y_taller">Aumentar el alto</string>
     <string name="a11y_shorter">Reducir el alto</string>
     <string name="a11y_no_room">No hay espacio libre ahí</string>
+    <string name="import_not_a_backup">no es una copia de seguridad de un launcher</string>
+    <string name="import_nothing_to_bring">la copia de seguridad no tiene nada que importar</string>
+    <string name="import_cant_open">no se puede abrir el archivo; quizá se abra una copia guardada en Descargas</string>
+    <string name="import_no_layout">el archivo no contiene el diseño de una pantalla de inicio</string>
+    <string name="import_too_many_files">hay demasiados archivos en la copia de seguridad</string>
+    <string name="import_too_big">el archivo es demasiado grande para ser una copia de seguridad</string>
+    <string name="failure_unknown">motivo desconocido</string>
+    <string name="import_tab_contacts">Contactos</string>
+    <string name="import_tab_internet">Internet</string>
+    <string name="import_tab_media">Multimedia</string>
+    <string name="import_tab_utilities">Utilidades</string>
+    <string name="action_first_item_in_folder">Primer elemento de la carpeta</string>
+    <string name="drawer_keyboard_turns_off_global">Esto también desactiva «La búsqueda del cajón abre la búsqueda global», para que puedas escribir en la barra de búsqueda del propio cajón. Si vuelves a activarlo, el teclado dejará de abrirse con el cajón.</string>
+    <string name="turn_on">Activar</string>
 </resources>

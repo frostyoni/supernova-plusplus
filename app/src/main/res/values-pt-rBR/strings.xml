@@ -1112,4 +1112,18 @@
     <string name="a11y_taller">Aumentar a altura</string>
     <string name="a11y_shorter">Diminuir a altura</string>
     <string name="a11y_no_room">Não há espaço livre ali</string>
+    <string name="import_not_a_backup">não é um backup de launcher</string>
+    <string name="import_nothing_to_bring">não há nada no backup para importar</string>
+    <string name="import_cant_open">não foi possível abrir o arquivo; uma cópia dele em Downloads talvez abra</string>
+    <string name="import_no_layout">o arquivo não tem um layout de tela inicial</string>
+    <string name="import_too_many_files">há arquivos demais no backup</string>
+    <string name="import_too_big">o arquivo é grande demais para um backup</string>
+    <string name="failure_unknown">motivo desconhecido</string>
+    <string name="import_tab_contacts">Contatos</string>
+    <string name="import_tab_internet">Internet</string>
+    <string name="import_tab_media">Mídia</string>
+    <string name="import_tab_utilities">Utilitários</string>
+    <string name="action_first_item_in_folder">Primeiro item da pasta</string>
+    <string name="drawer_keyboard_turns_off_global">Isso também desativa “Usar a pesquisa global na gaveta”, para você digitar na barra de pesquisa da própria gaveta. Se ativar de novo, o teclado deixa de abrir com a gaveta.</string>
+    <string name="turn_on">Ativar</string>
 </resources>

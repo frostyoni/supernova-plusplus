@@ -29,7 +29,10 @@ internal object LayoutConverter {
         // in a folder, an action it doesn't have.
         val skipped: Int,
         // Widgets whose app is not on this phone.
-        val missing: Int
+        val missing: Int,
+        // Landscape drawer grid from the backup (#472), null when absent.
+        val drawerRowsLand: Int? = null,
+        val drawerColumnsLand: Int? = null
     )
 
     // What the conversion has to ask the phone.
@@ -43,6 +46,7 @@ internal object LayoutConverter {
         val widgetName: (provider: String, userSerial: Long) -> String? = { provider, _ -> provider },
         // Whether the app is on this phone, for the drawer's tabs and folders.
         val installed: (packageName: String, userSerial: Long) -> Boolean = { _, _ -> true },
+        val groupNames: GroupNames = GroupNames(),
         val newId: () -> String = { UUID.randomUUID().toString() }
     )
 
@@ -81,7 +85,10 @@ internal object LayoutConverter {
             val pageCount = max(shown.values.maxOfOrNull { it + 1 } ?: 1, layout.grid.pageCount ?: 1)
                 .coerceIn(1, LauncherRepository.MAX_PAGES)
             val home = pages[layout.homePage]?.let(shown::get) ?: 0
-            return Result(items, pageCount, home, prefs(dockPages), leftOut, maker.missing)
+            val grid = layout.grid
+            val landRows = grid.drawerRowsLand?.let { Pref.drawerRows.clamped(max(1, it)) }
+            val landCols = grid.drawerColsLand?.let { Pref.drawerColumns.clamped(max(1, it)) }
+            return Result(items, pageCount, home, prefs(dockPages), leftOut, maker.missing, landRows, landCols)
         }
 
         // Where each page ends up. Real page numbers stay; ids that only

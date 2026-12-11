@@ -1112,4 +1112,18 @@
     <string name="a11y_taller">Aumenta altezza</string>
     <string name="a11y_shorter">Riduci altezza</string>
     <string name="a11y_no_room">Non c’è spazio libero lì</string>
+    <string name="import_not_a_backup">non è il backup di un launcher</string>
+    <string name="import_nothing_to_bring">il backup non contiene nulla da importare</string>
+    <string name="import_cant_open">impossibile aprire il file; una sua copia nella cartella Download potrebbe aprirsi</string>
+    <string name="import_no_layout">il file non contiene il layout di una schermata Home</string>
+    <string name="import_too_many_files">troppi file nel backup</string>
+    <string name="import_too_big">il file è troppo grande per essere un backup</string>
+    <string name="failure_unknown">motivo sconosciuto</string>
+    <string name="import_tab_contacts">Contatti</string>
+    <string name="import_tab_internet">Internet</string>
+    <string name="import_tab_media">Multimedia</string>
+    <string name="import_tab_utilities">Utilità</string>
+    <string name="action_first_item_in_folder">Primo elemento della cartella</string>
+    <string name="drawer_keyboard_turns_off_global">Disattiva anche “La ricerca nel cassetto apre la ricerca globale”, così puoi scrivere nella barra di ricerca del cassetto. Se la riattivi, la tastiera non si aprirà più con il cassetto.</string>
+    <string name="turn_on">Attiva</string>
 </resources>

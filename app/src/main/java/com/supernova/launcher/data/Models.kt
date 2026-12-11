@@ -845,6 +845,15 @@ data class BackupPayload(
     // The feed page's background blur and shade (BackdropStore JSON); null in
     // older backups leaves the current ones alone.
     val backdrop: String? = null,
+    // The drawer's landscape grid (DrawerLandscapeStore JSON); null in older
+    // backups leaves the current one alone.
+    val drawerLandscape: String? = null,
+    // Recent apps in the empty search window (SearchRecentsStore); null leaves
+    // the current switch alone.
+    val searchRecentApps: Boolean? = null,
+    // Relock automatically after unlocking in edit mode (DesktopLockStore);
+    // null leaves the current switch alone.
+    val desktopAutoRelock: Boolean? = null,
     // Nested-folder motion timeline JSON; null leaves the current one alone,
     // blank clears it back to linear peaks from the prefs.
     val folderMotion: String? = null,

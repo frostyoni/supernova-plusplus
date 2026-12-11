@@ -1133,4 +1133,18 @@
     <string name="a11y_taller">Увеличить высоту</string>
     <string name="a11y_shorter">Уменьшить высоту</string>
     <string name="a11y_no_room">Там нет свободного места</string>
+    <string name="import_not_a_backup">это не резервная копия лаунчера</string>
+    <string name="import_nothing_to_bring">в резервной копии нечего переносить</string>
+    <string name="import_cant_open">файл не открывается; возможно, откроется его копия в папке «Загрузки»</string>
+    <string name="import_no_layout">в файле нет макета главного экрана</string>
+    <string name="import_too_many_files">в резервной копии слишком много файлов</string>
+    <string name="import_too_big">файл слишком большой для резервной копии</string>
+    <string name="failure_unknown">причина неизвестна</string>
+    <string name="import_tab_contacts">Контакты</string>
+    <string name="import_tab_internet">Интернет</string>
+    <string name="import_tab_media">Мультимедиа</string>
+    <string name="import_tab_utilities">Утилиты</string>
+    <string name="action_first_item_in_folder">Первый элемент папки</string>
+    <string name="drawer_keyboard_turns_off_global">Это также отключит «Поиск в меню приложений открывает общий поиск», чтобы можно было печатать в строке поиска меню. Если снова включить эту настройку, клавиатура перестанет открываться вместе с меню.</string>
+    <string name="turn_on">Включить</string>
 </resources>

@@ -58,11 +58,6 @@ class FeedController(
     private val itemDragArmed: () -> Boolean = { false }
 ) {
 
-    // The page hides the status bar while a full-page card is in it, so
-    // the widget has the whole screen; the activity owns the window's
-    // chrome and puts it back. Set by the activity.
-    var setStatusBarHidden: (Boolean) -> Unit = {}
-
     // The wallpaper's blur behind the page (BackdropStore), following how far
     // it is in. Set by the activity, which owns the window.
     var wallpaperBlur: WindowBlur.Source? = null

@@ -124,15 +124,6 @@ private object Categories {
     const val APPS = "draweritem"
     val TABLES = listOf(TABLE, APPS)
 
-    private val NAMES = mapOf(
-        "phone" to "Contacts",
-        "internet" to "Internet",
-        "games" to "Games",
-        "media" to "Media",
-        "utility" to "Utilities",
-        "settings" to "Settings"
-    )
-
     fun read(tables: Map<String, List<Row>>): List<ForeignGroup> {
         val rows = tables[APPS].orEmpty().filter { it.text("deepShortcutId").isNullOrEmpty() }
         val folders = rows.filter { app(it) == null && it.text("intent").isNullOrEmpty() && it.long("id") != null }
@@ -151,9 +142,10 @@ private object Categories {
             }
             .mapIndexedNotNull { index, row ->
                 row.text("id")?.let { id ->
+                    val title = row.text("customLabel").orEmpty()
                     ForeignGroup(
                         id = index.toLong(),
-                        title = row.text("customLabel")?.takeIf { it.isNotBlank() } ?: name(id),
+                        title = title,
                         folder = false,
                         order = row.int("position") ?: index,
                         // Every app is in some category, so the main list
@@ -161,7 +153,7 @@ private object Categories {
                         keepInMain = true,
                         apps = loose[id].orEmpty().sortedBy { it.int("position") ?: 0 }.mapNotNull(::app),
                         folders = held[id].orEmpty().mapNotNull { it.long("id")?.let(::folderId) },
-                        category = id.takeIf { row.text("customLabel").isNullOrBlank() }
+                        category = id.takeIf { title.isBlank() }
                     )
                 }
             }
@@ -185,6 +177,4 @@ private object Categories {
         val activity = row.text("activityName")?.takeIf(String::isNotEmpty)
         ForeignApp(it, activity, BackupLayouts.userSerial(row.long("userId")))
     }
-
-    private fun name(id: String): String = NAMES[id] ?: id.replaceFirstChar { it.uppercaseChar() }
 }

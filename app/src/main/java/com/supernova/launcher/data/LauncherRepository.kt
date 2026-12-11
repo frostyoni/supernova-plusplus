@@ -1341,6 +1341,9 @@ class LauncherRepository(private val context: Context) {
             contextualDock = ContextualDockStore.raw(context),
             autoSurface = AutoSurfaceStore.raw(context),
             backdrop = BackdropStore.raw(context),
+            drawerLandscape = DrawerLandscapeStore.raw(context),
+            searchRecentApps = SearchRecentsStore.showsRecentApps(context),
+            desktopAutoRelock = DesktopLockStore.autoRelock(context),
             folderMotion = FolderMotionStore.raw(context) ?: "",
             unlockMotionSpec = UnlockMotionStore.raw(context) ?: "",
             savedThemes = ThemeStore.raw(context) ?: "",
@@ -1393,7 +1396,7 @@ class LauncherRepository(private val context: Context) {
         snapshotFirst: Boolean = true
     ): ImportResult {
         val payload = runCatching { json.decodeFromString<BackupPayload>(raw) }.getOrElse {
-            throw com.supernova.launcher.data.imports.UnreadableBackupException("not a launcher backup")
+            throw com.supernova.launcher.data.imports.UnreadableBackupException(com.supernova.launcher.R.string.import_not_a_backup)
         }
         return restore(withRetiredFolderSort(raw, payload), currentPrefs, isInstalled, widgetBound, snapshotFirst)
     }
@@ -1434,7 +1437,7 @@ class LauncherRepository(private val context: Context) {
     ): ImportResult {
         val converted = com.supernova.launcher.data.imports.LayoutConverter.convert(layout, currentPrefs, phone)
         if (converted.items.isEmpty()) {
-            throw com.supernova.launcher.data.imports.UnreadableBackupException("nothing in the backup to bring over")
+            throw com.supernova.launcher.data.imports.UnreadableBackupException(com.supernova.launcher.R.string.import_nothing_to_bring)
         }
         val payload = BackupPayload(
             exportedAtEpochMs = System.currentTimeMillis(),
@@ -1444,6 +1447,13 @@ class LauncherRepository(private val context: Context) {
             prefs = converted.prefs
         )
         val restored = restore(payload, currentPrefs, isInstalled, widgetBound)
+        if (converted.drawerRowsLand != null || converted.drawerColumnsLand != null) {
+            DrawerLandscapeStore.set(
+                context,
+                converted.drawerRowsLand ?: DrawerLandscapeStore.rows(context),
+                converted.drawerColumnsLand ?: DrawerLandscapeStore.columns(context)
+            )
+        }
         return restored.copy(
             droppedMissingApps = restored.droppedMissingApps + converted.missing, leftOut = converted.skipped
         )
@@ -1517,6 +1527,15 @@ class LauncherRepository(private val context: Context) {
             }
             payload.backdrop?.let { raw ->
                 BackdropStore.restore(context, raw)
+            }
+            payload.drawerLandscape?.let { raw ->
+                DrawerLandscapeStore.restore(context, raw)
+            }
+            payload.searchRecentApps?.let { on ->
+                SearchRecentsStore.setShowsRecentApps(context, on)
+            }
+            payload.desktopAutoRelock?.let { on ->
+                DesktopLockStore.setAutoRelock(context, on)
             }
             payload.folderMotion?.let { spec ->
                 FolderMotionStore.restore(context, spec)

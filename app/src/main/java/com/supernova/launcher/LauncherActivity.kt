@@ -1187,6 +1187,8 @@ class LauncherActivity :
         widgets.refreshStackFronts()
         // The feed's blur and shade live outside the prefs, so pick up any change made in Settings.
         if (::feed.isInitialized) feed.invalidateStyle()
+        // Same for the drawer's landscape grid (DrawerLandscapeStore).
+        if (::drawer.isInitialized) drawer.refreshStyle()
         super.onStart()
         // Before the widgets start: AppCompat's onStart made the app
         // language the process default (#485; Android 9 has no post-start).
@@ -4629,9 +4631,10 @@ class LauncherActivity :
                 }
                 // The widget's own settings screen, for widgets that offer it
                 // after they are placed.
-                if (widgets.isReconfigurable(item.appWidgetId)) {
+                val activeWidgetId = widgets.activeWidgetMember(item)?.appWidgetId
+                if (widgets.isReconfigurable(activeWidgetId)) {
                     menu.addRow(getString(R.string.widget_settings), R.drawable.ic_menu_edit) {
-                        widgets.openWidgetSettings(item.appWidgetId)
+                        widgets.openWidgetSettings(activeWidgetId)
                     }
                 }
                 val widgetLabel = widgets.activeWidgetMember(item)?.appWidgetId?.let(widgets::label)

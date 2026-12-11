@@ -40,6 +40,8 @@ sealed class SettingItem {
     fun waitsOn(@StringRes row: Int, waiting: (LauncherPrefs) -> Boolean): SettingItem =
         apply { waitingOn = { prefs -> row.takeIf { waiting(prefs) } } }
 
+    fun waitsOn(waiting: (LauncherPrefs) -> Int?): SettingItem = apply { waitingOn = waiting }
+
     // The setting that hides the row while it is set one way, or null while
     // the row shows: the page leaves the row out, and the settings search
     // still lists it, says what brings it back and leads there (#133).

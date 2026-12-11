@@ -1692,4 +1692,19 @@ Every check runs on the phone and nothing leaves the device. A trigger only uses
     <string name="contextual_dock_not_now">Not now</string>
     <string name="permission_nearby_devices">Nearby devices</string>
     <string name="permission_nearby_devices_use">Names your paired headphones and speakers, so a context can wait for one specific device. Only that trigger uses it.</string>
+    <string name="drawer_grid_value_land">%1$s, landscape %2$s</string>
+    <string name="drawer_grid_land_note">Landscape at Auto uses the portrait grid, widened to fit</string>
+    <string name="grid_portrait">Portrait</string>
+    <string name="grid_landscape">Landscape</string>
+    <string name="import_cant_open">can\'t open the file; a copy of it in Downloads may open</string>
+    <string name="import_no_layout">no home screen layout in the file</string>
+    <string name="import_too_many_files">too many files in the backup</string>
+    <string name="import_too_big">the file is too big for a backup</string>
+    <string name="import_not_a_backup">not a launcher backup</string>
+    <string name="import_nothing_to_bring">nothing in the backup to bring over</string>
+    <string name="failure_unknown">unknown</string>
+    <string name="import_tab_contacts">Contacts</string>
+    <string name="import_tab_internet">Internet</string>
+    <string name="import_tab_media">Media</string>
+    <string name="import_tab_utilities">Utilities</string>
 </resources>

@@ -2176,12 +2176,29 @@ class LauncherViewModel(
                             ?.let(com.supernova.launcher.data.GalleryIconCodec::encode)
                     },
                     widgetName = ::widgetName,
-                    installed = ::isInstalled
+                    installed = ::isInstalled,
+                    groupNames = importGroupNames()
                 ),
                 ::isInstalled,
                 widgetBoundCheck()
             )
         }
+
+    private fun importGroupNames(): com.supernova.launcher.data.imports.GroupNames {
+        val app = getApplication<Application>()
+        return com.supernova.launcher.data.imports.GroupNames(
+            folder = app.getString(R.string.folder),
+            tab = app.getString(R.string.group_type_tab),
+            categories = mapOf(
+                "phone" to app.getString(R.string.import_tab_contacts),
+                "internet" to app.getString(R.string.import_tab_internet),
+                "games" to app.getString(R.string.category_games),
+                "media" to app.getString(R.string.import_tab_media),
+                "utility" to app.getString(R.string.import_tab_utilities),
+                "settings" to app.getString(R.string.settings)
+            )
+        )
+    }
 
     private fun isInstalled(packageName: String, userSerial: Long): Boolean =
         catalog.isInstalled(packageName, userSerial)
