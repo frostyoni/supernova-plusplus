@@ -393,7 +393,9 @@ class SettingsPreviewView @JvmOverloads constructor(
         val leftHanded = prefs.leftHanded
         val zoom = 1f - prefs.nestedFolderZoom.coerceIn(0, 20) / 100f
         val dim = 1f - prefs.nestedFolderDim.coerceIn(0, 60) / 100f
-        val tilt = if (leftHanded) prefs.nestedFolderTilt.toFloat() else -prefs.nestedFolderTilt.toFloat()
+        // Folder glass holds the tilt at 0 (see LauncherActivity.stackFolderCard).
+        val tiltDeg = if (com.supernova.launcher.data.GlassPrefs.folder(prefs) != null) 0 else prefs.nestedFolderTilt
+        val tilt = if (leftHanded) tiltDeg.toFloat() else -tiltDeg.toFloat()
         parent.scaleX = zoom
         parent.scaleY = zoom
         parent.alpha = dim

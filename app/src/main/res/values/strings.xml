@@ -979,6 +979,7 @@
     <string name="folder_nested_zoom">Parent zoom out</string>
     <string name="folder_nested_dim">Parent dim</string>
     <string name="folder_nested_tilt">Parent tilt</string>
+    <string name="folder_tilt_glass_blocked">Off while folder glass is on. Turn glass off to use it; the tilt you set comes back.</string>
     <string name="folder_nested_blur">Parent blur</string>
     <string name="nested_folder_parent_sample">Parent</string>
     <string name="nested_folder_child_sample">Nested</string>

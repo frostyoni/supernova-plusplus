@@ -5409,11 +5409,16 @@ class LauncherActivity :
             }
         card.pivotX = if (anchorLeft) 0f else card.width.toFloat()
         card.pivotY = card.height.toFloat()
+        // Folder glass blurs what lies behind the card as a window, which can't
+        // turn with a tilted card; so while glass is on the tilt is held at 0.
+        // The stored tilt is untouched, and returns when glass is turned off.
+        val glassOn = com.supernova.launcher.data.GlassPrefs.folder(prefs) != null
         fun applyProgress(progress: Float) {
             val frame = motion.sample(incomingLane = true, progress = progress.coerceIn(0f, 1f))
             card.scaleX = frame.scale
             card.scaleY = frame.scale
-            card.rotation = if (anchorLeft) -frame.roll else frame.roll
+            val tilt = if (glassOn) 0f else frame.roll
+            card.rotation = if (anchorLeft) -tilt else tilt
             dim.alpha = ((1f - frame.alpha) * 255f).toInt().coerceIn(0, 255)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val blur = frame.blur

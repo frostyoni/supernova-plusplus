@@ -2143,7 +2143,9 @@ object SettingsCatalogue {
                     },
                     display = { context.getString(R.string.degree_value, it) },
                     preview = { p, v -> p.withFolder { copy(nestedFolderTilt = v) } }
-                ),
+                ).blockedWhen { prefs ->
+                    R.string.folder_tilt_glass_blocked.takeIf { prefs.folderGlass != IconGlass.OFF }
+                },
                 SettingItem.Slider(
                     R.string.folder_nested_blur,
                     min = 0, max = 24,
