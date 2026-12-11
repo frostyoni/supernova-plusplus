@@ -39,7 +39,11 @@ import kotlin.math.roundToInt
 // down, as it does on any card that isn't the screen's shape.
 //
 // Made only from Android 12 (S), where windows blur what lies behind them.
-class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Context, percent: Int, cornersPx: FloatArray) {
+class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(
+    context: Context,
+    percent: Int,
+    private val cornersPx: FloatArray
+) {
 
     private val dialog = Dialog(context, android.R.style.Theme_Panel)
     private val window = checkNotNull(dialog.window)
@@ -53,6 +57,9 @@ class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Contex
     // What Samsung's blur on the root was last given.
     private var samsungRadius = 0
     private val samsungCorners = FloatArray(CORNERS) { cornersPx[it.coerceAtMost(cornersPx.lastIndex)] }
+    // The window's background: its corners are in the root's own units, so
+    // they are re-fitted to the root's scale on every cover.
+    private val backdrop = GradientDrawable()
     private var ramp: ValueAnimator? = null
     private var level = 0f
     private var gone = false
@@ -67,12 +74,9 @@ class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Contex
     init {
         // After the content, which lays the window out from its theme.
         dialog.setContentView(View(context))
-        window.setBackgroundDrawable(
-            GradientDrawable().apply {
-                cornerRadii = FloatArray(CORNERS * 2) { samsungCorners[it / 2] }
-                setColor(Color.TRANSPARENT)
-            }
-        )
+        backdrop.cornerRadii = FloatArray(CORNERS * 2) { samsungCorners[it / 2] }
+        backdrop.setColor(Color.TRANSPARENT)
+        window.setBackgroundDrawable(backdrop)
         window.setWindowAnimations(0)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.addFlags(
@@ -137,6 +141,19 @@ class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Contex
         view.translationX = blurred.left - left
         view.translationY = blurred.top - top
         view.rotation = rotation
+        fitCorners(view.scaleX, view.scaleY)
+    }
+
+    // The corners the card has on screen: the root's scale shrinks a radius
+    // given in its own units, so each one is divided back out by the scale.
+    private fun fitCorners(scaleX: Float, scaleY: Float) {
+        val sx = scaleX.coerceAtLeast(MIN_SCALE)
+        val sy = scaleY.coerceAtLeast(MIN_SCALE)
+        backdrop.cornerRadii = FloatArray(CORNERS * 2) { cornersPx[it / 2] / if (it % 2 == 0) sx else sy }
+        if (samsung && samsungRadius != 0) {
+            val mean = (sx + sy) / 2f
+            SamsungBlur.apply(root, samsungRadius, Color.TRANSPARENT, FloatArray(CORNERS) { cornersPx[it] / mean })
+        }
     }
 
     fun fadeIn(delayMs: Long, durationMs: Long) = rampTo(1f, delayMs, durationMs) {}
@@ -203,5 +220,7 @@ class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Contex
         // Covers further apart than this are a card at rest, not a move.
         const val MOVING_GAP_MS = 50L
         const val CORNERS = 4
+        // A root scaled to nothing still needs finite corner radii.
+        const val MIN_SCALE = 0.01f
     }
 }
