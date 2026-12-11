@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
 // down, as it does on any card that isn't the screen's shape.
 //
 // Made only from Android 12 (S), where windows blur what lies behind them.
-class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Context, percent: Int, cornerPx: Float) {
+class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Context, percent: Int, cornersPx: FloatArray) {
 
     private val dialog = Dialog(context, android.R.style.Theme_Panel)
     private val window = checkNotNull(dialog.window)
@@ -52,13 +52,14 @@ class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Contex
         !window.windowManager.isCrossWindowBlurEnabled && SamsungBlur.isSupported(context)
     // What Samsung's blur on the root was last given.
     private var samsungRadius = 0
-    private val samsungCorners = FloatArray(CORNERS) { cornerPx }
+    private val samsungCorners = FloatArray(CORNERS) { cornersPx[it.coerceAtMost(cornersPx.lastIndex)] }
     private var ramp: ValueAnimator? = null
     private var level = 0f
     private var gone = false
     private val root: View get() = window.decorView
-    // The last rect asked for, for a root not laid out yet.
+    // The last rect and rotation asked for, for a root not laid out yet.
     private var pending: RectF? = null
+    private var pendingRotation = 0f
     // The rect the last frame covered, and when: the card's move since.
     private var last: RectF? = null
     private var lastAt = 0L
@@ -68,7 +69,7 @@ class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Contex
         dialog.setContentView(View(context))
         window.setBackgroundDrawable(
             GradientDrawable().apply {
-                cornerRadius = cornerPx
+                cornerRadii = FloatArray(CORNERS * 2) { samsungCorners[it / 2] }
                 setColor(Color.TRANSPARENT)
             }
         )
@@ -95,7 +96,7 @@ class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Contex
         // Nothing until the first cover lands on a laid-out root.
         root.scaleX = 0f
         root.scaleY = 0f
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> pending?.let { cover(it) } }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> pending?.let { cover(it, pendingRotation) } }
     }
 
     // Before the card's window is shown, so it lies over this one.
@@ -110,13 +111,14 @@ class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Contex
     // (Pixel 8): the blur sat where the card had just been, outside it, for
     // a frame. So while the card moves, an edge moving in keeps the blur a
     // frame's move inside it, the last move taken as the next.
-    fun cover(rect: RectF) {
+    fun cover(rect: RectF, rotation: Float = 0f) {
         if (gone) return
         pending = RectF(rect)
+        pendingRotation = rotation
         val view = root
         if (view.width == 0 || view.height == 0) return
         val now = SystemClock.uptimeMillis()
-        val previous = last.takeIf { now - lastAt <= MOVING_GAP_MS }
+        val previous = last.takeIf { rotation == 0f && now - lastAt <= MOVING_GAP_MS }
         last = RectF(rect)
         lastAt = now
         val blurred = RectF(rect)
@@ -134,6 +136,7 @@ class FolderBlur @RequiresApi(Build.VERSION_CODES.S) constructor(context: Contex
         view.scaleY = blurred.height().coerceAtLeast(0f) / view.height
         view.translationX = blurred.left - left
         view.translationY = blurred.top - top
+        view.rotation = rotation
     }
 
     fun fadeIn(delayMs: Long, durationMs: Long) = rampTo(1f, delayMs, durationMs) {}

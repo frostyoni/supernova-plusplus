@@ -285,30 +285,52 @@ class FolderPopup(private val context: Context) {
 
         // Under the glass, in a window of its own (FolderBlur); null where
         // there's no glass, no blur asked for, or the phone doesn't blur.
-        val cornerPx = context.dp((cornerRadiiDp?.min() ?: DEFAULT_WINDOW_RADIUS_DP.toFloat()).coerceAtLeast(0f))
+        val blurDensity = context.resources.displayMetrics.density
+        val blurCornersPx = if (cornerRadiiDp != null) {
+            FloatArray(4) { (cornerRadiiDp[it] * blurDensity).coerceAtLeast(0f) }
+        } else {
+            val r = context.dp(DEFAULT_WINDOW_RADIUS_DP).toFloat()
+            FloatArray(4) { r }
+        }
         val blurAsked = if (glass != null && WindowBlur.isSupported(context)) blurPercent else 0
         val blur = if (blurAsked > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            FolderBlur(context, blurPercent, cornerPx)
+            FolderBlur(context, blurPercent, blurCornersPx)
         } else {
             null
         }
 
         // The blur onto the card as it is drawn now: its outline's box, through
-        // its scale and move, on screen.
+        // its scale, move and rotation, on screen.
         val blurOutline = android.graphics.Outline()
         val blurBox = android.graphics.Rect()
         val blurOnScreen = android.graphics.RectF()
+        val blurTopLeft = FloatArray(2)
         fun coverBlur() {
             val card = binding.folderCard
             if (blur == null || !card.isLaidOut) return
             blurOutline.setEmpty()
             card.outlineProvider?.getOutline(card, blurOutline)
             if (!blurOutline.getRect(blurBox)) blurBox.set(0, 0, card.width, card.height)
-            blurOnScreen.set(blurBox)
-            card.matrix.mapRect(blurOnScreen)
             val rootAt = IntArray(2).also(binding.root::getLocationOnScreen)
-            blurOnScreen.offset(rootAt[0] + card.left.toFloat(), rootAt[1] + card.top.toFloat())
-            blur.cover(blurOnScreen)
+            if (card.rotation != 0f) {
+                blurTopLeft[0] = blurBox.left.toFloat()
+                blurTopLeft[1] = blurBox.top.toFloat()
+                card.matrix.mapPoints(blurTopLeft)
+                val sx = kotlin.math.abs(card.scaleX)
+                val sy = kotlin.math.abs(card.scaleY)
+                val left = rootAt[0] + card.left + blurTopLeft[0]
+                val top = rootAt[1] + card.top + blurTopLeft[1]
+                blurOnScreen.set(left, top, left + blurBox.width() * sx, top + blurBox.height() * sy)
+                blur.cover(blurOnScreen, card.rotation)
+            } else {
+                blurOnScreen.set(blurBox)
+                card.matrix.mapRect(blurOnScreen)
+                blurOnScreen.offset(rootAt[0] + card.left.toFloat(), rootAt[1] + card.top.toFloat())
+                blur.cover(blurOnScreen, 0f)
+            }
+        }
+        if (blur != null) {
+            binding.folderCard.setTag(com.supernova.launcher.R.id.tag_folder_blur_sync, Runnable { coverBlur() })
         }
 
         // The root always fills the window so the card can expand from the
@@ -888,7 +910,7 @@ class FolderPopup(private val context: Context) {
         private const val CLOSE_MS = 160L
         private const val SCRIM_MS = 120L
         private const val LIFT_MS = 200L
-        const val DEFAULT_WINDOW_RADIUS_DP = 32
+        const val DEFAULT_WINDOW_RADIUS_DP = 24
         const val GLASS_EDGE_DP = 1.25f
         private const val BLUR_IN_FROM = 0.15f
         private const val BLUR_IN_FOR = 0.5f

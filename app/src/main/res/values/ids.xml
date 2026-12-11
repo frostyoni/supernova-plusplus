@@ -13,6 +13,7 @@
     <!-- View tag: nested-folder stack ValueAnimator so a new stack cancels the last. -->
     <item name="tag_folder_stack_animator" type="id" />
     <item name="tag_folder_stack_progress" type="id" />
+    <item name="tag_folder_blur_sync" type="id" />
     <!-- View tag: a child's resting translation before the reorder preview
          shifted it, which a revert returns it to. Positions themselves come
          from layout (WorkspaceCanvas), so a freshly bound child rests at

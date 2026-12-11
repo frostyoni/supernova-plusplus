@@ -5429,6 +5429,7 @@ class LauncherActivity :
                     }
                 )
             }
+            (card.getTag(R.id.tag_folder_blur_sync) as? Runnable)?.run()
         }
         val to = if (stacked) 1f else 0f
         // Nested close calls unstack from onClosing and again from
