@@ -4365,12 +4365,12 @@ class LauncherActivity :
                         widgets.showPaddingDialog(item, anchor)
                     }
                     if (widgets.canAddToStack(item)) {
-                        menu.addRow(getString(R.string.widget_add_to_stack), R.drawable.ic_menu_widgets) {
+                        menu.addRow(getString(R.string.widget_add_to_stack), R.drawable.ic_menu_add) {
                             widgets.showPickerForStack(item)
                         }
                     }
                     if (item.widgetStack.isNotEmpty() && item.widgetStackFront > 0) {
-                        menu.addRow(getString(R.string.widget_remove_from_stack), R.drawable.ic_menu_remove_item) {
+                        menu.addRow(getString(R.string.widget_remove_from_stack), R.drawable.ic_menu_remove) {
                             removeStackMember(item)
                         }
                     }

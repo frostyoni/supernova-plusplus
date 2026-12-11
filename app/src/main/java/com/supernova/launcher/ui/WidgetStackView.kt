@@ -180,21 +180,32 @@ class WidgetStackView(
 
     fun showNext() {
         if (children.size <= 1) return
-        switchTo((frontIndex + 1) % children.size)
+        switchTo((frontIndex + 1) % children.size, forward = true)
     }
 
     fun showPrevious() {
         if (children.size <= 1) return
-        switchTo((frontIndex - 1 + children.size) % children.size)
+        switchTo((frontIndex - 1 + children.size) % children.size, forward = false)
     }
 
-    private fun switchTo(newFront: Int) {
+    private fun switchTo(newFront: Int, forward: Boolean) {
         if (newFront == frontIndex || newFront !in children.indices) return
-        val oldChild = children.getOrNull(frontIndex)?.hostView
-        val forward = newFront > frontIndex || (frontIndex == children.size - 1 && newFront == 0)
+        val oldIndex = frontIndex
+        val oldChild = children.getOrNull(oldIndex)?.hostView
         val travel = width * SLIDE_FRACTION * (if (forward) -1f else 1f)
         frontIndex = newFront
         val newChild = ensureMemberHostView(newFront)
+        // Clear any earlier interrupted switch so no third child stays visible.
+        children.forEachIndexed { index, child ->
+            if (index != oldIndex && index != newFront) {
+                child.hostView?.let { host ->
+                    host.animate().cancel()
+                    host.alpha = 1f
+                    host.translationX = 0f
+                    host.visibility = View.INVISIBLE
+                }
+            }
+        }
 
         oldChild?.animate()?.cancel()
         newChild?.animate()?.cancel()

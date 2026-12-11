@@ -109,9 +109,11 @@ class StackManageSheet private constructor(
         val label = info?.let { info -> runCatching { info.loadLabel(pm) }.getOrNull() }
         rowView.memberLabel.text = label?.toString()?.takeIf { it.isNotBlank() }
             ?: member.provider.ifBlank { context.getString(R.string.widget) }
-        rowView.memberFront.text = if (row.front) context.getString(R.string.stack_manage_front) else ""
+        rowView.memberFront.visibility = if (row.front) View.VISIBLE else View.GONE
+        rowView.memberFront.text = context.getString(R.string.stack_manage_front)
         rowView.memberSurface.text = surfaceLabel(member)
         rowView.memberSurface.setOnClickListener { chooseSurfaceRule(member) }
+        rowView.memberText.setOnClickListener { chooseSurfaceRule(member) }
         // The ends of the list cannot move outward.
         rowView.memberMoveUp.isEnabled = row.canMoveUp
         rowView.memberMoveUp.alpha = if (row.canMoveUp) 1f else DISABLED_ALPHA
@@ -170,20 +172,28 @@ class StackManageSheet private constructor(
     private fun chooseSurfaceRule(member: WidgetStackMember) {
         val key = surfaceKey(member)
         val rules = ContextualDockStore.rules(context)
+        if (rules.isEmpty()) {
+            MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.auto_surface_pick_title)
+                .setMessage(R.string.auto_surface_no_contexts)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
         val labels = (listOf(context.getString(R.string.auto_surface_never)) +
             rules.map { ContextualDockSettings.ruleTitle(context, it) }).toTypedArray()
         val checked = rules.indexOfFirst { it.id == AutoSurfaceStore.link(context, key) } + 1
-        val message = if (ContextualDockStore.isEnabled(context)) {
-            R.string.auto_surface_pick_message
-        } else {
-            R.string.auto_surface_needs_context
-        }
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.auto_surface_pick_title)
-            .setMessage(message)
             .setSingleChoiceItems(labels, checked) { dialog, which ->
-                AutoSurfaceStore.setLink(context, key, rules.getOrNull(which - 1)?.id)
+                val picked = rules.getOrNull(which - 1)?.id
+                AutoSurfaceStore.setLink(context, key, picked)
                 dialog.dismiss()
+                if (picked != null && !ContextualDockStore.isEnabled(context)) {
+                    android.widget.Toast.makeText(
+                        context, R.string.auto_surface_needs_context, android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
                 widgets.refreshStackFronts()
                 render()
             }

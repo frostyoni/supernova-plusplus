@@ -252,14 +252,19 @@ object ContextualDockSettings {
         }
         val triggers = ContextTrigger.entries
         val labels = triggers.map { context.getString(triggerName(it)) }.toTypedArray()
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.contextual_dock_step_trigger)
-            .setSingleChoiceItems(labels, existing?.trigger?.let { triggers.indexOf(it) } ?: -1) { dialog, which ->
-                dialog.dismiss()
+            .setSingleChoiceItems(labels, existing?.trigger?.let { triggers.indexOf(it) } ?: -1) { picked, which ->
+                picked.dismiss()
                 configure(context, viewModel, existing, triggers[which])
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+        if (existing != null) {
+            dialog.setNeutralButton(R.string.contextual_dock_delete) { _, _ ->
+                ContextualDockStore.saveRules(context, ContextualDockStore.rules(context).filterNot { it.id == existing.id })
+            }
+        }
+        dialog.show()
     }
 
     private fun configure(context: Context, viewModel: LauncherViewModel, existing: ContextRule?, trigger: ContextTrigger) {

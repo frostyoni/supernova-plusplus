@@ -35,10 +35,12 @@
         android:contentDescription="@string/app_icon" />
 
     <LinearLayout
+        android:id="@+id/memberText"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/space_md"
         android:layout_weight="1"
+        android:background="?attr/selectableItemBackground"
         android:orientation="vertical">
 
         <com.supernova.launcher.ui.FadingTextView
@@ -64,10 +66,9 @@
             android:id="@+id/memberSurface"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:paddingTop="@dimen/space_xxs"
-            android:paddingBottom="@dimen/space_xxs"
-            android:textColor="@color/textSecondary"
+            android:layout_marginTop="@dimen/space_xxs"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="?attr/colorAccentOnRaised"
             android:textSize="@dimen/text_secondary"
             tools:text="Surface when: Charging" />
     </LinearLayout>
