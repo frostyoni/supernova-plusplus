@@ -161,12 +161,27 @@ class ItemIcons(private val context: Context, private val viewModel: LauncherVie
         )
             ?.let { return rotatedFolder(folder, it) }
         val late = onLate?.let { LateIcons() }
-        val memberIcons = previewMembers(viewModel.folderMembers(folder.id)).mapNotNull { member ->
-            PausedIcon.of(previewMemberIcon(member, onLate, late), viewModel.state.value, member.userSerial)
+        val first = if (folder.swipeToOpen) viewModel.folderFirstMember(folder.id) else null
+        val composed = if (first != null) {
+            firstItemCover(first, onLate, late)
+        } else {
+            val memberIcons = previewMembers(viewModel.folderMembers(folder.id)).mapNotNull { member ->
+                PausedIcon.of(previewMemberIcon(member, onLate, late), viewModel.state.value, member.userSerial)
+            }
+            composedFolderIcon(memberIcons)
         }
         val pending = onLate != null && late?.start(viewModel.appCatalog(), onLate) == true
-        val icon = if (pending && pendingAsNull) null else composedFolderIcon(memberIcons)
+        val icon = if (pending && pendingAsNull) null else composed
         return rotatedFolder(folder, icon)
+    }
+
+    // A swipe-to-open folder's tap opens its first item, so with no icon of
+    // its own it looks like that item: its icon as it would show on home
+    // (pack, mask and its own Edit), with no folder plate (#474). A copy,
+    // since a caller may size it and the cache's instance is shared.
+    private fun firstItemCover(first: LauncherItem, onLate: (() -> Unit)?, late: LateIcons?): Drawable? {
+        val icon = PausedIcon.of(previewMemberIcon(first, onLate, late), viewModel.state.value, first.userSerial)
+        return icon?.let { it.constantState?.newDrawable(context.resources)?.mutate() ?: it }
     }
 
     private fun rotatedFolder(folder: LauncherItem, icon: Drawable?): Drawable? {

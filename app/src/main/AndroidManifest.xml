@@ -96,17 +96,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Supernova">
 
-        <!-- Its own task: a distinct
-             taskAffinity plus singleTask puts Settings in a separate recents
-             card instead of stacking on the home task (which recents never
-             shows), and reopening it resumes that card rather than starting
-             over. The label titles the card. -->
-        <activity
-            android:name=".SettingsActivity"
-            android:exported="false"
-            android:label="@string/settings_launcher_label"
-            android:launchMode="singleTask"
-            android:taskAffinity="${applicationId}.settings" />
         <activity
             android:name=".ui.CustomTransitionBuilderActivity"
             android:exported="false"
@@ -137,21 +126,6 @@
             android:exported="false"
             android:label="@string/custom_transition_json_title"
             android:windowSoftInputMode="adjustResize" />
-
-        <!-- Puts a "Supernova Settings" entry in every launcher's drawer;
-             hideable via Hide apps. The target
-             activity stays non-exported - the alias carries its own export. -->
-        <activity-alias
-            android:name=".SettingsLauncherAlias"
-            android:targetActivity=".SettingsActivity"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_settings"
-            android:label="@string/settings_launcher_label">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
 
         <!-- First-run wizard. Mirrors SettingsActivity's declaration, plus:
              excluded from recents (it's a transient overlay on the launcher),
@@ -241,6 +215,29 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Its own task: a distinct
+             taskAffinity plus singleTask puts Settings in a separate recents
+             card instead of stacking on the home task (which recents never
+             shows), and reopening it resumes that card rather than starting
+             over. The label titles the card. -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_launcher_label"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.settings" />
+
+        <!-- The Settings entry in Supernova's own drawer (OwnSettings),
+             hideable via Hide apps. No LAUNCHER filter: other launchers and
+             pickers see one entry for the app (#518). Sits after
+             LauncherActivity so new installs open home instead of Settings. -->
+        <activity-alias
+            android:name=".SettingsLauncherAlias"
+            android:targetActivity=".SettingsActivity"
+            android:exported="false"
+            android:icon="@mipmap/ic_launcher_settings"
+            android:label="@string/settings_launcher_label" />
 
         <!-- Android restoring the launcher's data (a new-phone transfer, a
              cloud backup) also restores its widgets under fresh ids, and

@@ -545,9 +545,10 @@ class SearchController(
             surface.orchestrator.search(effective, parsed?.bang) { results ->
                 surface.lastResults = results
                 val text = effective.trim()
+                val prefs = viewModel.state.value.prefs
                 surface.adapter.submitResults(
-                    results, text, topHit(results, text),
-                    viewModel.state.value.prefs.searchAppsOneRow
+                    results, text, topHit(results, text), prefs,
+                    prefs.searchAppsOneRow
                 )
                 showCompletion(surface, effective, results)
             }
@@ -572,7 +573,7 @@ class SearchController(
         val plate = styles.of(SurfaceId.DRAWER)
         val cards = styles.of(SurfaceId.CARDS)
         surface.adapter.columns = columns
-        surface.adapter.setAppearance(prefs, plate.accent, plate.text, cards.surface, cards.text)
+        surface.adapter.setAppearance(plate.accent, plate.text, cards.surface, cards.text)
         surface.cards?.setAppearance(cards.surface, cards.text, cards.accent)
     }
 
@@ -731,11 +732,18 @@ class SearchController(
     // recently opened apps in a single row. Deliberately not the drawer's
     // list - search is for finding an app, and the drawer is one swipe away.
     private fun showZeroState() {
+        val prefs = viewModel.state.value.prefs
         val frequent = viewModel.recentApps(gridColumns())
-        val shortcuts = SuggestedShortcuts.pills(viewModel)
+        // Suggested shortcuts are app shortcuts too: "Search app shortcuts"
+        // off leaves them out (#510).
+        val shortcuts = if (prefs.searchShortcuts) {
+            SuggestedShortcuts.pills(viewModel)
+        } else {
+            emptyList()
+        }
         val surface = overlaySurface ?: return
         styleSurface(surface)
-        surface.adapter.submitZeroState(shortcuts, frequent, recentQueries)
+        surface.adapter.submitZeroState(prefs, shortcuts, frequent, recentQueries)
     }
 
     private fun openContact(contact: SearchResult.Contact) {

@@ -97,6 +97,9 @@ class LauncherViewModel(
     private val privateSpaceFlow = MutableStateFlow<PrivateSpace?>(null)
     private val pausedWorkFlow = MutableStateFlow(emptySet<Long>())
     private val currentPageFlow = MutableStateFlow(0)
+    // Above init: the startup scan reads it from a background thread that can
+    // get there before the constructor reaches a later line.
+    private val appListCache by lazy { com.supernova.launcher.data.AppListCache(getApplication()) }
     // Launch counts for most-used sort; device-local, collected eagerly.
     private var launchCounts: Map<String, Int> = emptyMap()
     private var recentLaunches: List<String> = emptyList()
@@ -585,8 +588,6 @@ class LauncherViewModel(
     private fun mainActivityOf(packageName: String, userSerial: Long): String? =
         catalog.mainActivityFor(packageName, userSerial)?.className
 
-    private val appListCache by lazy { com.supernova.launcher.data.AppListCache(getApplication()) }
-
     // Catching up on uninstalls the launcher missed (its process was gone
     // when the app went): an item whose app is no longer installed goes, as
     // it does on onPackageRemoved. Only apps the scan didn't list are asked
@@ -846,6 +847,10 @@ class LauncherViewModel(
         walk(folderId)
         return result
     }
+
+    // The app a swipe-to-open folder's tap launches: the first one its window
+    // shows.
+    fun folderFirstMember(folderId: String): LauncherItem? = folderMembers(folderId).firstOrNull()
 
     fun setFolderSwipeToOpen(folderId: String, on: Boolean) = persist { repository.setFolderSwipeToOpen(folderId, on) }
 

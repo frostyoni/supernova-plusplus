@@ -119,8 +119,8 @@ class FolderMemberAdapter(
         @SuppressLint("ClickableViewAccessibility")
         fun bind(item: LauncherItem) {
             binding.root.alpha = if (item.id == hiddenItemId) 0f else 1f
-            // An app's own name and hidden label, from its Edit here.
-            val own = item.appEdit
+            // An app's or shortcut's own name and hidden label, from its Edit here (#493).
+            val own = ownEdit(item)
             val label = own?.customLabel ?: item.label
             binding.label.text = label
             labelPrefs?.let { LabelStyler.apply(binding.label, it, onWallpaper = false, context = LabelContext.FOLDER) }
@@ -155,6 +155,12 @@ class FolderMemberAdapter(
             binding.root.setOnTouchListener(null)
             attachSwipe?.invoke(binding.root, item)
         }
+
+        // A member's own Edit, as on the home screen (overrideFor): a
+        // shortcut's, or an app copy's. Its Hide label went unread for a
+        // shortcut, and a drawer folder's apps carry the drawer's (#493).
+        private fun ownEdit(item: LauncherItem) =
+            if (item.itemType == ItemType.SHORTCUT) item.shortcutEdit else item.appEdit
 
         private fun memberIcon(item: LauncherItem): Drawable? {
             val app = item.packageName?.let { pkg ->

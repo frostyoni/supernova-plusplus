@@ -226,11 +226,7 @@ class FeedAdapter(
                                 append(dayLabel(event.beginMs))
                                 if (!event.allDay) {
                                     append("  ")
-                                    append(
-                                        DateUtils.formatDateTime(
-                                            context, event.beginMs, DateUtils.FORMAT_SHOW_TIME
-                                        )
-                                    )
+                                    append(com.supernova.launcher.AppFormat.time(context, event.beginMs))
                                 }
                                 append("  ")
                                 append(event.title)
@@ -254,10 +250,7 @@ class FeedAdapter(
                 DateUtils.isToday(timeMs) -> context.getString(R.string.today)
                 DateUtils.isToday(timeMs - DateUtils.DAY_IN_MILLIS) ->
                     context.getString(R.string.tomorrow)
-                else -> DateUtils.formatDateTime(
-                    context, timeMs,
-                    DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
-                )
+                else -> com.supernova.launcher.AppFormat.date(context, timeMs, com.supernova.launcher.AppFormat.WEEKDAY)
             }
         }
     }

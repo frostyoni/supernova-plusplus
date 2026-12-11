@@ -390,10 +390,8 @@ class IconRenderer(context: Context) {
         // A pack's back plate is the pack's look, so its icons keep it.
         val glassMask = if (glass != IconGlass.OFF && decoration?.back == null) {
             val mask = glassShape(source, shapePath)
-            // The platform draws its layers at its own bleed; a chosen shape
-            // overfills as drawShapedBase does.
-            val bleed = if (shapePath != null) ADAPTIVE_BLEED else PLATFORM_BLEED
-            glassPainter.drawIcon(canvas, source, mask, glass, bleed)
+            // Drawn at the platform's bleed, as drawShapedBase draws them.
+            glassPainter.drawIcon(canvas, source, mask, glass, PLATFORM_BLEED)
             mask
         } else {
             null
@@ -564,8 +562,10 @@ class IconRenderer(context: Context) {
     private fun drawShapedBase(canvas: Canvas, source: Drawable, packScale: Float, hasBack: Boolean) {
         if (source is AdaptiveIconDrawable) {
             // Draw the adaptive layers directly so our shape replaces the
-            // platform mask instead of compounding with it.
-            val bleed = (iconSizePx * ADAPTIVE_BLEED).roundToInt()
+            // platform mask instead of compounding with it. At the platform's
+            // own bleed, so the art is as large as with System and only the
+            // outline changes; at 12% it came out a sixth smaller (#495).
+            val bleed = (iconSizePx * PLATFORM_BLEED).roundToInt()
             val bounds = android.graphics.Rect(-bleed, -bleed, iconSizePx + bleed, iconSizePx + bleed)
             source.background?.let { it.bounds = bounds; it.draw(canvas) }
             source.foreground?.let { it.bounds = bounds; it.draw(canvas) }
@@ -609,7 +609,6 @@ class IconRenderer(context: Context) {
         private const val ICON_SIZE_DP = 48f
         private const val LEGACY_INSET_FRACTION = 0.04f
         private const val LEGACY_SHAPE_FILL = 1.18f
-        private const val ADAPTIVE_BLEED = 0.12f
         // AdaptiveIconDrawable's own: its layers reach a quarter past the icon.
         private const val PLATFORM_BLEED = 0.25f
         private const val NORMALIZED_CONTENT = 0.72f
