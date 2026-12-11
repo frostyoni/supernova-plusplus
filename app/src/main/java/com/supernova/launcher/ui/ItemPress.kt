@@ -3,6 +3,11 @@ package com.supernova.launcher.ui
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.StateListAnimator
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
@@ -13,6 +18,9 @@ import android.view.animation.OvershootInterpolator
 object ItemPress {
 
     private const val PRESSED = 0.96f
+    private const val RIPPLE_ALPHA = 0x33
+    private const val ALPHA_SHIFT = 24
+    private const val RGB = 0xFFFFFF
     private const val DOWN_MS = 90L
     private const val UP_MS = 160L
 
@@ -26,6 +34,16 @@ object ItemPress {
             addState(intArrayOf(), up)
         }
     }
+
+    // A ripple in the colour, bounded by a rounded shape of the given radius.
+    fun ripple(color: Int, cornerRadius: Float): Drawable = RippleDrawable(
+        ColorStateList.valueOf((RIPPLE_ALPHA shl ALPHA_SHIFT) or (color and RGB)),
+        null,
+        GradientDrawable().apply {
+            this.cornerRadius = cornerRadius
+            setColor(Color.WHITE)
+        }
+    )
 
     private fun settle(view: View, to: Float, durationMs: Long, easing: android.animation.TimeInterpolator): ObjectAnimator =
         ObjectAnimator.ofPropertyValuesHolder(

@@ -189,6 +189,13 @@ class LauncherActivity :
     private var drawerKeptBehindLaunch = false
     // Circle's and Adaptive icon's launcher-side part (launchWithAnimation).
     private val launchPrelude by lazy { com.supernova.launcher.ui.LaunchPrelude(binding.root) }
+    // The wallpaper's blur behind the drawer and the feed: one per window,
+    // each page holding a source of its own.
+    private val windowBlur by lazy { com.supernova.launcher.ui.WindowBlur(window) }
+    // The wallpaper blurred behind the dock's background (BackdropStore's dock blur).
+    private val dockBlur by lazy { com.supernova.launcher.ui.SamsungBlur.Follow(binding.dockBar) }
+    // A dialog over the blur leaves it be (DialogDims).
+    private val dialogDims by lazy { com.supernova.launcher.ui.DialogDims(window) { windowBlur.isBlurring } }
     // Custom cards on every surface that shows them: one look, one way to
     // launch, edit and pin.
     private val cards by lazy {
@@ -451,6 +458,9 @@ class LauncherActivity :
         binding.dockBar.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> cue.setBounds(0, 0, r - l, b - t) }
         cue
     }
+    // Where the pager first lands, once the layout can be bound; see
+    // startPageRule. Null once it has.
+    private var startPageFor: ((LauncherUiState) -> Int)? = null
     // What the dock currently shows; see dockSignature. Null forces a rebuild.
     private var renderedDock: List<Any?>? = null
     // The icon box the dock last drew at (#383).
@@ -469,6 +479,7 @@ class LauncherActivity :
     // Page 0 is the main one, drawn in the middle (DockPages).
     private var dockPage = 0
     private val dockSlide by lazy { com.supernova.launcher.ui.DockSlide(binding.dockBar) }
+    private val dockPageDrag by lazy { com.supernova.launcher.ui.DockPageDrag(dockSlide, dockPageDragHost) }
     private var appliedDockChrome: List<Any>? = null
 
     // The window shape the chrome was last laid out against. The activity
@@ -494,9 +505,9 @@ class LauncherActivity :
     // and pads its own chrome out of the bars; this is the single source those
     // paddings read, so a bar appearing or hiding re-lays everything out.
     private var systemInsets: Insets = Insets.NONE
-    private var dockTouchDownX = Float.NaN
-    private var dockTouchDownY = Float.NaN
-    private var dockTouchDownAt = 0L
+    // The screen's own bottom corners, which a dock drawn behind the
+    // navigation bar takes for its own (ScreenCorners).
+    private var screenCorners = com.supernova.launcher.ui.ScreenCorners.NONE
     // Overlay auto-close: hidden after a launch until home is re-entered.
     private var dockAutoClosed = false
 
@@ -735,12 +746,14 @@ class LauncherActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.supernova.launcher.ui.DialogDims.drawDims(theme)
         liveLaunchers.removeAll { it.get() == null }
         liveLaunchers += java.lang.ref.WeakReference(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         viewModel.onDisplayDensity(resources.displayMetrics.densityDpi)
         appliedAccent = viewModel.state.value.prefs.accentColor
         ThemeEngine.applyAccent(this, appliedAccent)
+        startPageFor = startPageRule(savedInstanceState)
         binding = ActivityLauncherBinding.inflate(layoutInflater)
         setContentView(binding.root)
         // The drawer's container has no height until it is first measured; the
@@ -1119,6 +1132,7 @@ class LauncherActivity :
     private val screenOffReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: Intent) {
             privateSpaceCard.cancelPending()
+            com.supernova.launcher.ui.DesktopLock.relockIfPending(viewModel)
             unlockRevealPending = true
             unlockRevealAnimator?.cancel()
             val keepPage = !viewModel.state.value.prefs.homeReturnToDefaultPage
@@ -1142,11 +1156,37 @@ class LauncherActivity :
     private var unlockRevealMotion: com.supernova.launcher.data.CustomTransition? = null
     private var unlockRevealPreDraw: android.view.ViewTreeObserver.OnPreDrawListener? = null
 
+    // Where the pager first lands. It starts on its first position, and its
+    // pages only come once the layout is bound, so a fresh start (after a
+    // reboot, or with the process gone) opened on the leftmost page rather
+    // than the default one (#541). A fresh start opens on the default page,
+    // as Launcher3's does. Only recreated, its view model kept (a theme or
+    // accent change): the page it was on. Restored after the process was
+    // gone: as a home press from an app, the default page unless Return to
+    // default page is off.
+    private fun startPageRule(savedInstanceState: Bundle?): (LauncherUiState) -> Int {
+        val savedPage = savedInstanceState?.getInt(STATE_PAGE, -1) ?: -1
+        return when {
+            lastNonConfigurationInstance != null -> { state -> state.currentPage }
+            savedPage >= 0 -> { state ->
+                if (state.prefs.homeReturnToDefaultPage) state.model.defaultPage else savedPage
+            }
+            else -> { state -> state.model.defaultPage }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_PAGE, viewModel.state.value.currentPage)
+    }
+
     override fun onStart() {
         sceneScheduler.start()
         startContextualDock()
         // The hour may have moved on since the stacks were last read.
         widgets.refreshStackFronts()
+        // The feed's blur and shade live outside the prefs, so pick up any change made in Settings.
+        if (::feed.isInitialized) feed.invalidateStyle()
         super.onStart()
         // Before the widgets start: AppCompat's onStart made the app
         // language the process default (#485; Android 9 has no post-start).
@@ -1220,6 +1260,10 @@ class LauncherActivity :
             )
             maybePlayUnlockReveal()
         }
+        // The dock's blur again if the phone's Reduce transparency changed
+        // while the launcher was away; its key skips it otherwise. Only once
+        // the dock has been set up from the saved settings.
+        if (appliedDockChrome != null) applyDockChrome(viewModel.state.value.prefs)
     }
 
     // Optional authored cold-open after unlock. Off by default; skipped when
@@ -1392,12 +1436,20 @@ class LauncherActivity :
         Log.i("Supernova", "startup_ms=${SystemClock.elapsedRealtime() - launchStartMs}")
     }
 
+    // Every press, before it finds its view.
+    private fun onPress() {
+        // A press on the home screen: a home press after it is the user's
+        // own, not the close of an unlock prompt that just went (#135).
+        privateSpaceCard.prompt.onHomeTouched()
+        // A drawer tab swipe still settling has the list most of a width
+        // over, off from under the finger (#542).
+        if (::drawer.isInitialized) drawer.onPress()
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         // Ahead of every route below: it has to see each stream's lift.
         if (::binding.isInitialized) pageSwipeGuard.onTouch(ev)
-        // A press on the home screen: a home press after it is the user's
-        // own, not the close of an unlock prompt that just went (#135).
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) privateSpaceCard.prompt.onHomeTouched()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) onPress()
         if (::pageDrag.isInitialized && pageDrag.isActive) {
             pageDrag.onTouch(ev)
             return true
@@ -1406,6 +1458,7 @@ class LauncherActivity :
         // An active drawer pull owns the stream until the finger lifts; it
         // runs before the visibility gate below, which the pull itself trips.
         if (drawerPullActive) return continueDrawerPull(ev)
+        if (dockPageDrag.owns) return dockPageDrag.onOwned(ev)
         // Two fingers that took the stream from a widget keep it to the lift.
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) twoFingersOwnStream = false
         if (twoFingersOwnStream) return continueTwoFingerStream(ev)
@@ -1477,11 +1530,13 @@ class LauncherActivity :
         // Gestures observe every event without consuming it, so drags, page
         // swipes and icon taps keep working underneath - until a swipe up or
         // down runs mid-stream: the views are cancelled and it takes the rest.
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) gestureDetector.moveSwipesAllowed = !inGestureStrip(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            gestureDetector.moveSwipesAllowed = !inGestureStrip(ev)
+            gestureDetector.moveSwipeDownAllowed = !inOneHandedZone(ev)
+        }
         gestureDetector.onTouchEvent(ev)
         if (gestureDetector.takeSwipedMidStream()) return takeStreamForSwipe(ev)
-        trackDockSwipe(ev)
-        return super.dispatchTouchEvent(ev)
+        return trackDockSwipe(ev) || super.dispatchTouchEvent(ev)
     }
 
     // The drawer pull's stream, from the move that started it to the lift.
@@ -1677,6 +1732,19 @@ class LauncherActivity :
         return inset > 0 && ev.y >= binding.root.height - inset
     }
 
+    // A press low enough to start Android's one-handed mode, a swipe down
+    // to the bottom edge with gesture navigation. The system takes that swipe
+    // only once it has gone some way, from a band taller than the home bar's
+    // strip (AOSP's larger gesture height, 80dp), so a swipe down run
+    // mid-move from there beat it and both ran (#476).
+    private fun inOneHandedZone(ev: MotionEvent): Boolean {
+        val strip = ViewCompat.getRootWindowInsets(binding.root)
+            ?.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())?.bottom ?: 0
+        if (strip <= 0) return false
+        val zone = maxOf(strip, (ONE_HANDED_ZONE_DP * resources.displayMetrics.density).toInt())
+        return ev.y >= binding.root.height - zone
+    }
+
     private fun drawerPullAllowed(ev: MotionEvent): Boolean {
         if (!::drawer.isInitialized || (drawer.isVisible && !drawer.isClosing)) return false
         // A press in the system's own gesture strip (gesture navigation's
@@ -1720,46 +1788,64 @@ class LauncherActivity :
     }
 
     private fun onDockTouchDown(ev: MotionEvent) {
-        val inDock = ev.y >= binding.dockBar.top && ev.y <= binding.dockBar.bottom
-        // A flick across a paged dock turns its page; the home swipe
+        val prefs = viewModel.state.value.prefs
+        val paged = prefs.dockEnabled && prefs.dockPages > 1 && binding.dockBar.isShown
+        val inDock = paged && ev.y >= binding.dockBar.top && ev.y <= binding.dockBar.bottom
+        // A drag across a paged dock turns its page; the home swipe
         // left/right bindings fired on the same lift and opened their apps
         // instead. The detector saw this down first and cleared its claims,
         // so this one stands for the gesture.
         if (inDock) gestureDetector.suppressSwipe(up = false, down = false, sideways = true)
-        dockTouchDownX = if (inDock) ev.x else Float.NaN
-        dockTouchDownY = ev.y
-        dockTouchDownAt = ev.eventTime
+        val free = !drag.isArmed && !drag.isActive && drag.activeItemPopup == null
+        dockPageDrag.onDown(ev, canStart = inDock && free)
     }
 
-    private fun trackDockSwipe(ev: MotionEvent) {
-        val prefs = viewModel.state.value.prefs
-        if (!prefs.dockEnabled || prefs.dockPages <= 1) return
+    // A sideways drag on a paged dock carries its page with the finger
+    // (DockPageDrag). True from the move it takes the stream on: the views
+    // under the finger and the gesture detector are cancelled, and the rest
+    // of the stream goes to the drag (dispatchTouchEvent).
+    private fun trackDockSwipe(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> onDockTouchDown(ev)
-            MotionEvent.ACTION_UP -> {
-                if (dockTouchDownX.isNaN()) return
-                val dx = ev.x - dockTouchDownX
-                val dy = ev.y - dockTouchDownY
-                dockTouchDownX = Float.NaN
-                val quick = ev.eventTime - dockTouchDownAt < 350
-                if (quick && kotlin.math.abs(dx) > dp(56) && kotlin.math.abs(dy) < dp(48)) {
-                    // A flick to the left brings in the page on the right.
-                    turnDockPage(prefs, toRight = dx < 0)
+            MotionEvent.ACTION_MOVE -> {
+                val free = !drag.isArmed && drag.activeItemPopup == null
+                if (free && dockPageDrag.onMoveBeforeOwned(ev)) {
+                    val cancel = MotionEvent.obtain(ev)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel)
+                    gestureDetector.onTouchEvent(cancel)
+                    cancel.recycle()
+                    return true
                 }
             }
+            else -> Unit
         }
+        return false
     }
 
-    private fun turnDockPage(prefs: LauncherPrefs, toRight: Boolean) {
-        val next = com.supernova.launcher.ui.DockPages.step(
-            dockPage, prefs.dockPages, toRight, prefs.dockInfiniteScroll
-        )
-        if (next == dockPage) return
-        dockPage = next
-        // Swiping off a contextual page holds it until its trigger ends.
-        contextHeldOff = contextRule?.let { it.page != next } ?: false
-        if (prefs.dockRememberPosition) viewModel.persistDockPage(dockPage)
-        renderDock(viewModel.state.value, slide = if (toRight) 1 else -1)
+    private val dockPageDragHost = object : com.supernova.launcher.ui.DockPageDrag.Host {
+        override val dockPage: Int get() = this@LauncherActivity.dockPage
+        override val dockPages: Int get() = viewModel.state.value.prefs.dockPages
+        override val dockWraps: Boolean get() = viewModel.state.value.prefs.dockInfiniteScroll
+        override val settleMs: Long get() = Animations.duration(viewModel.state.value.prefs, DOCK_SLIDE_MS)
+        override val touchSlop: Int get() = android.view.ViewConfiguration.get(this@LauncherActivity).scaledTouchSlop
+        override val flingVelocity: Float
+            get() = com.supernova.launcher.ui.DockPageDrag.flingVelocity(
+                android.view.ViewConfiguration.get(this@LauncherActivity), resources.displayMetrics.density
+            )
+        override val travel: Float
+            get() = binding.dockBar.run { width - paddingLeft - paddingRight }.toFloat()
+
+        override fun showDockPage(page: Int) {
+            this@LauncherActivity.dockPage = page
+            renderDock(viewModel.state.value, force = true)
+        }
+
+        override fun landed(page: Int) {
+            // Swiping off a contextual page holds it until its trigger ends.
+            contextHeldOff = contextRule?.let { it.page != page } ?: false
+            if (viewModel.state.value.prefs.dockRememberPosition) viewModel.persistDockPage(page)
+        }
     }
 
     private fun setupWorkspace() {
@@ -1890,6 +1976,7 @@ class LauncherActivity :
         drawer = DrawerController(
             binding = binding,
             viewModel = viewModel,
+            wallpaperBlur = windowBlur.source(),
             decorateIcon = { icon, app -> itemIcons.withBadge(icon, app.packageName, app.className, app.userSerial) },
             onAppClick = { view, app -> launchApp(app, view) },
             onAppLongPress = ::longPressNewApp,
@@ -2162,6 +2249,7 @@ class LauncherActivity :
                 }
             }
         )
+        feed.wallpaperBlur = windowBlur.source()
         // Edge swipes flip pages rather than run system Back, while nothing
         // is over the home screen.
         com.supernova.launcher.ui.HomeEdgeSwipes(
@@ -2414,6 +2502,9 @@ class LauncherActivity :
                     applyHandedness(state.prefs)
                     applyDrawerBottomShift()
                     feed.onPrefs(state.prefs)
+                    // Unlocked from the "locked" message, or relocked, with
+                    // edit mode open: its sheet follows (#539).
+                    if (::editMode.isInitialized) editMode.lockedPanel.onLockChanged(state.prefs.desktopLocked)
                     // Everything above needs no icons, so it runs as soon as
                     // the persisted state decodes. Everything below binds
                     // icons: doing that before the catalog is configured and
@@ -2455,7 +2546,7 @@ class LauncherActivity :
                     drag.carryOverToNewPage()
                     pendingPageAfterRemoval?.let { pending ->
                         pendingPageAfterRemoval = null
-                        if (workspaceAdapter.realPageCount == pending.pageCount) showPageAfterRemoval(pending.page)
+                        if (workspaceAdapter.realPageCount == pending.pageCount) landOnPage(pending.page)
                     }
                     // Edit mode's Remove page follows the page emptying or filling.
                     if (::editMode.isInitialized) editMode.onPageChanged()
@@ -2476,6 +2567,10 @@ class LauncherActivity :
                         ),
                         Animations.factor(state.prefs)
                     )
+                    startPageFor?.let { rule ->
+                        startPageFor = null
+                        landOnPage(rule(state).coerceIn(0, workspaceAdapter.realPageCount - 1))
+                    }
                     // Edit mode's "+" page asked for a page; it exists now, so
                     // leave edit mode on it. When not looping the pager already
                     // sits at its position - the slot became the page - so no
@@ -2624,6 +2719,7 @@ class LauncherActivity :
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) focusGainedAt = SystemClock.uptimeMillis()
+        if (!hasFocus) dialogDims.onFocusLost()
         // A launched app can restore the status bar; re-hide on return.
         if (hasFocus && viewModel.state.value.prefs.hideStatusBar) {
             applyStatusBarVisibility(true)
@@ -2661,7 +2757,7 @@ class LauncherActivity :
         if (!force && renderedDock == key) return
         renderedDock = key
         val prefs = state.prefs
-        dockSlide.cancel()
+        dockSlide.beforeRebuild(slide, prefs.dockEnabled)
         val leaving = if (dockSlides(slide, prefs)) dockSlide.capture() else null
         binding.dockBar.removeAllViews()
         if (!prefs.dockEnabled) {
@@ -2691,10 +2787,12 @@ class LauncherActivity :
             if (suggestionSlots > 0) viewModel.dockSuggestions(suggestionSlots) else emptyList()
         var suggestionAt = 0
         drawnDockIconBox = dockIconBoxPx(prefs)
-        // An empty dock still has to be a drop target, so it never collapses
-        // below a bare icon column even with every slot empty.
-        binding.dockBar.minimumHeight = drawnDockIconBox +
-            dp(DOCK_ITEM_PADDING_V_DP * 2 + DOCK_SLOT_PADDING_V_DP * 2)
+        // Every slot is as tall as an icon column with its label at full
+        // length, whether it holds an icon or not, so every dock page is the
+        // same height (#553). An empty page used to be only a bare icon's
+        // height, with neither the label nor the dock's own padding, and a
+        // swipe across it fell outside it (#547).
+        val slotMinHeight = dockColumnHeightPx(prefs) + dp(DOCK_SLOT_PADDING_V_DP * 2)
 
         repeat(prefs.dockCount) { slotIndex ->
             val rank = rankBase + slotIndex
@@ -2703,6 +2801,7 @@ class LauncherActivity :
                 // slots evenly, so padding here only narrowed the label - the
                 // reason "Chrome" used to render as "Chro".
                 setPadding(0, dp(DOCK_SLOT_PADDING_V_DP), 0, dp(DOCK_SLOT_PADDING_V_DP))
+                minimumHeight = slotMinHeight
                 // A corner badge (#250) reaches past its tile.
                 clipChildren = false
                 clipToPadding = false
@@ -2744,7 +2843,7 @@ class LauncherActivity :
         // up whether or not its neighbour's label wrapped. The chrome goes on
         // after the slots: the height it spaces from is theirs.
         applyDockChrome(prefs)
-        leaving?.let { dockSlide.play(it, slide, Animations.duration(prefs, DOCK_SLIDE_MS)) }
+        dockSlide.afterRebuild(leaving, slide, Animations.duration(prefs, DOCK_SLIDE_MS))
         refreshContextCue()
     }
 
@@ -2784,6 +2883,37 @@ class LauncherActivity :
         }
         if (Animations.enabled(prefs)) com.supernova.launcher.ui.ItemPress.attach(binding.root)
         return binding.root
+    }
+
+    // How tall a dock icon column is with every label line its labels may
+    // take filled: an icon dressed as viewForItem dresses a dock icon,
+    // measured at the slot's width. Without dock labels, the bare icon.
+    private fun dockColumnHeightPx(prefs: LauncherPrefs): Int {
+        val probe = ItemIconBinding.inflate(LayoutInflater.from(this))
+        val box = dockIconBoxPx(prefs)
+        probe.icon.updateLayoutParams { width = box; height = box }
+        probe.root.setPadding(
+            dp(DOCK_ITEM_PADDING_H_DP), dp(DOCK_ITEM_PADDING_V_DP),
+            dp(DOCK_ITEM_PADDING_H_DP), dp(DOCK_ITEM_PADDING_V_DP)
+        )
+        if (prefs.dockLabels) {
+            LabelStyler.apply(
+                probe.label, prefs, onWallpaper = true,
+                context = com.supernova.launcher.ui.LabelContext.DOCK
+            )
+            // Never shown: any text gives the line its height.
+            probe.label.setText(R.string.app_name)
+            probe.label.minLines = probe.label.maxLines
+        } else {
+            probe.label.visibility = View.GONE
+        }
+        val width = if (dockSlotWidthPx > 0) {
+            View.MeasureSpec.makeMeasureSpec(dockSlotWidthPx, View.MeasureSpec.EXACTLY)
+        } else {
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        }
+        probe.root.measure(width, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        return probe.root.measuredHeight
     }
 
     // Everything the dock draws from. renderDock tears the row down with
@@ -2988,8 +3118,10 @@ class LauncherActivity :
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            if (bars != systemInsets) {
+            val corners = com.supernova.launcher.ui.ScreenCorners.of(insets.toWindowInsets())
+            if (bars != systemInsets || corners != screenCorners) {
                 systemInsets = bars
+                screenCorners = corners
                 applyWindowInsets()
             }
             insets
@@ -3132,6 +3264,10 @@ class LauncherActivity :
     private fun applyDockChrome(prefs: LauncherPrefs) {
         val key = listOf(
             prefs.dockEnabled, prefs.dockBgStyle, prefs.dockBgOpacity, prefs.dockBgRadius,
+            com.supernova.launcher.data.BackdropStore.dockBlur(this),
+            // Whether the phone blurs now: Reduce transparency turns it off.
+            com.supernova.launcher.data.BackdropStore.dockBlur(this) > 0 &&
+                com.supernova.launcher.ui.SamsungBlur.isSupported(this),
             prefs.dockOverlay, prefs.showScrims,
             prefs.styleConfig, prefs.paletteSource, prefs.paletteSeed, prefs.themedIcons,
             prefs.searchBarConfig, prefs.searchBarWidgetId,
@@ -3141,7 +3277,9 @@ class LauncherActivity :
             prefs.dockCount, prefs.iconScale, prefs.dockIconScale, prefs.dockMatchDesktop,
             swipeArrowWanted(prefs), prefs.labelColor,
             prefs.pageIndicatorStyle != IndicatorStyle.NONE, prefs.desktopPaddingV,
-            systemInsets, dockHeightPx, isLandscape
+            systemInsets, dockHeightPx, isLandscape,
+            // The corners a behind-nav dock takes, and the icons it keeps clear of them.
+            screenCorners, dockIconBoxPx(prefs)
         )
         if (appliedDockChrome == key) return
         appliedDockChrome = key
@@ -3203,10 +3341,16 @@ class LauncherActivity :
         // A background gets room above and below the icons, so they don't
         // touch its edges.
         val bgPadV = if (prefs.dockBgStyle == DockBgStyle.NONE) 0 else dp(DOCK_BG_PADDING_V_DP)
+        val dockPadLeft = dp(prefs.dockPaddingH) + if (dockBehindNav) systemInsets.left else 0
+        val dockPadRight = dp(prefs.dockPaddingH) + if (dockBehindNav) systemInsets.right else 0
+        // Behind the navigation bar the dock's corners are the screen's own.
+        val screenCornered = dockBehindNav && screenCorners.known
+        val padTop = dp(prefs.dockPaddingV) + bgPadV
+        val cornerRoom = if (screenCornered) dockCornerRoomPx(prefs, padTop, dockPadLeft, dockPadRight) else 0
         binding.dockBar.setPadding(
-            dp(prefs.dockPaddingH) + if (dockBehindNav) systemInsets.left else 0,
-            dp(prefs.dockPaddingV) + bgPadV,
-            dp(prefs.dockPaddingH) + if (dockBehindNav) systemInsets.right else 0,
+            dockPadLeft,
+            padTop + cornerRoom,
+            dockPadRight,
             dp(prefs.dockPaddingV) + bgPadV + if (dockBehindNav) systemInsets.bottom else 0
         )
         val density = resources.displayMetrics.density
@@ -3330,11 +3474,28 @@ class LauncherActivity :
         )
         val resolvedDock = com.supernova.launcher.ui.theme.Styles.resolve(this, prefs)
             .of(com.supernova.launcher.ui.theme.SurfaceId.DOCK)
+        val dockRadius = if (prefs.dockBgStyle == DockBgStyle.ROUNDED) dp(prefs.dockBgRadius).toFloat() else 0f
+        val squareBottom = dockBehindNav || dockFullBleed
+        // [TL, TR, BR, BL]. A dock behind the navigation bar meets the
+        // screen's bottom corners, so all four take the screen's radius on
+        // their side, the top ones echoing the bottom ones; where the phone
+        // reports none, its Background radius over a square bottom as before.
+        val dockRadii = if (screenCornered) {
+            val left = screenCorners.bottomLeft.toFloat()
+            val right = screenCorners.bottomRight.toFloat()
+            floatArrayOf(left, right, right, left)
+        } else {
+            val bottom = if (squareBottom) 0f else dockRadius
+            floatArrayOf(dockRadius, dockRadius, bottom, bottom)
+        }
+        // Off before the background goes back: taking it off takes the
+        // background with it.
+        val blurPx = dockBlurPx(prefs)
+        if (blurPx == 0) dockBlur.stop()
         binding.dockBar.background = when (prefs.dockBgStyle) {
             DockBgStyle.NONE -> null
-            DockBgStyle.ROUNDED -> dockBackgroundDrawable(
-                resolvedDock, dp(prefs.dockBgRadius).toFloat(), dockBehindNav || dockFullBleed
-            )
+            DockBgStyle.ROUNDED, DockBgStyle.SQUARE ->
+                com.supernova.launcher.ui.theme.SurfaceShapes.background(resolvedDock.surface, dockRadii, dockRadius)
             DockBgStyle.LIQUID -> {
                 val night = (resources.configuration.uiMode and
                     android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
@@ -3359,18 +3520,52 @@ class LauncherActivity :
                     )
                 }
             }
-            DockBgStyle.SQUARE -> dockBackgroundDrawable(resolvedDock, 0f, dockBehindNav || dockFullBleed)
         }
+        // On, it takes the background's place, in its colour and corners.
+        if (blurPx > 0) dockBlur.set(blurPx, resolvedDock.surface, dockRadii)
     }
 
-    private fun dockBackgroundDrawable(
-        resolved: com.supernova.launcher.ui.theme.ResolvedSurface,
-        defaultRadius: Float,
-        squareBottom: Boolean = false
-    ): android.graphics.drawable.Drawable {
-        // Behind-nav squares the bottom corners of the default shape.
-        val radii = if (squareBottom) floatArrayOf(defaultRadius, defaultRadius, 0f, 0f) else null
-        return com.supernova.launcher.ui.theme.SurfaceShapes.background(resolved.surface, radii, defaultRadius)
+    // The dock's blur radius in px: none without a background, behind an
+    // opaque one, or on a phone without One UI's blur.
+    private fun dockBlurPx(prefs: LauncherPrefs): Int {
+        val opaque = com.supernova.launcher.ui.settings.SurfaceOpacity.isOpaque(
+            prefs, com.supernova.launcher.ui.theme.SurfaceId.DOCK
+        )
+        // Liquid glass refracts the wallpaper behind it already, so it takes no blur.
+        val none = prefs.dockBgStyle == DockBgStyle.NONE || prefs.dockBgStyle == DockBgStyle.LIQUID ||
+            com.supernova.launcher.data.BackdropStore.dockBlur(this) <= 0 || opaque ||
+            !com.supernova.launcher.ui.SamsungBlur.isSupported(this)
+        if (none) return 0
+        val blur = com.supernova.launcher.data.BackdropStore.dockBlur(this)
+        val share = blur.coerceAtMost(com.supernova.launcher.data.Pref.BG_BLUR_MAX) /
+            com.supernova.launcher.data.Pref.BG_BLUR_MAX.toFloat()
+        return (com.supernova.launcher.ui.WindowBlur.MAX_RADIUS_DP * resources.displayMetrics.density * share)
+            .roundToInt()
+    }
+
+    // Extra top padding that keeps the end icons clear of a behind-nav dock's
+    // top corners, rounded as the screen's are: the icons at either end sit
+    // under the arc, and a big screen radius would have them touch it. An
+    // icon's corner keeps as much room from the arc as the icon has from the
+    // dock's straight edges, the nearer of its top and its side. Icon shapes
+    // vary (the system's, a custom one, a per-app one), so each icon is taken
+    // as a square rounded at DOCK_ICON_CORNER of its size, which squircles and
+    // circles both fit inside.
+    private fun dockCornerRoomPx(prefs: LauncherPrefs, padTop: Int, padLeft: Int, padRight: Int): Int {
+        val width = binding.root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val slot = (width - padLeft - padRight) / prefs.dockCount.coerceAtLeast(1).toFloat()
+        val box = dockIconBoxPx(prefs).toFloat()
+        val iconCorner = box * DOCK_ICON_CORNER
+        val iconTop = (padTop + dp(DOCK_SLOT_PADDING_V_DP + DOCK_ITEM_PADDING_V_DP)).toFloat()
+        fun side(corner: Int, pad: Int): Float {
+            val iconSide = pad + (slot - box) / 2f
+            return com.supernova.launcher.ui.ScreenCorners.extraTop(
+                corner.toFloat(), iconSide + iconCorner, iconCorner, iconTop,
+                gap = minOf(iconTop, iconSide).coerceAtLeast(0f)
+            )
+        }
+        val extra = maxOf(side(screenCorners.bottomLeft, padLeft), side(screenCorners.bottomRight, padRight))
+        return kotlin.math.ceil(extra).toInt()
     }
 
     private fun openDrawer(forSearch: Boolean = false) {
@@ -3716,6 +3911,9 @@ class LauncherActivity :
     ) {
         // A tap while another launch's prelude plays.
         if (launchPrelude.isBusy) return
+        // A layout unlocked with Relock automatically on locks again as an
+        // app opens (#539).
+        com.supernova.launcher.ui.DesktopLock.relockIfPending(viewModel)
         val prefs = viewModel.state.value.prefs
         // With animations off: no transition at all.
         val none = if (Animations.enabled(prefs)) null else
@@ -4014,10 +4212,22 @@ class LauncherActivity :
         if (!viewModel.state.value.prefs.popupNotifications) return
         val user = viewModel.appCatalog().userForSerial(userSerial) ?: Process.myUserHandle()
         SupernovaNotificationListener.previewsFor(packageName, user.hashCode()).forEach { preview ->
-            menu.addNotification(preview.title, preview.text) {
+            // A swipe clears it, unless the app made it one the shade won't.
+            val clear: (() -> Unit)? = preview.clearKey?.let { key -> { SupernovaNotificationListener.clear(key) } }
+            menu.addNotification(preview.title, preview.text, clear) {
                 // The app's own tap intent; a stale one just no-ops.
                 runLogged("open notification") { preview.contentIntent?.let(PendingStarts::send) }
             }
+        }
+    }
+
+    // Opt-in: the Edit sheet's tick list of drawer tabs and folders, one tap
+    // from the drawer menu (#533). A private space app has none, and with no
+    // groups yet there is nothing to tick.
+    private fun addDrawerGroupsRow(menu: SupernovaPopupMenu, extras: Set<PopupExtraRow>, app: LaunchableApp) {
+        if (PopupExtraRow.DRAWER_GROUPS !in extras || app.privateSpace || viewModel.drawerGroups().isEmpty()) return
+        menu.addRow(getString(R.string.drawer_groups), R.drawable.ic_menu_drawer_groups) {
+            com.supernova.launcher.ui.DrawerGroupsPick.pickNow(this, viewModel, app)
         }
     }
 
@@ -4032,7 +4242,7 @@ class LauncherActivity :
     private fun addExtraRows(menu: SupernovaPopupMenu, extras: Set<PopupExtraRow>, app: LaunchableApp) {
         extras.forEach { row ->
             when (row) {
-                PopupExtraRow.HIDE -> Unit
+                PopupExtraRow.HIDE, PopupExtraRow.DRAWER_GROUPS -> Unit
                 PopupExtraRow.UNINSTALL -> addUninstallRow(menu, app.packageName, app.userSerial)
                 PopupExtraRow.PLAY_STORE -> menu.addRow(
                     getString(R.string.popup_row_store), R.drawable.ic_menu_store
@@ -4169,6 +4379,7 @@ class LauncherActivity :
             source?.dismiss()
             AppEditSheet.show(this, lifecycleScope, viewModel, app, ::pickPhoto, fromDrawer = true)
         }
+        addDrawerGroupsRow(menu, extras, app)
         // A hidden app only gets here through search or Show hidden apps,
         // whatever the row setting.
         if (viewModel.isAppHidden(app)) {
@@ -4418,9 +4629,9 @@ class LauncherActivity :
                 }
                 // The widget's own settings screen, for widgets that offer it
                 // after they are placed.
-                if (widgets.isReconfigurable(item)) {
+                if (widgets.isReconfigurable(item.appWidgetId)) {
                     menu.addRow(getString(R.string.widget_settings), R.drawable.ic_menu_edit) {
-                        widgets.openWidgetSettings(item)
+                        widgets.openWidgetSettings(item.appWidgetId)
                     }
                 }
                 val widgetLabel = widgets.activeWidgetMember(item)?.appWidgetId?.let(widgets::label)
@@ -4478,7 +4689,7 @@ class LauncherActivity :
         }
 
         if (!menu.hasRows) {
-            Toast.makeText(this, R.string.desktop_locked_toast, Toast.LENGTH_SHORT).show()
+            com.supernova.launcher.ui.DesktopLock.tellLocked(this, viewModel)
             return menu
         }
 
@@ -4861,15 +5072,17 @@ class LauncherActivity :
 
     private fun LauncherItem.desktopPage(): Int? = page.takeIf { container == ContainerType.WORKSPACE }
 
-    // Remove empty pages: every page left with nothing on it goes, but the
-    // home page and the one in view - so a page being filled (edit mode's
-    // "+", a widget's setup screen) is never taken from under it. Runs when
-    // a drag ends, when the pager comes to rest and when an Undo times out;
-    // not while anything is still moving items or pages about.
+    // Remove empty pages: one empty page may stay, the rest go, but never
+    // the home page or the one in view - so a page being filled (edit mode's
+    // "+", a widget's setup screen) is never taken from under it
+    // (LauncherRepository.emptyPagesToRemove). Runs when a drag ends, when
+    // the pager comes to rest and when an Undo times out; not while anything
+    // is still moving items or pages about.
     //
     // emptied: a page the user just emptied (its last item removed or
-    // dragged away). That one goes even while in view - it is not a page
-    // being filled - and the pager steps back onto the page before it.
+    // dragged away). It isn't spared for being in view - it is not a page
+    // being filled - so it goes if another page is the empty one, and the
+    // pager steps back onto the page before it.
     private fun removeEmptyPages(emptied: Int? = null) {
         if (!emptyPagesRemovable()) return
         val inView = workspaceAdapter.realPage(binding.workspacePager.currentItem)
@@ -4896,7 +5109,7 @@ class LauncherActivity :
     // or not yet (then the emission bringing it does; see observeState).
     private fun followRemovedPages(pageCount: Int, page: Int) {
         if (workspaceAdapter.realPageCount == pageCount) {
-            showPageAfterRemoval(page)
+            landOnPage(page)
         } else {
             pendingPageAfterRemoval = PageAfterRemoval(pageCount, page)
         }
@@ -4904,7 +5117,8 @@ class LauncherActivity :
 
     // No scroll event tells the indicator and the wallpaper when the pager
     // jumps to a page showing what it already showed.
-    private fun showPageAfterRemoval(page: Int) {
+    // Puts the pager on a page at once, with the indicator and the wallpaper.
+    private fun landOnPage(page: Int) {
         binding.workspacePager.setCurrentItem(workspaceAdapter.centerPosition(page), false)
         viewModel.setCurrentPage(page)
         binding.pageIndicator.onPageScrolled(page, 0f)
@@ -4913,11 +5127,7 @@ class LauncherActivity :
     }
 
     private fun openPlayStore(packageName: String) {
-        runCatching {
-            startActivity(
-                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$packageName"))
-            )
-        }.onFailure {
+        if (!com.supernova.launcher.ui.AppStores.showApp(this, packageName)) {
             openUri("https://play.google.com/store/apps/details?id=$packageName")
         }
     }
@@ -7037,6 +7247,7 @@ class LauncherActivity :
         private const val PULSE_MS = 220L
         // How often a dropped notification listener is checked for and rebound.
         private const val LISTENER_REBIND_CHECK_MS = 5000L
+        private const val STATE_PAGE = "workspace_page"
 
         // Every live launcher activity, for closeOtherLaunchers. Main thread
         // only.
@@ -7047,6 +7258,8 @@ class LauncherActivity :
 
         // Same vertical bias the gesture detector uses for swipe-up/down.
         private const val DRAWER_PULL_BIAS = 1.2f
+        // The band at the bottom where one-handed mode's swipe can start.
+        private const val ONE_HANDED_ZONE_DP = 80f
         // How long the Circle takes to fill the screen before the app opens.
         private const val CIRCLE_FILL_MS = 280L
         // How long a folder member action waits for its change to be saved.
@@ -7088,6 +7301,9 @@ class LauncherActivity :
         private const val DOCK_SLIDE_MS = 300L
         // The dock background's room above and below the icons.
         private const val DOCK_BG_PADDING_V_DP = 8
+        // The corner rounding an icon is taken to have, as a share of its
+        // size, when keeping it clear of a behind-nav dock's corners.
+        private const val DOCK_ICON_CORNER = 0.2f
 
         // The dim behind a dialog that previews on the home screen.
         private const val PREVIEW_DIALOG_DIM = 0.15f

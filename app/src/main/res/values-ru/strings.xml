@@ -196,6 +196,7 @@
     <string name="category_finance">Финансы</string>
     <string name="drawer_icon_scale">Размер иконок</string>
     <string name="drawer_bg_opacity">Непрозрачность фона</string>
+    <string name="drawer_bg_blur">Размытие фона</string>
     <string name="drawer_fast_scroller">Быстрая прокрутка</string>
     <string name="drawer_labels">Подписи иконок</string>
     <string name="drawer_sort">Порядок сортировки</string>
@@ -619,6 +620,7 @@
     <string name="dock_pages">Страницы док-панели</string>
     <string name="dock_bg_style">Фон док-панели</string>
     <string name="dock_bg_opacity">Непрозрачность фона</string>
+    <string name="dock_bg_blur">Размытие фона</string>
     <string name="dock_bg_radius">Радиус углов фона</string>
     <string name="dock_labels">Подписи иконок</string>
     <string name="dock_icon_scale">Размер иконок</string>
@@ -649,7 +651,6 @@
     <string name="page_indicator_color">Цвет индикатора</string>
     <string name="infinite_scroll">Бесконечная прокрутка</string>
     <string name="remove_empty_pages">Удалять пустые страницы</string>
-    <string name="remove_empty_pages_summary">Страница, на которой ничего не осталось, исчезает, когда вы уходите с неё</string>
     <string name="indicator_none">Нет</string>
     <string name="indicator_dots">Точки</string>
     <string name="indicator_line">Линия</string>
@@ -857,6 +858,7 @@
     <string name="needs_badges">Нужны бейджи уведомлений (раздел «Иконки и подписи»)</string>
     <string name="needs_two_line_labels">Включены «Подписи в одну строку» (раздел «Главный экран»)</string>
     <string name="needs_animations">Анимации отключены (раздел «Главный экран»)</string>
+    <string name="needs_phone_animations">Анимации отключены в настройках телефона</string>
     <string name="infinite_scroll_summary">После последней страницы свайп открывает первую; жесты свайпа влево и вправо отключаются</string>
     <string name="settings_search_no_matches">Нет настроек по запросу «%1$s»</string>
     <string name="settings_search_needs_on">Нужно включить «%1$s»</string>
@@ -939,6 +941,8 @@
     <string name="feed_card_colors">Цвета карточек</string>
     <string name="feed_edge_swipe">Открывать свайпом от левого края</string>
     <string name="feed_show_search">Строка поиска</string>
+    <string name="feed_bg_blur">Размытие фона</string>
+    <string name="feed_shade_color">Цвет затемнения</string>
     <string name="feed_show_media">Показывать во время воспроизведения</string>
     <string name="cards_media_title">Управление мультимедиа</string>
     <string name="feed_show_calendar">Показывать предстоящие события</string>
@@ -1007,10 +1011,6 @@
     <string name="onboarding_import_action"><u>Импортировать настройки</u></string>
     <string name="onboarding_privacy_line">Supernova++ не собирает данных. С вашего телефона ничего не передаётся.</string>
     <string name="onboarding_privacy_link"><u>Политика конфиденциальности</u></string>
-    <string name="onboarding_animations_title">Анимации лаунчера</string>
-    <string name="onboarding_animations_message">На вашем телефоне анимации отключены. У анимаций Supernova++ свой переключатель. Оставить их включёнными? Позже это можно изменить в настройках.</string>
-    <string name="onboarding_animations_keep">Оставить</string>
-    <string name="onboarding_animations_off">Отключить</string>
     <string name="onboarding_previous">Назад</string>
     <string name="onboarding_skip">Пропустить</string>
     <string name="onboarding_look_title">С чего начнём?</string>

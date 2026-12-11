@@ -78,8 +78,9 @@ object SettingsCatalogue {
         // (its values, labels and setter) and the activity only shows it.
         val pickChoice: (Choice) -> Unit = {},
         // Any color and its opacity (ColorSheet): the setting's title, its
-        // stored value ("" = Default), Default's color, and the write.
-        val pickColor: (Int, String, Int, (String) -> Unit) -> Unit = { _, _, _, _ -> },
+        // stored value ("" = Default), Default's color, the opacity's step in
+        // percent, and the write.
+        val pickColor: (Int, String, Int, Int, (String) -> Unit) -> Unit = { _, _, _, _, _ -> },
         val pickIconPack: () -> Unit = {},
         val pickIconShape: () -> Unit = {},
         // The label font's file: the document picker, and the row that drops
@@ -213,7 +214,7 @@ object SettingsCatalogue {
         ): SettingItem.Row = SettingItem.Row(
             title,
             subtitle = subtitle,
-            onClick = { actions.pickColor(title, current(viewModel.state.value.prefs), default, onPick) },
+            onClick = { actions.pickColor(title, current(viewModel.state.value.prefs), default, 1, onPick) },
             look = SettingItem.RowLook(swatch = { swatchOf(current(it)) })
         )
 
@@ -308,6 +309,17 @@ object SettingsCatalogue {
     // The reasons rows on other pages are greyed (SettingItem.blockedWhen).
     private val animationsOff: (LauncherPrefs) -> Int? = {
         R.string.needs_animations.takeIf { _ -> it.disableAnimations }
+    }
+
+    // The phone's own animations are off (#555): the launcher's are too,
+    // whatever its switch says, and a row that only times or styles them
+    // says why it does nothing. Read at each bind; the page binds again
+    // on every return to it. With the launcher's switch on as well, the
+    // row waits on that switch instead.
+    private val phoneAnimationsOff: (LauncherPrefs) -> Int? = {
+        R.string.needs_phone_animations.takeIf { _ ->
+            !it.disableAnimations && !android.animation.ValueAnimator.areAnimatorsEnabled()
+        }
     }
 
     // The settings rows hide behind (SettingItem.hiddenWhen), shared by
@@ -489,7 +501,8 @@ object SettingsCatalogue {
                     R.string.wallpaper_zoom,
                     get = { it.wallpaperZoom },
                     set = { viewModel.set(Pref.wallpaperZoom, it) }
-                ).takeIf { com.supernova.launcher.ui.WallpaperZoom.supported },
+                ).waitsOn(R.string.disable_animations, noAnimations).blockedWhen(phoneAnimationsOff)
+                    .takeIf { com.supernova.launcher.ui.WallpaperZoom.supported },
                 SettingItem.Toggle(
                     R.string.show_scrims,
                     get = { it.showScrims },
@@ -504,6 +517,9 @@ object SettingsCatalogue {
                 SettingItem.Header(R.string.group_animations),
                 // The switch first, with what it turns off right under it:
                 // none of the three does anything while animations are off.
+                // With the phone's animations off, the scroll effect still
+                // plays under the finger (Animations.pageEffects); the
+                // speed and the app animation do nothing, and say so.
                 SettingItem.Toggle(
                     R.string.disable_animations,
                     get = { it.disableAnimations },
@@ -512,7 +528,8 @@ object SettingsCatalogue {
                 rows.choice(
                     R.string.animation_speed, com.supernova.launcher.ui.AnimationSpeed.entries,
                     { it.animationSpeed }, { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.animationSpeed, it) }.waitsOn(R.string.disable_animations, noAnimations),
+                ) { viewModel.set(Pref.animationSpeed, it) }.waitsOn(R.string.disable_animations, noAnimations)
+                    .blockedWhen(phoneAnimationsOff),
                 SettingItem.Slider(
                     R.string.animation_speed_custom,
                     min = 10, max = 500, step = 25,
@@ -526,6 +543,7 @@ object SettingsCatalogue {
                     snapToStep = true,
                     editableValue = true
                 ).waitsOn(R.string.disable_animations, noAnimations)
+                    .blockedWhen(phoneAnimationsOff)
                     .hiddenWhen {
                         dependsOn(
                             R.string.animation_speed,
@@ -577,7 +595,8 @@ object SettingsCatalogue {
                 motionRows.choice(
                     R.string.launch_animation, ChoicePreview.Launch,
                     { it.launchAnimation }, { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.launchAnimation, it) }.waitsOn(R.string.disable_animations, noAnimations),
+                ) { viewModel.set(Pref.launchAnimation, it) }.waitsOn(R.string.disable_animations, noAnimations)
+                    .blockedWhen(phoneAnimationsOff),
                 SettingItem.Header(R.string.group_system),
                 // Notification bar / system chrome group (Part E).
                 SettingItem.Toggle(
@@ -645,7 +664,7 @@ object SettingsCatalogue {
                     R.string.remove_empty_pages,
                     get = { it.removeEmptyPages },
                     set = { viewModel.set(Pref.removeEmptyPages, it) },
-                    subtitle = R.string.remove_empty_pages_summary
+                    subtitle = R.string.remove_empty_pages_one_summary
                 ),
                 SettingItem.Slider(
                     R.string.desktop_padding_h,
@@ -684,7 +703,10 @@ object SettingsCatalogue {
                 SettingItem.Toggle(
                     R.string.desktop_locked,
                     get = { it.desktopLocked },
-                    set = { viewModel.set(Pref.desktopLocked, it) }
+                    set = {
+                        com.supernova.launcher.ui.DesktopLock.forgetPendingRelock()
+                        viewModel.set(Pref.desktopLocked, it)
+                    }
                 ),
                 SettingItem.Toggle(
                     R.string.widget_overlap,
@@ -783,6 +805,20 @@ object SettingsCatalogue {
                     set = { SurfaceOpacity.set(viewModel, SurfaceId.DOCK, it) },
                     display = { context.getString(R.string.opacity_percent, it) },
                     preview = { p, v -> SurfaceOpacity.preview(p, SurfaceId.DOCK, v) }
+                ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
+                // Only where the phone blurs behind a view: One UI's blur
+                // (SamsungBlur). An opaque dock hides it, so none is drawn.
+                SettingItem.Slider(
+                    R.string.dock_bg_blur,
+                    min = 0, max = Pref.BG_BLUR_MAX,
+                    step = 5,
+                    get = { com.supernova.launcher.data.BackdropStore.dockBlur(context) },
+                    set = { com.supernova.launcher.data.BackdropStore.setDockBlur(context, it) },
+                    display = {
+                        if (it == 0) context.getString(R.string.mode_off)
+                        else context.getString(R.string.opacity_percent, it)
+                    },
+                    visibleIf = { com.supernova.launcher.ui.SamsungBlur.isSupported(context) }
                 ).hiddenWhen(dockBgHidden).waitsOn(R.string.dock_enabled, dockOff).nested(),
                 SettingItem.Slider(
                     R.string.dock_bg_radius,
@@ -989,7 +1025,8 @@ object SettingsCatalogue {
                 motionRows.choice(
                     R.string.drawer_transition, ChoicePreview.Drawer,
                     { it.drawerTransition }, { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.drawerTransition, it) }.blockedWhen(animationsOff),
+                ) { viewModel.set(Pref.drawerTransition, it) }
+                    .blockedWhen { animationsOff(it) ?: phoneAnimationsOff(it) },
                 SettingItem.Row(
                     R.string.drawer_motion_builder,
                     subtitle = { context.getString(R.string.drawer_motion_builder_summary) },
@@ -1127,6 +1164,21 @@ object SettingsCatalogue {
                     display = { context.getString(R.string.opacity_percent, it) },
                     preview = { p, v -> SurfaceOpacity.preview(p, SurfaceId.DRAWER, v) }
                 ),
+                // Only where the phone blurs behind a window; an opaque
+                // drawer would hide the blur, so it waits on the opacity.
+                SettingItem.Slider(
+                    R.string.drawer_bg_blur,
+                    min = 0, max = Pref.BG_BLUR_MAX,
+                    step = 5,
+                    get = { it.drawerBgBlur },
+                    set = { viewModel.set(Pref.drawerBgBlur, it) },
+                    display = {
+                        if (it == 0) context.getString(R.string.mode_off)
+                        else context.getString(R.string.opacity_percent, it)
+                    },
+                    preview = { p, v -> p.copy(drawerBgBlur = v) },
+                    visibleIf = { com.supernova.launcher.ui.WindowBlur.isSupported(context) }
+                ).waitsOn(R.string.drawer_bg_opacity) { SurfaceOpacity.isOpaque(it, SurfaceId.DRAWER) },
                 SettingItem.Toggle(
                     R.string.drawer_labels,
                     get = { it.drawerLabels },
@@ -1471,6 +1523,17 @@ object SettingsCatalogue {
                     set = { viewModel.set(Pref.searchWindowHint, it) }
                 ),
                 SettingItem.Toggle(
+                    R.string.search_recent_searches,
+                    get = { it.searchHistory },
+                    set = { viewModel.set(Pref.searchHistory, it) },
+                    subtitle = R.string.search_recent_searches_summary
+                ),
+                SettingItem.Toggle(
+                    R.string.search_recent_apps,
+                    get = { com.supernova.launcher.data.SearchRecentsStore.showsRecentApps(context) },
+                    set = { com.supernova.launcher.data.SearchRecentsStore.setShowsRecentApps(context, it) }
+                ),
+                SettingItem.Toggle(
                     R.string.search_contact_cards,
                     get = { it.searchContactCards },
                     set = { viewModel.set(Pref.searchContactCards, it) }
@@ -1606,6 +1669,43 @@ object SettingsCatalogue {
                         R.string.feed_show_search,
                         get = { it.feedShowSearch },
                         set = { viewModel.set(Pref.feedShowSearch, it) }
+                    ).waitsOn(R.string.feed_enabled, feedOff)
+                )
+                // As the drawer's: only where the phone blurs behind a window.
+                // The page is always a see-through dim, so nothing else gates it.
+                add(
+                    SettingItem.Slider(
+                        R.string.feed_bg_blur,
+                        min = 0, max = Pref.BG_BLUR_MAX,
+                        step = 5,
+                        get = { com.supernova.launcher.data.BackdropStore.feedBlur(context) },
+                        set = { com.supernova.launcher.data.BackdropStore.setFeedBlur(context, it) },
+                        display = {
+                            if (it == 0) context.getString(R.string.mode_off)
+                            else context.getString(R.string.opacity_percent, it)
+                        },
+                        visibleIf = { com.supernova.launcher.ui.WindowBlur.isSupported(context) }
+                    ).waitsOn(R.string.feed_enabled, feedOff)
+                )
+                // The shade over the wallpaper, its opacity in the same sheet,
+                // in fives as the drawer's Background opacity.
+                add(
+                    SettingItem.Row(
+                        R.string.feed_shade_color,
+                        subtitle = {
+                            colorLabel(context, com.supernova.launcher.data.BackdropStore.feedShade(context), Pref.FEED_SHADE_DEFAULT)
+                        },
+                        onClick = {
+                            actions.pickColor(
+                                R.string.feed_shade_color,
+                                com.supernova.launcher.data.BackdropStore.feedShade(context),
+                                Pref.FEED_SHADE_DEFAULT,
+                                Pref.FEED_SHADE_STEP
+                            ) { com.supernova.launcher.data.BackdropStore.setFeedShade(context, it) }
+                        },
+                        look = SettingItem.RowLook(
+                            swatch = { swatchOf(com.supernova.launcher.data.BackdropStore.feedShade(context)) }
+                        )
                     ).waitsOn(R.string.feed_enabled, feedOff)
                 )
                 // The feed bar's own buttons; gone with the bar.

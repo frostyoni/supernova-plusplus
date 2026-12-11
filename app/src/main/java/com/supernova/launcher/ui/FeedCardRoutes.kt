@@ -129,10 +129,19 @@ class FeedCardRoutes(
     // The card menu: Edit, Pin to top (or Unpin), Remove with an Undo. Cards
     // move by dragging.
     private fun showCardMenu(card: FeedCard, anchor: View) {
-        val actions = listOf(
+        val actions = mutableListOf(
             ChoiceMenu.Action(activity.getString(R.string.card_menu_edit), MenuIcon.Glyph(R.drawable.ic_menu_edit)) {
                 edit(card)
-            },
+            }
+        )
+        // A widget card offers the widget's own settings, as its home-screen menu does (#417).
+        if (widgets().isReconfigurable(card.appWidgetId)) {
+            actions += ChoiceMenu.Action(
+                activity.getString(R.string.widget_settings),
+                MenuIcon.Glyph(R.drawable.ic_menu_edit)
+            ) { widgets().openWidgetSettings(card.appWidgetId) }
+        }
+        actions += listOf(
             ChoiceMenu.Action(
                 activity.getString(if (card.pinned) R.string.card_menu_unpin else R.string.card_menu_pin),
                 MenuIcon.Glyph(if (card.pinned) R.drawable.ic_menu_to_back else R.drawable.ic_menu_to_front)

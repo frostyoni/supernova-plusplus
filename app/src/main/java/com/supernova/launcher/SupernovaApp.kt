@@ -5,13 +5,8 @@ import android.content.res.Resources
 import android.os.LocaleList
 import android.util.Log
 import com.supernova.launcher.data.DeviceProfile
-import com.supernova.launcher.ui.AnimationScale
 import com.supernova.launcher.ui.theme.ThemeEngine
 import com.supernova.launcher.ui.theme.ThemeMode
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
@@ -27,7 +22,6 @@ class SupernovaApp : Application() {
         com.supernova.launcher.data.AnimationSpeedStore.init(this)
         com.supernova.launcher.data.StoreRecovery.install(this)
         applyStoredTheme()
-        followLauncherAnimations()
         AppLanguage.install(this)
     }
 
@@ -51,16 +45,6 @@ class SupernovaApp : Application() {
             // Follows the phone's other changes (dark theme, font size), as
             // any context made this way does.
             createConfigurationContext(AppLanguage.overrideFor(it)).resources
-        }
-    }
-
-    // The launcher's animations follow its own switch, whatever the
-    // system's animation setting (ui/AnimationScale).
-    private fun followLauncherAnimations() {
-        AnimationScale.install(this)
-        MainScope().launch {
-            graph.preferences.flow.map { !it.disableAnimations }.distinctUntilChanged()
-                .collect(AnimationScale::setLauncherAnimations)
         }
     }
 

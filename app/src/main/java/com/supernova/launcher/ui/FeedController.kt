@@ -8,8 +8,10 @@ import android.view.animation.DecelerateInterpolator
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
-import com.supernova.launcher.data.LauncherPrefs
+import com.supernova.launcher.data.BackdropStore
 import com.supernova.launcher.data.LaunchableApp
+import com.supernova.launcher.data.LauncherPrefs
+import com.supernova.launcher.data.Pref
 import com.supernova.launcher.databinding.ActivityLauncherBinding
 import com.supernova.launcher.databinding.ViewFeedPaneBinding
 import com.supernova.launcher.feed.CalendarCardSource
@@ -55,6 +57,15 @@ class FeedController(
     // that drag's, wherever it started.
     private val itemDragArmed: () -> Boolean = { false }
 ) {
+
+    // The page hides the status bar while a full-page card is in it, so
+    // the widget has the whole screen; the activity owns the window's
+    // chrome and puts it back. Set by the activity.
+    var setStatusBarHidden: (Boolean) -> Unit = {}
+
+    // The wallpaper's blur behind the page (BackdropStore), following how far
+    // it is in. Set by the activity, which owns the window.
+    var wallpaperBlur: WindowBlur.Source? = null
 
     interface Host {
         fun onOpenSearch()
@@ -233,8 +244,15 @@ class FeedController(
 
     private fun applyHomeFade(shown: Float) {
         homeAnimator?.cancel()
+        drawShown(shown)
+    }
+
+    // How far the page is in: the desktop fades out under it and the
+    // wallpaper blurs.
+    private fun drawShown(shown: Float) {
         val alpha = 1f - shown.coerceIn(0f, 1f)
         for (view in homeViews) view.alpha = alpha
+        wallpaperBlur?.setProgress(shown)
     }
 
     private fun animateHomeFade(shown: Float, duration: Long, interpolator: android.view.animation.Interpolator?) {
@@ -247,10 +265,7 @@ class FeedController(
         homeAnimator = android.animation.ValueAnimator.ofFloat(from, shown).apply {
             this.duration = duration
             if (interpolator != null) this.interpolator = interpolator
-            addUpdateListener { animator ->
-                val alpha = 1f - (animator.animatedValue as Float)
-                for (view in homeViews) view.alpha = alpha
-            }
+            addUpdateListener { animator -> drawShown(animator.animatedValue as Float) }
             start()
         }
     }
@@ -686,22 +701,25 @@ class FeedController(
 
     private fun applyStyle() {
         val prefs = viewModel.state.value.prefs
+        wallpaperBlur?.setStrength(BackdropStore.feedBlur(context))
         // The feed's bar wears the desktop bar's styling, so that is part of
         // the key: restyling the search bar never reached the feed's.
         val key = listOf(
             prefs.styleConfig, prefs.paletteSource, prefs.paletteSeed, prefs.accentColor, prefs.searchBarConfig,
-            prefs.feedBarButtons, prefs.themedIcons
+            prefs.feedBarButtons, prefs.themedIcons, BackdropStore.feedShade(context)
         )
         if (key == appliedStyle) return
         appliedStyle = key
         val pane = ui ?: return
         val resolved = Styles.resolve(context, prefs)
-        // The pane is a dim over the wallpaper (the feed page look); its
-        // text takes the DRAWER surface's text color, the embedded bar wears
-        // SEARCH_BAR and the cards the CARDS surface (POPUP's colours until
-        // styled), keeping every color user-styleable through the pickers.
-        val paneText = paneTextColor(prefs)
-        pane.root.setBackgroundColor(FEED_DIM)
+        // The pane is a shade over the wallpaper (the feed page look,
+        // feedShadeColor); its text takes the DRAWER surface's text color,
+        // the embedded bar wears SEARCH_BAR and the cards the CARDS surface
+        // (POPUP's colours until styled), keeping every color user-styleable
+        // through the pickers.
+        val shade = shadeColor(context)
+        val paneText = paneTextColor(prefs, shade)
+        pane.root.setBackgroundColor(shade)
         val cards = resolved.of(SurfaceId.CARDS)
         adapter.setAppearance(cards.surface, cards.text, cards.accent, paneText)
         // The feed bar borrows the desktop bar's styling (radius, wireframe,
@@ -715,13 +733,23 @@ class FeedController(
     }
 
     // Text drawn straight on the pane (the footer, the empty page) sits on
-    // FEED_DIM, which is always dark: a light drawer theme's
-    // dark text vanished there, so a dark drawer text falls back to white.
-    private fun paneTextColor(prefs: LauncherPrefs): Int {
+    // the shade. On a dark one a light drawer theme's dark text vanished, so
+    // dark text falls back to white; on a light shade light text falls back
+    // to black. A shade under half opaque leaves the wallpaper to decide,
+    // which is usually dark behind a launcher, so it counts as dark.
+    private fun paneTextColor(prefs: LauncherPrefs, shade: Int): Int {
         val text = Styles.resolve(context, prefs).of(SurfaceId.DRAWER).text
-        val dark = androidx.core.graphics.ColorUtils.calculateLuminance(text) < DARK_TEXT_LUMINANCE
-        return if (dark) android.graphics.Color.WHITE else text
+        val darkText = luminance(text) < DARK_TEXT_LUMINANCE
+        val lightShade = android.graphics.Color.alpha(shade) >= HALF_ALPHA &&
+            luminance(shade or OPAQUE) >= DARK_TEXT_LUMINANCE
+        return when {
+            lightShade -> if (darkText) text else android.graphics.Color.BLACK
+            darkText -> android.graphics.Color.WHITE
+            else -> text
+        }
     }
+
+    private fun luminance(color: Int) = androidx.core.graphics.ColorUtils.calculateLuminance(color)
 
     // Wallpaper-palette invalidation arrives without a prefs emission.
     fun invalidateStyle() {
@@ -741,9 +769,13 @@ class FeedController(
         const val EDGE_GUTTER_DP = 24
         const val OPEN_MS = 220L
         const val CLOSE_MS = 180L
-        // The feed page dims the wallpaper by about half.
-        const val FEED_DIM = 0x80000000.toInt()
-        // Pane text darker than this can't be read on FEED_DIM.
+        // Pane text darker than this can't be read on a dark shade, and a
+        // shade lighter than this needs dark text.
         const val DARK_TEXT_LUMINANCE = 0.5
+        private const val HALF_ALPHA = 0x80
+        private const val OPAQUE = 0xFF000000.toInt()
+
+        fun shadeColor(context: android.content.Context): Int =
+            LabelStyler.parseColor(BackdropStore.feedShade(context), Pref.FEED_SHADE_DEFAULT)
     }
 }

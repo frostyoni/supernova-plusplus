@@ -323,9 +323,9 @@ data class LauncherPrefs(
     val drawerFrequentRow: Boolean = true,
     // Keep the scroll position across close/reopen instead of resetting to top.
     val drawerRememberPosition: Boolean = false,
-    // Hide the drawer when an app is launched from it; false keeps it open
-    // behind the launched app, which is the default.
-    val drawerAutoClose: Boolean = false,
+    // Hide the drawer when an app is launched from it, which is the default;
+    // false keeps it open behind the launched app.
+    val drawerAutoClose: Boolean = true,
     // FOLDER-type groups render before apps in the drawer grid; false merges
     // them into the list alphabetically.
     val drawerFoldersFirst: Boolean = true,
@@ -345,6 +345,10 @@ data class LauncherPrefs(
     // by default.
     val drawerMatchDesktop: Boolean = true,
     val drawerBgOpacity: Float = 1f,
+    // How strongly the wallpaper blurs behind the open drawer, 0-100; 0 is
+    // off, the default. Only offered where the phone can blur behind a
+    // window (WindowBlur.isSupported).
+    val drawerBgBlur: Int = 0,
     // On by default.
     val drawerFastScroller: Boolean = true,
     val drawerAlphabetIndex: Boolean = false,
@@ -560,6 +564,7 @@ data class LauncherPrefs(
     val searchCalculator: Boolean = true,
     // Apps hidden from the drawer still turn up in search. Off by default.
     val searchHiddenApps: Boolean = false,
+    // Recent searches: kept and shown in the empty search window (#368).
     val searchHistory: Boolean = true,
     // Sets IME_FLAG_NO_PERSONALIZED_LEARNING on the search field. On by
     // default.
@@ -837,6 +842,9 @@ data class BackupPayload(
     // Auto-surface switch and stack links (AutoSurfaceBackup JSON); null in
     // older backups leaves the current ones alone. Usage counts stay local.
     val autoSurface: String? = null,
+    // The feed page's background blur and shade (BackdropStore JSON); null in
+    // older backups leaves the current ones alone.
+    val backdrop: String? = null,
     // Nested-folder motion timeline JSON; null leaves the current one alone,
     // blank clears it back to linear peaks from the prefs.
     val folderMotion: String? = null,

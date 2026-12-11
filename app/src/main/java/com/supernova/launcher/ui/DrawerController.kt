@@ -42,6 +42,8 @@ import kotlin.math.roundToInt
 class DrawerController(
     private val binding: ActivityLauncherBinding,
     private val viewModel: LauncherViewModel,
+    // The wallpaper's blur rides the same progress as its scrim.
+    private val wallpaperBlur: WindowBlur.Source,
     private val decorateIcon: (Drawable?, LaunchableApp) -> Drawable?,
     private val onAppClick: (View?, LaunchableApp) -> Unit,
     private val onAppLongPress: (View, LaunchableApp) -> Unit,
@@ -201,6 +203,14 @@ class DrawerController(
     private var keyboardHeight = 0
     private var searchRowLifted = false
 
+    private var tabSwipe: TabSwipeDrag? = null
+
+    // Every press, before it finds its view: a tab swipe's settle still
+    // running ends, so a quick second swipe reaches the list (#542).
+    fun onPress() {
+        tabSwipe?.settle?.end()
+    }
+
     private fun tabSwipeable(): Boolean =
         currentStyle != DrawerStyle.PAGED_GRID &&
             !viewModel.state.value.prefs.drawerTabsNoSwipe &&
@@ -260,7 +270,7 @@ class DrawerController(
                         behavior.state = BottomSheetBehavior.STATE_EXPANDED
                     }
                 }
-            )
+            ).also { tabSwipe = it }
         )
     }
 
@@ -761,6 +771,17 @@ class DrawerController(
         row.translationY = if (searchRowLifted) (barInsets.top - row.top).toFloat() else 0f
     }
 
+    // Whether the list is the sheet's top child, nothing shown above it.
+    private fun listOnTop(): Boolean {
+        val sheet = binding.drawerSheet
+        for (i in 0 until sheet.indexOfChild(binding.drawerListContainer)) {
+            if (sheet.getChildAt(i).visibility == View.VISIBLE) return false
+        }
+        return !searchRowLifted
+    }
+
+    private var appliedListOnTop = false
+
     private fun applyInsetPadding() {
         val rowBelowList = searchAtBottom && !searchRowLifted
         val keyboardInset = if (rowBelowList) keyboardHeight else 0
@@ -776,13 +797,24 @@ class DrawerController(
         val sidePad = context.dp(prefs.drawerPaddingH)
         val (topPad, bottomPad) = placeTabsInPadding(context.dp(prefs.drawerPaddingV))
         val sheet = binding.drawerSheet
-        binding.drawerSheet.setPadding(barInsets.left, barInsets.top + liftedRow, barInsets.right, keyboardInset)
+        // With nothing above it, the list runs up under the status bar and
+        // comes to rest below it, as at the bottom (#513). Anything above the
+        // list keeps the sheet's own room for the bar.
+        val listOnTop = listOnTop()
+        appliedListOnTop = listOnTop
+        val listTopInset = if (listOnTop) barInsets.top else 0
+        binding.drawerSheet.setPadding(
+            barInsets.left,
+            if (listOnTop) 0 else barInsets.top + liftedRow,
+            barInsets.right,
+            keyboardInset
+        )
         // The results pad past a keyboard that covers them (the field at the
         // top): a list that nearly fit couldn't be dragged, so the drag that
         // drops the keyboard never came and its last rows stayed under it
         // (#284). A field at the bottom already sits the sheet above it.
         val resultsInset = if (rowBelowList) listInset else maxOf(listInset, keyboardHeight)
-        binding.drawerSearchResults.setPadding(0, 0, 0, context.dp(18) + resultsInset)
+        binding.drawerSearchResults.setPadding(0, listTopInset, 0, context.dp(18) + resultsInset)
         // clipToPadding is false, so the list scrolls under the navigation bar
         // and comes to rest above it.
         val alphabetPad = if (binding.drawerAlphabetIndex.visibility == View.VISIBLE) {
@@ -791,30 +823,35 @@ class DrawerController(
             0
         }
         binding.drawerRecycler.setPadding(
-            sidePad, topPad, sidePad + alphabetPad, context.dp(18) + listInset + bottomPad
+            sidePad, topPad + listTopInset, sidePad + alphabetPad, context.dp(18) + listInset + bottomPad
         )
         // A page doesn't scroll, so the paged style keeps its pages where the
         // list comes to rest, and cuts them to fit there (syncPages). The
         // sides pad each page instead (PageHolder), so a page effect still
         // runs edge to edge.
-        binding.drawerPager.setPadding(0, topPad, 0, context.dp(18) + listInset + bottomPad)
+        binding.drawerPager.setPadding(0, topPad + listTopInset, 0, context.dp(18) + listInset + bottomPad)
         // Rows fade out towards both ends of the list. The bottom fade takes
         // in the navigation bar the list scrolls under, so a row is all but
         // gone by the time it is behind the buttons.
         for (list in listOf(binding.drawerRecycler, binding.drawerSearchResults)) {
-            list.fadeTop = context.dp(LIST_FADE_DP)
+            list.fadeTop = context.dp(LIST_FADE_DP) + listTopInset
             list.fadeBottom = context.dp(LIST_FADE_DP) + listInset
         }
-        binding.drawerFastScroller.setPadding(0, context.dp(12) + topPad, 0, context.dp(12) + listInset + bottomPad)
-        binding.drawerAlphabetIndex.setPadding(
-            0, context.dp(16) + topPad, 0, context.dp(16) + listInset + bottomPad
+        binding.drawerFastScroller.setPadding(
+            0,
+            context.dp(12) + topPad + listTopInset,
+            0,
+            context.dp(12) + listInset + bottomPad
         )
-        // A 44dp field, on the line the old 52dp one was centred on.
+        binding.drawerAlphabetIndex.setPadding(
+            0, context.dp(16) + topPad + listTopInset, 0, context.dp(16) + listInset + bottomPad
+        )
+        // The 56dp field: 16dp over it, 12dp under it.
         binding.drawerSearchRow.setPadding(
             context.dp(16),
             context.dp(16),
             context.dp(16),
-            context.dp(10) + if (rowOnNavBar) barInsets.bottom else 0
+            context.dp(12) + if (rowOnNavBar) barInsets.bottom else 0
         )
         val tabsAtBottom = sheet.indexOfChild(binding.drawerTabs) == sheet.childCount - 1
         binding.drawerTabs.setPadding(0, 0, 0, if (tabsAtBottom) barInsets.bottom else 0)
@@ -972,6 +1009,12 @@ class DrawerController(
         // in for them below that (the lift is a no-op from 30 on).
         binding.drawerSearch.setOnFocusChangeListener { _, _ -> liftSearchRow() }
         binding.drawerSheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionSearchRow() }
+        // A bar shown or hidden above the list (the tab bar while searching,
+        // the private space or work bar, the top row) moves who sits under
+        // the status bar: the list, or that bar.
+        binding.drawerSheet.addOnLayoutChangeListener { sheet, _, _, _, _, _, _, _, _ ->
+            if (listOnTop() != appliedListOnTop) sheet.post(::applyInsetPadding)
+        }
         // The lifted row is drawn in the padding that makes room for it.
         binding.drawerSheet.clipToPadding = false
         binding.drawerSearchResults.addOnScrollListener(newScrollKeyboardHider())
@@ -994,7 +1037,7 @@ class DrawerController(
         binding.drawerSearch.setOnClickListener {
             if (searchGlobalOnTap) onGlobalSearch()
         }
-        // The field is one text line tall inside the 48dp pill, so a tap on
+        // The field is one text line tall inside the 56dp pill, so a tap on
         // the pill around it, or on the magnifier, landed on nothing and
         // brought no keyboard (#169). The whole pill answers like the field.
         // The pill's buttons take their own taps.
@@ -1695,6 +1738,7 @@ class DrawerController(
         scrim.forceHasOverlappingRendering(false)
         scrim.alpha = DrawerOpenCurve.scrimAlpha(p)
         scrim.visibility = if (p > 0f) View.VISIBLE else View.GONE
+        wallpaperBlur.setProgress(p)
     }
 
     // Everything on the sheet but the search row: the row rides the sheet's
@@ -2802,7 +2846,9 @@ class DrawerController(
         searchAtBottom = barPlacement == DrawerBarPlacement.BOTTOM
         if (!searchAtBottom) searchRowLifted = false
         searchGlobalOnTap = searchConfig.globalOnTap
-        binding.drawerSearchField.visibility = if (searchFieldVisible) View.VISIBLE else View.GONE
+        // Hidden, the bar takes its whole row with it: the row's own padding
+        // stayed behind as a strip the list couldn't use (#513).
+        binding.drawerSearchRow.visibility = if (searchFieldVisible) View.VISIBLE else View.GONE
 
         // Placement: physically move the whole search row like the tab bar
         // below; BOTTOM sits after everything else in the sheet.
@@ -3028,6 +3074,7 @@ class DrawerController(
         // Elevation shadow under a translucent sheet reads as muddy.
         binding.drawerSheet.elevation =
             if (resolvedDrawer.surface ushr 24 < 250) 0f else 12f * context.resources.displayMetrics.density
+        wallpaperBlur.setStrength(prefs.drawerBgBlur, opaque = resolvedDrawer.surface ushr 24 == 0xFF)
 
         updateFastScrollerVisibility()
     }
@@ -3540,8 +3587,8 @@ class DrawerController(
         // The search field's end inset alone, and beside its action buttons
         // (36dp, padded), which sit inside it.
         const val FIELD_END_DP = 16
-        // The row at rest away from the navigation bar: 16 + the 48dp field + 10.
-        const val SEARCH_ROW_HEIGHT_DP = 74
+        // The row at rest away from the navigation bar: 16 + the 56dp field + 12.
+        const val SEARCH_ROW_HEIGHT_DP = 84
         // How far in from the list's top and bottom edges its rows fade.
         const val LIST_FADE_DP = 32
         const val FIELD_END_WITH_BUTTONS_DP = 4

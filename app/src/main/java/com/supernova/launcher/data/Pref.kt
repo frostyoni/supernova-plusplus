@@ -152,6 +152,13 @@ object Pref {
     // Dock pages; the settings slider reads it too.
     const val DOCK_PAGES_MAX = 5
 
+    // Background blur is a percent; the settings sliders and WindowBlur read it.
+    const val BG_BLUR_MAX = 100
+    // The feed page's shade while its color is Default: black at half.
+    const val FEED_SHADE_DEFAULT = 0x80000000.toInt()
+    // Its opacity moves in fives, as the setting sliders do.
+    const val FEED_SHADE_STEP = 5
+
     private val specs = mutableListOf<PrefSpec<*>>()
     val all: List<PrefSpec<*>> get() = specs
 
@@ -259,6 +266,7 @@ object Pref {
     val drawerPaddingV = int("drawer_padding_v", 0..DESKTOP_PADDING_MAX)
     val drawerMatchDesktop = bool("drawer_match_desktop")
     val drawerBgOpacity = float("drawer_bg_opacity", 0f..1f)
+    val drawerBgBlur = int("drawer_bg_blur", 0..BG_BLUR_MAX)
     val drawerFastScroller = bool("drawer_fast_scroller")
     val drawerAlphabetIndex = bool("drawer_alphabet_index")
     val drawerPullToSearch = bool("drawer_pull_to_search")

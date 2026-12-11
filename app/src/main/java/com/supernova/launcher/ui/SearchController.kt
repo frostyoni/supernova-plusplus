@@ -16,6 +16,7 @@ import androidx.core.widget.ImageViewCompat
 import androidx.core.widget.doAfterTextChanged
 import com.supernova.launcher.R
 import com.supernova.launcher.data.LaunchableApp
+import com.supernova.launcher.data.SearchRecentsStore
 import com.supernova.launcher.databinding.ActivityLauncherBinding
 import com.supernova.launcher.databinding.ViewSearchOverlayBinding
 import com.supernova.launcher.runLogged
@@ -174,7 +175,8 @@ class SearchController(
     // Not while the keyboard is in private mode: nothing typed is kept then.
     private fun rememberQuery(query: String) {
         val trimmed = query.trim()
-        if (trimmed.isEmpty() || viewModel.state.value.prefs.searchPrivateKeyboard) return
+        val prefs = viewModel.state.value.prefs
+        if (trimmed.isEmpty() || prefs.searchPrivateKeyboard || !prefs.searchHistory) return
         viewModel.recordSearch(trimmed)
         recentQueries = (listOf(trimmed) + recentQueries.filterNot { it.equals(trimmed, ignoreCase = true) })
             .take(com.supernova.launcher.data.LauncherPreferences.MAX_RECENT_SEARCHES)
@@ -455,7 +457,10 @@ class SearchController(
                 },
                 userForSerial = { viewModel.appCatalog().userForSerial(it) },
                 searchableApps = { viewModel.searchableApps() },
-                nonDefaultApps = { com.supernova.launcher.search.NonDefaultApps.of(context.applicationContext) }
+                nonDefaultApps = { com.supernova.launcher.search.NonDefaultApps.of(context.applicationContext) },
+                homeShortcuts = {
+                    viewModel.state.value.model.items.mapNotNullTo(HashSet(), ShortcutSearchProvider::homeKey)
+                }
             ),
             ContactSearchProvider(context.applicationContext) {
                 viewModel.state.value.prefs.searchContactCards
@@ -733,7 +738,14 @@ class SearchController(
     // list - search is for finding an app, and the drawer is one swipe away.
     private fun showZeroState() {
         val prefs = viewModel.state.value.prefs
-        val frequent = viewModel.recentApps(gridColumns())
+        // Each list has its own switch (#368, #509); the store keeps the
+        // queries, so turning Recent searches back on brings them back.
+        val frequent = if (SearchRecentsStore.showsRecentApps(binding.root.context)) {
+            viewModel.recentApps(gridColumns())
+        } else {
+            emptyList()
+        }
+        val queries = if (prefs.searchHistory) recentQueries else emptyList()
         // Suggested shortcuts are app shortcuts too: "Search app shortcuts"
         // off leaves them out (#510).
         val shortcuts = if (prefs.searchShortcuts) {
@@ -743,7 +755,7 @@ class SearchController(
         }
         val surface = overlaySurface ?: return
         styleSurface(surface)
-        surface.adapter.submitZeroState(prefs, shortcuts, frequent, recentQueries)
+        surface.adapter.submitZeroState(prefs, shortcuts, frequent, queries)
     }
 
     private fun openContact(contact: SearchResult.Contact) {
@@ -896,7 +908,7 @@ class SearchController(
         // the keyboard.
         const val WINDOW_TOP_DP = 48f
         const val WINDOW_BOTTOM_DP = 160f
-        const val WINDOW_PILL_DP = 60f
+        const val WINDOW_PILL_DP = 68f
         const val WINDOW_IME_GAP_DP = 8f
         const val RESULTS_FOOT_DP = 24f
     }

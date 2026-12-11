@@ -205,6 +205,7 @@
     <string name="drawer_bg_opacity">Background opacity</string>
     <string name="alphabet_index">Alphabet index</string>
     <string name="alphabet_index_sub">A column of letters on the drawer\u2019s edge; tap or drag to jump. Replaces the scroll bar while on.</string>
+    <string name="drawer_bg_blur">Background blur</string>
     <string name="drawer_fast_scroller">Fast scroller</string>
     <string name="drawer_labels">Icon labels</string>
     <string name="drawer_sort">Sort order</string>
@@ -662,6 +663,7 @@
     <string name="dock_pages">Dock pages</string>
     <string name="dock_bg_style">Dock background</string>
     <string name="dock_bg_opacity">Background opacity</string>
+    <string name="dock_bg_blur">Background blur</string>
     <string name="dock_bg_radius">Background radius</string>
     <string name="dock_labels">Icon labels</string>
     <string name="dock_icon_scale">Icon size</string>
@@ -687,13 +689,23 @@
     <string name="widget_overlap">Allow placing items over widgets</string>
     <string name="widget_padding">Widget padding</string>
     <string name="desktop_locked_toast">Layout is locked</string>
+    <!-- The button on the "Layout is locked" message, and what it says once pressed. -->
+    <string name="desktop_unlock">Unlock</string>
+    <string name="desktop_unlocked_toast">Layout unlocked</string>
+    <string name="desktop_unlocked_until_launch">Layout unlocked until you open an app or turn off the screen</string>
+    <!-- Edit mode's sheet while the layout is locked: the padlock's hint, and the switch for locking again by itself with what each state means. -->
+    <string name="desktop_unlock_hint">Long-press the padlock to allow changes to the home screen</string>
+    <string name="desktop_auto_relock">Relock automatically</string>
+    <string name="desktop_auto_relock_on">The layout locks again after you open an app or the screen turns off</string>
+    <string name="desktop_auto_relock_off">The layout stays unlocked (lock it again in Settings &gt; Home screen &gt; Advanced &gt; Lock layout)</string>
     <string name="page_indicator">Page indicator</string>
     <string name="page_indicator_auto_hide">Auto-hide page indicator</string>
     <string name="page_indicator_auto_hide_summary">Show it only while changing pages</string>
     <string name="page_indicator_color">Indicator color</string>
     <string name="infinite_scroll">Infinite scroll</string>
     <string name="remove_empty_pages">Remove empty pages</string>
-    <string name="remove_empty_pages_summary">A page left with nothing on it goes when you leave it</string>
+    <string name="remove_empty_pages_one_summary">One empty page can stay; any more go when you leave them</string>
+    <!-- Looks of the page indicator, under the home screen's pages. -->
     <string name="indicator_none">None</string>
     <string name="indicator_dots">Dots</string>
     <string name="indicator_line">Line</string>
@@ -1223,6 +1235,9 @@
     <string name="search_bar_hint_text">Show “Search” text</string>
     <string name="drawer_bar_hint_text">Show “Search” text</string>
     <string name="search_window_hint_text">Show “Search” text</string>
+    <string name="search_recent_searches">Recent searches</string>
+    <string name="search_recent_searches_summary">Kept only while Private keyboard is off</string>
+    <string name="search_recent_apps">Recent apps</string>
     <string name="search_bar_chips">Buttons</string>
     <string name="search_bar_chip_voice">Voice search</string>
     <string name="search_bar_chip_assistant">Assistant</string>
@@ -1257,6 +1272,7 @@
     <string name="needs_badges">Needs notification badges, in Icons &amp; labels</string>
     <string name="needs_two_line_labels">Single-line labels are on, in Home screen</string>
     <string name="needs_animations">Animations are off, in Home screen</string>
+    <string name="needs_phone_animations">Animations are off in your phone\'s settings</string>
     <string name="infinite_scroll_summary">Swipe past the last page to reach the first; turns off left/right swipe gestures</string>
     <string name="settings_search_no_matches">No settings match “%1$s”</string>
     <!-- A settings search hit its page hides: what brings it back (#133). -->
@@ -1369,6 +1385,8 @@
     <string name="feed_card_colors">Card colors</string>
     <string name="feed_edge_swipe">Open with a left-edge swipe</string>
     <string name="feed_show_search">Search bar</string>
+    <string name="feed_bg_blur">Background blur</string>
+    <string name="feed_shade_color">Shade color</string>
     <string name="feed_show_media">Show when media is playing</string>
     <string name="cards_media_title">Media controls</string>
     <string name="feed_show_calendar">Show upcoming events</string>
@@ -1475,10 +1493,6 @@
     <string name="onboarding_import_action"><u>Import your settings</u></string>
     <string name="onboarding_privacy_line">Supernova++ collects no data. Nothing leaves your phone.</string>
     <string name="onboarding_privacy_link"><u>Privacy policy</u></string>
-    <string name="onboarding_animations_title">Launcher animations</string>
-    <string name="onboarding_animations_message">Your phone\'s animations are turned off. Supernova++\'s animations have their own switch. Keep them on? You can change this later in Settings.</string>
-    <string name="onboarding_animations_keep">Keep on</string>
-    <string name="onboarding_animations_off">Turn off</string>
     <string name="onboarding_previous">Previous</string>
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_look_title">Pick a starting point</string>

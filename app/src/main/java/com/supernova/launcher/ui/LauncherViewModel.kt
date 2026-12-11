@@ -2167,7 +2167,7 @@ class LauncherViewModel(
         when (picked) {
             is PickedBackup.Own -> importBackup(picked.json)
             is PickedBackup.Other -> repository.importLayout(
-                picked.layout,
+                com.supernova.launcher.data.imports.PhonePalette.applied(getApplication(), picked.layout),
                 preferences.snapshot(),
                 LayoutConverter.Phone(
                     activityFor = catalog::launchActivity,

@@ -196,6 +196,7 @@
     <string name="category_finance">Finanse</string>
     <string name="drawer_icon_scale">Rozmiar ikon</string>
     <string name="drawer_bg_opacity">Krycie tła</string>
+    <string name="drawer_bg_blur">Rozmycie tła</string>
     <string name="drawer_fast_scroller">Szybki przewijacz</string>
     <string name="drawer_labels">Etykiety ikon</string>
     <string name="drawer_sort">Kolejność sortowania</string>
@@ -619,6 +620,7 @@
     <string name="dock_pages">Strony docku</string>
     <string name="dock_bg_style">Tło docku</string>
     <string name="dock_bg_opacity">Krycie tła</string>
+    <string name="dock_bg_blur">Rozmycie tła</string>
     <string name="dock_bg_radius">Promień zaokrąglenia tła</string>
     <string name="dock_labels">Etykiety ikon</string>
     <string name="dock_icon_scale">Rozmiar ikon</string>
@@ -649,7 +651,6 @@
     <string name="page_indicator_color">Kolor wskaźnika</string>
     <string name="infinite_scroll">Nieskończone przewijanie</string>
     <string name="remove_empty_pages">Usuwaj puste strony</string>
-    <string name="remove_empty_pages_summary">Strona, na której nic nie zostało, zostanie usunięta, gdy ją opuścisz</string>
     <string name="indicator_none">Brak</string>
     <string name="indicator_dots">Kropki</string>
     <string name="indicator_line">Linia</string>
@@ -857,6 +858,7 @@
     <string name="needs_badges">Wymaga plakietek powiadomień (strona Ikony i etykiety)</string>
     <string name="needs_two_line_labels">Włączono etykiety jednowierszowe (strona Ekran główny)</string>
     <string name="needs_animations">Animacje są wyłączone (strona Ekran główny)</string>
+    <string name="needs_phone_animations">Animacje są wyłączone w ustawieniach telefonu</string>
     <string name="infinite_scroll_summary">Przesuń za ostatnią stronę, aby wrócić na pierwszą; wyłącza gesty przesunięcia w lewo i w prawo</string>
     <string name="settings_search_no_matches">Brak ustawień pasujących do „%1$s”</string>
     <string name="settings_search_needs_on">Wymaga włączenia: %1$s</string>
@@ -939,6 +941,8 @@
     <string name="feed_card_colors">Kolory kart</string>
     <string name="feed_edge_swipe">Otwieraj przesunięciem od lewej krawędzi</string>
     <string name="feed_show_search">Pasek wyszukiwania</string>
+    <string name="feed_bg_blur">Rozmycie tła</string>
+    <string name="feed_shade_color">Kolor przyciemnienia</string>
     <string name="feed_show_media">Pokazuj, gdy odtwarzane są multimedia</string>
     <string name="cards_media_title">Sterowanie multimediami</string>
     <string name="feed_show_calendar">Pokazuj nadchodzące wydarzenia</string>
@@ -1007,10 +1011,6 @@
     <string name="onboarding_import_action"><u>Zaimportuj swoje ustawienia</u></string>
     <string name="onboarding_privacy_line">Supernova++ nie zbiera danych. Nic nie opuszcza Twojego telefonu.</string>
     <string name="onboarding_privacy_link"><u>Polityka prywatności</u></string>
-    <string name="onboarding_animations_title">Animacje launchera</string>
-    <string name="onboarding_animations_message">Animacje w Twoim telefonie są wyłączone. Animacje aplikacji Supernova++ mają osobny przełącznik. Zostawić je włączone? Możesz to później zmienić w Ustawieniach.</string>
-    <string name="onboarding_animations_keep">Zostaw włączone</string>
-    <string name="onboarding_animations_off">Wyłącz</string>
     <string name="onboarding_previous">Wstecz</string>
     <string name="onboarding_skip">Pomiń</string>
     <string name="onboarding_look_title">Wybierz punkt wyjścia</string>

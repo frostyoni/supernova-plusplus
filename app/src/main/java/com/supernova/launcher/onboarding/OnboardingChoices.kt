@@ -79,7 +79,8 @@ internal object OnboardingChoices {
     }
 
     // How much a page holds: the screen's own grid, one row and column
-    // fewer with bigger icons, or one more of each.
+    // fewer with bigger icons, or one more of each, with as many dock slots
+    // and drawer columns as the grid has columns.
     enum class Density(val labelRes: Int, val step: Int, val iconScale: Float) {
         ROOMY(R.string.onboarding_density_roomy, step = -1, iconScale = ROOMY_ICON_SCALE),
         BALANCED(R.string.onboarding_density_balanced, step = 0, iconScale = 1f),
@@ -94,6 +95,8 @@ internal object OnboardingChoices {
             return listOf(
                 PrefWrite(Pref.gridCols, cols(profile)),
                 PrefWrite(Pref.gridRows, rows(profile)),
+                PrefWrite(Pref.dockCount, cols(profile)),
+                PrefWrite(Pref.drawerColumns, cols(profile)),
                 PrefWrite(Pref.iconScale, scale),
                 PrefWrite(Pref.dockIconScale, scale)
             )
@@ -210,6 +213,10 @@ internal object OnboardingChoices {
         PrefWrite(Pref.paletteSource, PaletteSourceMode.WALLPAPER),
         PrefWrite(Pref.accentColor, wallpaperColor?.let { nearestAccent(it, accents) } ?: AccentColor.BLUE)
     )
+
+    // The first run's picks: the wallpaper's colours, and Roomy's density.
+    fun start(wallpaperColor: Int?, accents: Map<AccentColor, Int>, profile: DeviceProfile): List<PrefWrite<*>> =
+        wallpaperWrites(wallpaperColor, accents) + Density.ROOMY.writes(profile)
 
     // The colour step's pick: an accent when the palette is seeded with one
     // of them, else null, the wallpaper (the system palette follows it too).
