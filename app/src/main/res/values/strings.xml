@@ -1634,7 +1634,9 @@
     <string name="contexts_add_summary">Pick conditions; dock page is optional.</string>
     <string name="contexts_name">Name</string>
     <string name="contexts_name_hint">e.g. Headphones, Desk charger</string>
-    <string name="contexts_name_skip">Skip</string>
+    <string name="contexts_name_message">Give this context a short name. Conditions stay under it in the list.</string>
+    <string name="contexts_name_required">Enter a name</string>
+    <string name="contexts_unnamed">Unnamed context</string>
     <string name="contexts_no_dock_page">No dock page</string>
     <string name="contexts_dock_binding">Dock page (optional)</string>
     <string name="contexts_open_from_dock">Contexts</string>

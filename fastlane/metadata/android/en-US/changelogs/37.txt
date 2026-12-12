@@ -1,0 +1,1 @@
+Contexts sit in Customize next to Scenes; each context needs a name (conditions stay as the subtitle).

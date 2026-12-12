@@ -35,7 +35,7 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 
 ### Contexts
 
-- First-class **Contexts** (like Scenes): name a live situation once, reuse it
+- First-class **Contexts** (like Scenes): each gets a name; conditions (charging, headphones, …) sit under it in the list
 - Conditions: wired headphones, Bluetooth audio, a specific paired device, media playing, charging (cable / wireless / fast / slow), calendar keyword, time window — combine with AND
 - **Dock** can turn to a page when a context is active (glow + arrow; optional auto-turn, off by default)
 - **Widget stacks** can auto-surface a member linked to a context

@@ -54,7 +54,7 @@ object SetupConflicts {
         all.filter { subjectId in it.subjectIds }
 
     private fun label(rule: ContextRule): String =
-        rule.name.trim().ifEmpty { rule.id.take(8) }
+        rule.name.trim().ifEmpty { "context ${rule.id.take(8)}" }
 
     private fun overlapScenes(a: Scene, b: Scene): String? {
         val aTimed = a.triggerMinute != null

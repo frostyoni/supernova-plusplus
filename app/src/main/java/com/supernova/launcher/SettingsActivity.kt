@@ -1151,14 +1151,19 @@ class SettingsActivity : AppCompatActivity() {
     // then the sections in three labelled cards. A section no group names
     // (a new one) joins the last card, so it is never lost from the list.
     private fun buildRootItems(shown: List<SettingsSection>): List<SettingItem> {
+        // Screens = surfaces you live on. Customize = look + authored behaviour
+        // (scenes, contexts, gestures, search). App = about this install.
+        // Anything missing from these lists is appended to the last card — keep
+        // new root sections named here so they do not land above Restart.
         val groups = listOf(
             R.string.settings_group_screens to listOf(
                 R.string.settings_section_home, R.string.settings_section_dock, R.string.settings_section_drawer,
-                R.string.settings_section_folders, R.string.settings_section_feed
+                R.string.settings_section_apps, R.string.settings_section_folders, R.string.settings_section_feed
             ),
             R.string.settings_group_customize to listOf(
                 R.string.settings_section_icons, R.string.gestures,
-                R.string.settings_section_scenes, R.string.settings_section_search
+                R.string.settings_section_scenes, R.string.settings_section_contexts,
+                R.string.settings_section_search
             ),
             R.string.settings_group_app to listOf(
                 R.string.about, R.string.settings_section_backup, R.string.permissions, R.string.labs

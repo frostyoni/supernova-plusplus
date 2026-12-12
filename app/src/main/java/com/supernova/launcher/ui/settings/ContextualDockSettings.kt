@@ -80,11 +80,14 @@ object ContextualDockSettings {
             }
             rules.forEach { rule ->
                 val mine = SetupConflicts.involving(rule.id, conflicts)
+                val conditions = rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
                 val row = SettingItem.Row(
                     0,
                     titleText = ruleTitle(context, rule),
                     subtitle = {
                         buildString {
+                            append(conditions)
+                            append(" · ")
                             append(if (rule.enabled) ruleStatus(context, rule) else context.getString(R.string.contexts_disabled))
                             if (mine.isNotEmpty()) {
                                 append('\n')
@@ -180,8 +183,13 @@ object ContextualDockSettings {
     fun ruleTitle(context: Context, rule: ContextRule): String {
         val named = rule.name.trim()
         if (named.isNotEmpty()) return named
-        return rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
+        return context.getString(R.string.contexts_unnamed)
     }
+
+    private fun suggestedName(context: Context, rule: ContextRule): String =
+        rule.name.trim().ifEmpty {
+            rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
+        }
 
     private fun ruleStatus(context: Context, rule: ContextRule): String {
         val missing = rule.allConditions().firstNotNullOfOrNull { missing(context, it.trigger) }
@@ -323,7 +331,7 @@ object ContextualDockSettings {
                     page = null,
                     trigger = condition.trigger
                 ).withConditions(listOf(condition))
-                askName(context, draft) { named ->
+                askName(context, draft, required = true) { named ->
                     choosePage(context, viewModel, existing = null, draft = named) { saved ->
                         save(context, saved)
                     }
@@ -331,23 +339,42 @@ object ContextualDockSettings {
             }
             return
         }
+        if (existing.name.isBlank()) {
+            askName(context, existing, required = true) { named ->
+                save(context, named)
+                showRuleSummary(context, viewModel, named)
+            }
+            return
+        }
         showRuleSummary(context, viewModel, existing)
     }
 
-    private fun askName(context: Context, rule: ContextRule, then: (ContextRule) -> Unit) {
+    private fun askName(context: Context, rule: ContextRule, required: Boolean = true, then: (ContextRule) -> Unit) {
         val input = EditText(context).apply {
-            setText(rule.name)
+            setText(suggestedName(context, rule))
             hint = context.getString(R.string.contexts_name_hint)
             setSingleLine()
+            setSelectAllOnFocus(true)
         }
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.contexts_name)
+            .setMessage(R.string.contexts_name_message)
             .setView(input)
-            .setPositiveButton(R.string.ok) { _, _ ->
-                then(rule.copy(name = input.text?.toString().orEmpty().trim()))
+            .setPositiveButton(R.string.ok, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val typed = input.text?.toString().orEmpty().trim()
+                if (required && typed.isEmpty()) {
+                    Toast.makeText(context, R.string.contexts_name_required, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                then(rule.copy(name = typed))
             }
-            .setNegativeButton(R.string.contexts_name_skip) { _, _ -> then(rule.copy(name = "")) }
-            .show()
+        }
+        dialog.show()
     }
 
     private fun showRuleSummary(context: Context, viewModel: LauncherViewModel, rule: ContextRule) {
@@ -355,18 +382,17 @@ object ContextualDockSettings {
         val index = allRules.indexOfFirst { it.id == rule.id }
         val conditions = rule.allConditions()
         val entries = mutableListOf<Pair<String, () -> Unit>>()
+        entries += context.getString(R.string.contexts_name) + ": " + rule.name.trim() to {
+            askName(context, rule, required = true) { updated ->
+                save(context, updated)
+                showRuleSummary(context, viewModel, updated)
+            }
+        }
         entries += (if (rule.enabled) context.getString(R.string.contexts_turn_off)
             else context.getString(R.string.contexts_turn_on)) to {
             val updated = rule.copy(enabled = !rule.enabled)
             save(context, updated)
             showRuleSummary(context, viewModel, updated)
-        }
-        entries += context.getString(R.string.contexts_name) +
-            (rule.name.trim().takeIf { it.isNotEmpty() }?.let { ": $it" } ?: "") to {
-            askName(context, rule) { updated ->
-                save(context, updated)
-                showRuleSummary(context, viewModel, updated)
-            }
         }
         entries += pageRowLabel(context, rule.page) to {
             choosePage(context, viewModel, existing = rule, draft = rule) { updated ->
