@@ -266,16 +266,15 @@ edges known · **dropped** = considered and deliberately not done.
 
 ## Dropped on purpose
 
-- **Drag a widget onto another to make a stack** — with overlapping widgets it
-  fights the layout; stacking stays a menu action.
 - **Swipe-indicator fade** — the indicator is the icon's foreground drawable, so a
   fade would replay on every page bind; it would draw attention rather than remove
   a jump.
 
 ## Known limits
 
-- Widget stacks: cards and drag-to-stack are not in. A member that scrolls
-  horizontally cannot scroll inside the stack — the stack swipe wins.
+- Widget stacks: drag a *single* widget onto another to stack (`moveWidgetIntoStack`);
+  a source that is already a stack is refused. A member that scrolls horizontally
+  cannot scroll inside the stack — the stack swipe wins.
 - Liquid glass: an approximation on Android 13+ (no wallpaper pixels), dock only.
 - Reachability moves the workspace pager only; the page indicator stays.
 - Folder badges are upstream (Badges → Folder badges), not a fork addition.
