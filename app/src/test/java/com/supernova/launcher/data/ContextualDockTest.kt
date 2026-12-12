@@ -121,18 +121,33 @@ class ContextualDockTest {
     fun firstEnabledMatchInListOrderWins() {
         val rules = listOf(
             rule("off", ContextTrigger.WIRED_HEADPHONES, page = 1, enabled = false),
-            rule("gone", ContextTrigger.WIRED_HEADPHONES, page = 9),
             rule("first", ContextTrigger.WIRED_HEADPHONES, page = 2),
             rule("second", ContextTrigger.WIRED_HEADPHONES, page = 3)
         )
-        assertEquals("first", ContextMatcher.active(rules, facts(listOf(wired)), pages = 4)?.id)
-        assertNull(ContextMatcher.active(rules, facts(emptyList()), pages = 4))
+        assertEquals("first", ContextMatcher.active(rules, facts(listOf(wired)))?.id)
+        assertNull(ContextMatcher.active(rules, facts(emptyList())))
+        // Presence ignores dock page range; dock filtering is separate.
+        assertEquals(
+            "gone",
+            ContextMatcher.active(
+                listOf(rule("gone", ContextTrigger.WIRED_HEADPHONES, page = 9)),
+                facts(listOf(wired))
+            )?.id
+        )
+        assertNull(
+            ContextMatcher.activeDock(
+                listOf(rule("beyond", ContextTrigger.WIRED_HEADPHONES, page = 3)),
+                facts(listOf(wired)),
+                pages = 2
+            )
+        )
     }
 
     @Test
-    fun aRuleOnAPageTheDockDoesNotHaveIsSkipped() {
+    fun aRuleOnAPageTheDockDoesNotHaveIsSkippedForDock() {
         val rules = listOf(rule("beyond", ContextTrigger.WIRED_HEADPHONES, page = 3))
-        assertNull(ContextMatcher.active(rules, facts(listOf(wired)), pages = 2))
+        assertNull(ContextMatcher.activeDock(rules, facts(listOf(wired)), pages = 2))
+        assertEquals("beyond", ContextMatcher.active(rules, facts(listOf(wired)))?.id)
     }
 
     @Test

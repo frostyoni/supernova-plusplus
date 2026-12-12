@@ -999,7 +999,7 @@ object SettingsCatalogue {
                     set = { viewModel.set(Pref.dockAutoClose, it) }
                 ).hiddenWhen { needsOn(R.string.dock_overlay, !it.dockOverlay) }
                     .waitsOn(R.string.dock_enabled, dockOff).nested()
-            ) + ContextualDockSettings.items(context, viewModel)
+            ) + ContextualDockSettings.dockItems(context)
         ),
         SettingsSection(
             R.string.settings_section_drawer,
@@ -2742,6 +2742,10 @@ object SettingsCatalogue {
         SettingsSection(
             R.string.settings_section_scenes,
             SceneSettings.items(context, viewModel)
+        ),
+        SettingsSection(
+            R.string.settings_section_contexts,
+            ContextualDockSettings.items(context, viewModel)
         ),
         // Every access Supernova can ask for, each with its state; a tap
         // grants it or opens the system screen that does.

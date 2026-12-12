@@ -31,84 +31,106 @@ import com.supernova.launcher.data.ContextRule
 import com.supernova.launcher.data.ContextTrigger
 import com.supernova.launcher.data.ContextualDockStore
 import com.supernova.launcher.data.LauncherPrefs
+import com.supernova.launcher.data.SetupConflicts
 import com.supernova.launcher.ui.LauncherViewModel
 import com.supernova.launcher.ui.dp
 import java.util.Calendar
 import java.util.UUID
 
-// The Dock section's contextual rows: the switch, how it works, auto-turn,
-// and the contexts themselves. Each context is a switch that opens its
-// editor on a tap: trigger, then what the trigger needs, then the page.
+// Settings → Contexts: author live situations once; dock and widget stacks
+// consume them. Dock keeps only auto-turn (dockItems).
 object ContextualDockSettings {
 
     private const val REQUEST_PERMISSION = 712
 
     private data class PairedDevice(val name: String, val address: String)
 
+    // Full Contexts page (peer of Scenes).
     fun items(context: Context, viewModel: LauncherViewModel): List<SettingItem> {
         val rules = ContextualDockStore.rules(context)
-        // Greyed while the dock or the switch is off; the switch itself waits on the dock.
-        val masterOff: (LauncherPrefs) -> Boolean = { !it.dockEnabled || !ContextualDockStore.isEnabled(context) }
-        val notEnoughPages: (LauncherPrefs) -> Int? = {
-            if (it.dockPages < 2) R.string.contextual_dock_needs_pages else null
-        }
+        val conflicts = SetupConflicts.contexts(rules)
+        val masterOff: (LauncherPrefs) -> Boolean = { !ContextualDockStore.isEnabled(context) }
         return buildList {
             add(
                 SettingItem.Toggle(
-                    R.string.contextual_dock,
+                    R.string.settings_section_contexts,
                     get = { ContextualDockStore.isEnabled(context) },
                     set = { ContextualDockStore.setEnabled(context, it) },
-                    subtitle = R.string.contextual_dock_summary
-                ).waitsOn(R.string.dock_enabled) { !it.dockEnabled }
+                    subtitle = R.string.contexts_summary
+                )
             )
             add(
                 SettingItem.Row(
                     R.string.contextual_dock_how,
-                    subtitle = { context.getString(R.string.contextual_dock_how_summary) },
+                    subtitle = { context.getString(R.string.contexts_how_summary) },
                     onClick = { showHowItWorks(context) },
                     look = SettingItem.RowLook(end = 0)
-                ).waitsOn(R.string.dock_enabled) { !it.dockEnabled }
-            )
-            add(
-                SettingItem.Toggle(
-                    R.string.contextual_dock_auto_turn,
-                    get = { ContextualDockStore.autoTurn(context) },
-                    set = { ContextualDockStore.setAutoTurn(context, it) },
-                    subtitle = R.string.contextual_dock_auto_turn_summary
-                ).waitsOn(R.string.contextual_dock, masterOff)
+                )
             )
             add(SettingItem.Header(R.string.contextual_dock_contexts))
             if (rules.isEmpty()) {
                 add(
                     SettingItem.Row(
                         R.string.contextual_dock_none,
-                        subtitle = { context.getString(R.string.contextual_dock_none_summary) },
+                        subtitle = { context.getString(R.string.contexts_none_summary) },
                         onClick = {},
                         look = SettingItem.RowLook(end = 0, tappable = false)
-                    ).waitsOn(R.string.contextual_dock, masterOff)
+                    ).waitsOn(R.string.settings_section_contexts, masterOff)
                 )
             }
             rules.forEach { rule ->
-                add(
-                    SettingItem.Toggle(
-                        0,
-                        get = { ContextualDockStore.rules(context).firstOrNull { it.id == rule.id }?.enabled == true },
-                        set = { on -> update(context, rule.id) { it.copy(enabled = on) } },
-                        titleText = ruleTitle(context, rule),
-                        subtitleText = { ruleStatus(context, rule) },
-                        onOpen = { editRule(context, viewModel, rule) }
-                    ).waitsOn(R.string.contextual_dock, masterOff)
-                )
+                val mine = SetupConflicts.involving(rule.id, conflicts)
+                val row = SettingItem.Row(
+                    0,
+                    titleText = ruleTitle(context, rule),
+                    subtitle = {
+                        buildString {
+                            append(if (rule.enabled) ruleStatus(context, rule) else context.getString(R.string.contexts_disabled))
+                            if (mine.isNotEmpty()) {
+                                append('\n')
+                                append(context.getString(R.string.setup_conflicts_row_hint, mine.size))
+                            }
+                        }
+                    },
+                    onClick = { editRule(context, viewModel, rule) },
+                    look = SettingItem.RowLook(
+                        icon = if (mine.isEmpty()) 0 else R.drawable.ic_settings_warn,
+                        warn = mine.isNotEmpty()
+                    )
+                ).waitsOn(R.string.settings_section_contexts, masterOff)
+                if (mine.isNotEmpty()) row.withWarn { SetupConflictUi.show(context, mine) }
+                add(row)
             }
             add(
                 SettingItem.Row(
-                    R.string.contextual_dock_add,
-                    subtitle = { context.getString(R.string.contextual_dock_add_summary) },
+                    R.string.contexts_add,
+                    subtitle = { context.getString(R.string.contexts_add_summary) },
                     onClick = { editRule(context, viewModel, null) },
                     look = SettingItem.RowLook(icon = R.drawable.ic_menu_add)
-                ).blockedWhen(notEnoughPages).waitsOn(R.string.contextual_dock, masterOff)
+                ).waitsOn(R.string.settings_section_contexts, masterOff)
             )
         }
+    }
+
+    // Dock page: auto-turn only; authoring lives under Contexts.
+    fun dockItems(context: Context): List<SettingItem> {
+        val masterOff: (LauncherPrefs) -> Boolean = {
+            !it.dockEnabled || !ContextualDockStore.isEnabled(context)
+        }
+        return listOf(
+            SettingItem.Toggle(
+                R.string.contextual_dock_auto_turn,
+                get = { ContextualDockStore.autoTurn(context) },
+                set = { ContextualDockStore.setAutoTurn(context, it) },
+                subtitle = R.string.contextual_dock_auto_turn_summary
+            ).waitsOn(R.string.settings_section_contexts, masterOff),
+            SettingItem.Row(
+                R.string.contexts_open_from_dock,
+                subtitle = { context.getString(R.string.contexts_open_from_dock_summary) },
+                onClick = {},
+                look = SettingItem.RowLook(end = 0, tappable = false)
+            ).waitsOn(R.string.dock_enabled) { !it.dockEnabled }
+        )
     }
 
     private fun showHowItWorks(context: Context) {
@@ -156,16 +178,23 @@ object ContextualDockSettings {
     // ---- Labels -----------------------------------------------------------
 
     fun ruleTitle(context: Context, rule: ContextRule): String {
-        val triggers = rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
-        return context.getString(R.string.contextual_dock_rule_title, pageLabel(context, rule.page), triggers)
+        val named = rule.name.trim()
+        if (named.isNotEmpty()) return named
+        return rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
     }
 
     private fun ruleStatus(context: Context, rule: ContextRule): String {
         val missing = rule.allConditions().firstNotNullOfOrNull { missing(context, it.trigger) }
-        return if (missing != null) {
+        val ready = if (missing != null) {
             context.getString(R.string.contextual_dock_waiting, context.getString(missing.title))
         } else {
             context.getString(R.string.contextual_dock_ready)
+        }
+        val page = rule.page
+        return if (page == null) {
+            ready
+        } else {
+            context.getString(R.string.contextual_dock_rule_title, pageLabel(context, page), ready)
         }
     }
 
@@ -177,6 +206,10 @@ object ContextualDockSettings {
             context.getString(R.string.contextual_dock_page, number)
         }
     }
+
+    private fun pageRowLabel(context: Context, page: Int?): String =
+        if (page == null) context.getString(R.string.contexts_no_dock_page)
+        else context.getString(R.string.contextual_dock_page_row, pageLabel(context, page))
 
     private fun conditionLabel(context: Context, condition: ContextCondition): String = when (condition.trigger) {
         ContextTrigger.AUDIO_DEVICE -> context.getString(
@@ -284,18 +317,16 @@ object ContextualDockSettings {
 
     private fun editRule(context: Context, viewModel: LauncherViewModel, existing: ContextRule?) {
         if (existing == null) {
-            if (viewModel.state.value.prefs.dockPages < 2) {
-                Toast.makeText(context, R.string.contextual_dock_needs_pages, Toast.LENGTH_SHORT).show()
-                return
-            }
             pickCondition(context, current = null, allowRemove = false) { condition ->
                 val draft = ContextRule(
                     id = UUID.randomUUID().toString(),
-                    page = 0,
+                    page = null,
                     trigger = condition.trigger
                 ).withConditions(listOf(condition))
-                choosePage(context, viewModel, existing = null, draft = draft) { saved ->
-                    save(context, saved)
+                askName(context, draft) { named ->
+                    choosePage(context, viewModel, existing = null, draft = named) { saved ->
+                        save(context, saved)
+                    }
                 }
             }
             return
@@ -303,12 +334,41 @@ object ContextualDockSettings {
         showRuleSummary(context, viewModel, existing)
     }
 
+    private fun askName(context: Context, rule: ContextRule, then: (ContextRule) -> Unit) {
+        val input = EditText(context).apply {
+            setText(rule.name)
+            hint = context.getString(R.string.contexts_name_hint)
+            setSingleLine()
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.contexts_name)
+            .setView(input)
+            .setPositiveButton(R.string.ok) { _, _ ->
+                then(rule.copy(name = input.text?.toString().orEmpty().trim()))
+            }
+            .setNegativeButton(R.string.contexts_name_skip) { _, _ -> then(rule.copy(name = "")) }
+            .show()
+    }
+
     private fun showRuleSummary(context: Context, viewModel: LauncherViewModel, rule: ContextRule) {
         val allRules = ContextualDockStore.rules(context)
         val index = allRules.indexOfFirst { it.id == rule.id }
         val conditions = rule.allConditions()
         val entries = mutableListOf<Pair<String, () -> Unit>>()
-        entries += context.getString(R.string.contextual_dock_page_row, pageLabel(context, rule.page)) to {
+        entries += (if (rule.enabled) context.getString(R.string.contexts_turn_off)
+            else context.getString(R.string.contexts_turn_on)) to {
+            val updated = rule.copy(enabled = !rule.enabled)
+            save(context, updated)
+            showRuleSummary(context, viewModel, updated)
+        }
+        entries += context.getString(R.string.contexts_name) +
+            (rule.name.trim().takeIf { it.isNotEmpty() }?.let { ": $it" } ?: "") to {
+            askName(context, rule) { updated ->
+                save(context, updated)
+                showRuleSummary(context, viewModel, updated)
+            }
+        }
+        entries += pageRowLabel(context, rule.page) to {
             choosePage(context, viewModel, existing = rule, draft = rule) { updated ->
                 save(context, updated)
                 showRuleSummary(context, viewModel, updated)
@@ -539,12 +599,21 @@ object ContextualDockSettings {
         onPicked: (ContextRule) -> Unit
     ) {
         val pages = viewModel.state.value.prefs.dockPages.coerceAtLeast(1)
-        val labels = (0 until pages).map { pageLabel(context, it) }.toTypedArray()
+        val labels = buildList {
+            add(context.getString(R.string.contexts_no_dock_page))
+            if (pages >= 2) {
+                for (i in 0 until pages) add(pageLabel(context, i))
+            }
+        }.toTypedArray()
+        val selected = when (val page = draft.page) {
+            null -> 0
+            else -> if (pages >= 2) (page + 1).coerceIn(1, labels.lastIndex) else 0
+        }
         val dialog = MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.contextual_dock_step_page)
-            .setSingleChoiceItems(labels, draft.page.coerceIn(0, pages - 1)) { picked, which ->
+            .setTitle(R.string.contexts_dock_binding)
+            .setSingleChoiceItems(labels, selected) { picked, which ->
                 picked.dismiss()
-                onPicked(draft.copy(page = which))
+                onPicked(draft.copy(page = if (which == 0) null else which - 1))
             }
             .setNegativeButton(R.string.cancel, null)
         if (existing != null) {

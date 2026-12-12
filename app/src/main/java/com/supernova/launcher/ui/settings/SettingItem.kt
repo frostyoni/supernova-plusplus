@@ -76,6 +76,12 @@ sealed class SettingItem {
 
     fun searchableBy(@StringRes words: Int): SettingItem = apply { keywords = words }
 
+    // Optional tap on the leading warn tile (setup conflicts). Null = tile is not a separate target.
+    var onWarnClick: (() -> Unit)? = null
+        private set
+
+    fun withWarn(onClick: () -> Unit): SettingItem = apply { onWarnClick = onClick }
+
     // The fixed sentence under a Row's title, for the settings search to
     // match after titles (#218); 0 for none. A Toggle's subtitle counts
     // without this. Never a value that changes with the settings.

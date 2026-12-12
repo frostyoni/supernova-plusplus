@@ -19,12 +19,14 @@ import com.supernova.launcher.data.ChargingCondition
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.R
 import com.supernova.launcher.data.Scene
+import com.supernova.launcher.data.SetupConflicts
 import com.supernova.launcher.ui.LauncherViewModel
 import com.supernova.launcher.ui.dp
 
 object SceneSettings {
     fun items(context: Context, viewModel: LauncherViewModel): List<SettingItem> {
         val scenes = viewModel.scenes.value
+        val conflicts = SetupConflicts.scenes(scenes)
         return buildList {
             add(
                 SettingItem.Row(
@@ -48,22 +50,28 @@ object SceneSettings {
             }
             scenes.forEach { scene ->
                 val full = scene.layout != null || scene.layoutId != null
-                add(
-                    SettingItem.Row(
-                        0,
-                        titleText = scene.name,
-                        subtitle = {
-                            scheduleLabel(context, scene)
-                                ?: if (full) {
-                                    context.getString(R.string.scene_full_layout)
-                                } else {
-                                    context.getString(R.string.scene_setting_count, scene.values.size)
-                                }
-                        },
-                        onClick = { showSceneMenu(context, viewModel, scene) },
-                        look = SettingItem.RowLook(icon = R.drawable.ic_menu_save)
+                val mine = SetupConflicts.involving(scene.id, conflicts)
+                val row = SettingItem.Row(
+                    0,
+                    titleText = scene.name,
+                    subtitle = {
+                        val base = scheduleLabel(context, scene)
+                            ?: if (full) {
+                                context.getString(R.string.scene_full_layout)
+                            } else {
+                                context.getString(R.string.scene_setting_count, scene.values.size)
+                            }
+                        if (mine.isEmpty()) base
+                        else base + "\n" + context.getString(R.string.setup_conflicts_row_hint, mine.size)
+                    },
+                    onClick = { showSceneMenu(context, viewModel, scene) },
+                    look = SettingItem.RowLook(
+                        icon = if (mine.isEmpty()) R.drawable.ic_menu_save else R.drawable.ic_settings_warn,
+                        warn = mine.isNotEmpty()
                     )
                 )
+                if (mine.isNotEmpty()) row.withWarn { SetupConflictUi.show(context, mine) }
+                add(row)
             }
             add(
                 SettingItem.Row(

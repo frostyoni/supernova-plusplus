@@ -1,0 +1,6 @@
+Contexts as their own settings page, setup conflict warnings, and a fuller README.
+
+- Contexts sit next to Scenes: create once for dock pages and widget stacks
+- Dock page on a context is optional; auto-turn stays under Dock
+- Warning icon when scenes or contexts overlap — tap for details, nothing auto-disabled
+- README capability map above “Try these”; scenes copy updated

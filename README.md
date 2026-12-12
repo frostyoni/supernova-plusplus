@@ -8,49 +8,6 @@ Supernova++ is an independent project derived from Supernova by Tanuj. It is not
 
 <!-- Screenshots: add a short strip here when ready. -->
 
-### Try these
-
-A few combinations that feel greater than their parts — steal freely:
-
-- **Pop-up widget + KWGT** — bind a KWGT (or any widget) to an app icon’s swipe. The icon stays clean; a swipe peeks the widget, resizable, with change/remove. Chef’s kiss.
-- **Drag widgets into a stack** — drop one widget onto another (source must be a single widget). One cell, swipe between them; Manage stack for reorder / front.
-- **Contextual dock + auto-surface stacks** — headphones page on Bluetooth; the music stack flips to the player you actually use in that six-hour band (or to a member linked to that rule).
-- **Media-playing dock page + Feed media card** — dock jumps to your listening tools when something is playing; the feed shows the session.
-- **Charging / calendar Scenes** — “Evening” when plugged in after 21:00; “Meeting” when the calendar keyword matches. Theme + transition pin optional.
-- **Scenes + bang macros** — `!work` applies your Work scene; `!photos` opens a Camera folder. Typed, local, in the backup.
-- **Folder swipe + nested folders** — tap opens the nest; swipe launches First / Second / Last without opening anything.
-- **Swipe-to-open folder + First member** — tap launches the daily driver; swipe opens the rest of the pack.
-- **Custom page transition packs + Scenes** — author a transition once, pin it into a scene, schedule the scene for evenings.
-- **Unlock motion + Cheap blur** — a soft cold-open after the keyguard, without paying for live blur on every frame.
-- **Liquid glass dock + per-surface styles** — real dock optics next to a folder/popup look you actually designed, not a single global theme wash.
-- **Folder glass + distinct subfolder look** — frosted parent window; nested card with its own border so depth still reads.
-- **Reachability + left-handed drawer** — grid drops a third for your thumb; drawer scrubber and alphabet sit on the left.
-- **Gesture-scrubbed timelines** — drag the drawer or folder open and scrub the custom motion yourself instead of watching it play.
-- **Private space gesture + folder look** — one gesture opens the Android 15+ private space in a card that matches your folder chrome.
-- **Search bangs + calculator / contacts** — `!calc 12*8` or `!c Alex` without leaving home; macros for the rest.
-- **Usage feed card + dock suggestions** — local launch counts on the feed; empty dock slots fill with recent apps (off by default).
-- **Saved themes + theme schedule** — OLED Pitch by night, Warm Paper by day, without rebuilding the home layout.
-- **Icon glass + themed icons** — frosted panes over monochrome (or auto-generated) layers for a quieter grid.
-- **Two-finger rotate → Apply scene** — a deliberate gesture for a big layout change, so a one-finger swipe never fires it by accident.
-
-## Install
-
-Download the latest APK from [Releases](https://github.com/frostyoni/supernova-plusplus/releases).
-
-- Package: `com.frostyoni.supernovaplusplus`
-- Current release: **v1.1.8.0**
-- Installs alongside upstream Supernova and older Supernova++ test builds
-- Coming from the legacy `com.abrah.supernova` package? Follow [docs/MIGRATION.md](docs/MIGRATION.md): export a backup, install the new app, then import it
-- Set Supernova++ as your default home app after installing; Android does not switch it automatically
-
-## Your data stays here
-
-Supernova++ has **no internet permission** and does not fetch RSS, run web bangs or contact an AI service. Web search and provider rows hand a URL to another app; that app may use its own network. Layouts, settings, backups, scenes and wallpapers stay in the app’s private storage on the phone.
-
-Optional permissions are requested only for the features that need them: notification access for badges and media, contacts for contact search, calendar for events, nearby devices for Bluetooth context, accessibility / device admin for screen locking, and private-space access for Android 15+ profiles. See [PRIVACY.md](PRIVACY.md).
-
----
-
 ## What it can do
 
 A capability map of the shipped launcher. For maturity notes and contributor detail, see [docs/FEATURES.md](docs/FEATURES.md).
@@ -76,12 +33,13 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 - Opacity, blur, radius, padding, behind-nav option
 - Overlay mode and auto-close; independent icon size and labels
 
-### Contextual dock
+### Contexts
 
-- Map dock pages to real-world **context rules**
-- Triggers: wired headphones, Bluetooth audio, a specific paired device, media playing, charging (cable / wireless / fast / slow), calendar keyword, time window
-- Rules can combine **multiple AND conditions**
-- Activation cues a glow and a side arrow; optional auto-turn Home to that page (off by default)
+- First-class **Contexts** (like Scenes): name a live situation once, reuse it
+- Conditions: wired headphones, Bluetooth audio, a specific paired device, media playing, charging (cable / wireless / fast / slow), calendar keyword, time window — combine with AND
+- **Dock** can turn to a page when a context is active (glow + arrow; optional auto-turn, off by default)
+- **Widget stacks** can auto-surface a member linked to a context
+- List order is priority (first match wins); overlapping setups show a warning you can open — nothing is auto-disabled
 - Permissions explained in settings; user override always kept
 
 ### App drawer
@@ -202,6 +160,49 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 - Android 15+ **Private space** as a gesture target / folder card (uses the folder look)
 - Wallpaper crop from files; pin shortcuts / widgets; apply icon pack intents
 - Folder and search glass / One UI Samsung blur where Android’s window blur is off — same controls, phone-appropriate path
+
+---
+
+### Try these
+
+A few combinations that feel greater than their parts — steal freely:
+
+- **Pop-up widget + KWGT** — bind a KWGT (or any widget) to an app icon’s swipe. The icon stays clean; a swipe peeks the widget, resizable, with change/remove. Chef’s kiss.
+- **Drag widgets into a stack** — drop one widget onto another (source must be a single widget). One cell, swipe between them; Manage stack for reorder / front.
+- **Contexts + dock + auto-surface stacks** — one “Headphones” context; the dock can turn to a page and a music stack can surface the player you use (or the member linked to that context).
+- **Media-playing context + Feed media card** — dock tools when something is playing; the feed shows the session.
+- **Charging / calendar Scenes** — “Evening” when plugged in after 21:00; “Meeting” when the calendar keyword matches. Theme + transition pin optional.
+- **Scenes + bang macros** — `!work` applies your Work scene; `!photos` opens a Camera folder. Typed, local, in the backup.
+- **Folder swipe + nested folders** — tap opens the nest; swipe launches First / Second / Last without opening anything.
+- **Swipe-to-open folder + First member** — tap launches the daily driver; swipe opens the rest of the pack.
+- **Custom page transition packs + Scenes** — author a transition once, pin it into a scene, schedule the scene for evenings.
+- **Unlock motion + Cheap blur** — a soft cold-open after the keyguard, without paying for live blur on every frame.
+- **Liquid glass dock + per-surface styles** — real dock optics next to a folder/popup look you actually designed, not a single global theme wash.
+- **Folder glass + distinct subfolder look** — frosted parent window; nested card with its own border so depth still reads.
+- **Reachability + left-handed drawer** — grid drops a third for your thumb; drawer scrubber and alphabet sit on the left.
+- **Gesture-scrubbed timelines** — drag the drawer or folder open and scrub the custom motion yourself instead of watching it play.
+- **Private space gesture + folder look** — one gesture opens the Android 15+ private space in a card that matches your folder chrome.
+- **Search bangs + calculator / contacts** — `!calc 12*8` or `!c Alex` without leaving home; macros for the rest.
+- **Usage feed card + dock suggestions** — local launch counts on the feed; empty dock slots fill with recent apps (off by default).
+- **Saved themes + theme schedule** — OLED Pitch by night, Warm Paper by day, without rebuilding the home layout.
+- **Icon glass + themed icons** — frosted panes over monochrome (or auto-generated) layers for a quieter grid.
+- **Two-finger rotate → Apply scene** — a deliberate gesture for a big layout change, so a one-finger swipe never fires it by accident.
+
+## Install
+
+Download the latest APK from [Releases](https://github.com/frostyoni/supernova-plusplus/releases).
+
+- Package: `com.frostyoni.supernovaplusplus`
+- Current release: **v1.1.8.0**
+- Installs alongside upstream Supernova and older Supernova++ test builds
+- Coming from the legacy `com.abrah.supernova` package? Follow [docs/MIGRATION.md](docs/MIGRATION.md): export a backup, install the new app, then import it
+- Set Supernova++ as your default home app after installing; Android does not switch it automatically
+
+## Your data stays here
+
+Supernova++ has **no internet permission** and does not fetch RSS, run web bangs or contact an AI service. Web search and provider rows hand a URL to another app; that app may use its own network. Layouts, settings, backups, scenes and wallpapers stay in the app’s private storage on the phone.
+
+Optional permissions are requested only for the features that need them: notification access for badges and media, contacts for contact search, calendar for events, nearby devices for Bluetooth context, accessibility / device admin for screen locking, and private-space access for Android 15+ profiles. See [PRIVACY.md](PRIVACY.md).
 
 ---
 

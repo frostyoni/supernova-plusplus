@@ -611,7 +611,7 @@ class SettingsAdapter(private val previews: PreviewController) : RecyclerView.Ad
                 binding.settingTitle.setText(item.title)
             }
             val density = binding.root.resources.displayMetrics.density
-            bindTile(item.look)
+            bindTile(item, item.look)
             bindEnd(item.look)
             val twoLines = bindValue(item, prefs)
             // Two lines get the taller row's padding: 64dp, as on the root list.
@@ -673,16 +673,36 @@ class SettingsAdapter(private val previews: PreviewController) : RecyclerView.Ad
             binding.groupRowChevron.visibility = if (shows) View.VISIBLE else View.INVISIBLE
         }
 
-        private fun bindTile(look: SettingItem.RowLook) {
-            binding.groupRowTile.visibility = if (look.icon != 0) View.VISIBLE else View.GONE
-            if (look.icon == 0) return
-            binding.groupRowIcon.setImageResource(look.icon)
+        private fun bindTile(item: SettingItem.Row, look: SettingItem.RowLook) {
+            val warnClick = item.onWarnClick
+            val icon = when {
+                warnClick != null -> R.drawable.ic_settings_warn
+                else -> look.icon
+            }
+            binding.groupRowTile.visibility = if (icon != 0) View.VISIBLE else View.GONE
+            if (icon == 0) {
+                binding.groupRowTile.setOnClickListener(null)
+                binding.groupRowTile.isClickable = false
+                return
+            }
+            binding.groupRowIcon.setImageResource(icon)
             val context = binding.root.context
+            val warn = look.warn || warnClick != null
             binding.groupRowTile.setBackgroundResource(
-                if (look.warn) R.drawable.bg_settings_tile_warn else R.drawable.bg_settings_tile
+                if (warn) R.drawable.bg_settings_tile_warn else R.drawable.bg_settings_tile
             )
             binding.groupRowIcon.imageTintList =
-                if (look.warn) ColorStateList.valueOf(context.getColor(R.color.settingsWarn)) else accentTint
+                if (warn) ColorStateList.valueOf(context.getColor(R.color.settingsWarn)) else accentTint
+            if (warnClick != null) {
+                binding.groupRowTile.isClickable = true
+                binding.groupRowTile.setOnClickListener {
+                    onTap(it)
+                    warnClick()
+                }
+            } else {
+                binding.groupRowTile.setOnClickListener(null)
+                binding.groupRowTile.isClickable = false
+            }
         }
 
         // The value on the right, with its swatch, or under the title when

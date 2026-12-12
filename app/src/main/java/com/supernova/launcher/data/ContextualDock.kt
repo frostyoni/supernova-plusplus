@@ -50,15 +50,18 @@ data class ContextCondition(
     val toMinute: Int = 0
 )
 
-// One context: the dock page it turns to, and the trigger(s) that turn it.
-// Rules are checked in list order and the first one that holds wins, so the
-// list order is the user's priority.
+// One context: conditions that make it active. List order is priority (first
+// match wins). An optional dock page is a consumer binding — contexts also
+// drive widget auto-surface without a page. name is shown in settings; blank
+// falls back to the condition labels.
 @Serializable
 data class ContextRule(
     val id: String,
-    val page: Int,
+    // null = no dock page (widgets / presence only). Older backups always had a page.
+    val page: Int? = null,
     val trigger: ContextTrigger,
     val enabled: Boolean = true,
+    val name: String = "",
     // AUDIO_DEVICE: the paired device; the address wins, the name is the fallback.
     val deviceAddress: String? = null,
     val deviceName: String? = null,
@@ -116,9 +119,15 @@ object ContextMatcher {
     // The charger power at which "fast" starts.
     const val FAST_WATTS = 15f
 
-    // The first enabled rule that holds and points at a page the dock has.
-    fun active(rules: List<ContextRule>, facts: ContextFacts, pages: Int): ContextRule? =
-        rules.firstOrNull { it.enabled && it.page in 0 until pages && matches(it, facts) }
+    // The first enabled context whose conditions hold (widgets, presence).
+    fun active(rules: List<ContextRule>, facts: ContextFacts): ContextRule? =
+        rules.firstOrNull { it.enabled && matches(it, facts) }
+
+    // Same as active, but only contexts that bind a dock page the dock has.
+    fun activeDock(rules: List<ContextRule>, facts: ContextFacts, pages: Int): ContextRule? =
+        rules.firstOrNull {
+            it.enabled && it.page != null && it.page in 0 until pages && matches(it, facts)
+        }
 
     fun matches(rule: ContextRule, facts: ContextFacts): Boolean =
         rule.allConditions().all { matchesCondition(it, facts) }

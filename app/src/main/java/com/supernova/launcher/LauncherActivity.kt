@@ -1841,7 +1841,7 @@ class LauncherActivity :
 
         override fun landed(page: Int) {
             // Swiping off a contextual page holds it until its trigger ends.
-            contextHeldOff = contextRule?.let { it.page != page } ?: false
+            contextHeldOff = contextRule?.let { it.page != null && it.page != page } ?: false
             if (viewModel.state.value.prefs.dockRememberPosition) viewModel.persistDockPage(page)
         }
     }
@@ -2382,15 +2382,15 @@ class LauncherActivity :
         val rule = contextRule ?: return 0
         val pages = viewModel.state.value.prefs.dockPages
         val autoTurn = com.supernova.launcher.data.ContextualDockStore.autoTurn(this)
-        return if (!contextHeldOff && rule.page < pages && autoTurn) rule.page else 0
+        val page = rule.page ?: return 0
+        return if (!contextHeldOff && page < pages && autoTurn) page else 0
     }
 
-    // Only runs while the launcher is started; with the feature off or no
-    // usable dock, any context left over from before is dropped.
+    // Contexts run for widgets even with a single dock page; dock cues still
+    // need pages > 1 and a page binding on the active context.
     private fun startContextualDock() {
-        val prefs = viewModel.state.value.prefs
-        if (com.supernova.launcher.data.ContextualDockStore.isEnabled(this) && prefs.dockEnabled && prefs.dockPages > 1) {
-            contextual.start(prefs.dockPages)
+        if (com.supernova.launcher.data.ContextualDockStore.isEnabled(this)) {
+            contextual.start(viewModel.state.value.prefs.dockPages)
         } else {
             contextual.stop()
             onContextChanged(null)
@@ -2412,15 +2412,19 @@ class LauncherActivity :
 
     // The page a context turns the dock to now, or null when it should not:
     // the dock can't show it, it is already there, or auto-turn is off.
-    private fun autoTurnTarget(rule: com.supernova.launcher.data.ContextRule?, prefs: LauncherPrefs): Int? =
-        rule?.takeIf {
-            contextPageUsable(it, prefs) && it.page != dockPage &&
+    private fun autoTurnTarget(rule: com.supernova.launcher.data.ContextRule?, prefs: LauncherPrefs): Int? {
+        val page = rule?.page ?: return null
+        return rule.takeIf {
+            contextPageUsable(it, prefs) && page != dockPage &&
                 com.supernova.launcher.data.ContextualDockStore.autoTurn(this)
         }?.page
+    }
 
     // Whether the dock has the context's page to show at all.
-    private fun contextPageUsable(rule: com.supernova.launcher.data.ContextRule, prefs: LauncherPrefs): Boolean =
-        prefs.dockEnabled && prefs.dockPages > 1 && rule.page < prefs.dockPages
+    private fun contextPageUsable(rule: com.supernova.launcher.data.ContextRule, prefs: LauncherPrefs): Boolean {
+        val page = rule.page ?: return false
+        return prefs.dockEnabled && prefs.dockPages > 1 && page < prefs.dockPages
+    }
 
     // The arrow shows while the context's page is off screen, on the side it
     // lies; the glow only pulses when the context starts and animations are on.
@@ -2429,17 +2433,18 @@ class LauncherActivity :
         val cue = contextCue
         cue.accent = dockAccent()
         val rule = contextRule?.takeIf { contextPageUsable(it, prefs) }
-        if (rule == null) {
+        val page = rule?.page
+        if (rule == null || page == null) {
             cue.showSide(0)
             cue.cancelPulse()
             return
         }
         cue.showSide(
-            if (rule.page == dockPage) {
+            if (page == dockPage) {
                 0
             } else {
                 val wrap = prefs.dockInfiniteScroll
-                com.supernova.launcher.ui.DockPages.sideToward(dockPage, rule.page, prefs.dockPages, wrap)
+                com.supernova.launcher.ui.DockPages.sideToward(dockPage, page, prefs.dockPages, wrap)
             }
         )
         if (pulse && Animations.enabled(prefs)) cue.pulse()

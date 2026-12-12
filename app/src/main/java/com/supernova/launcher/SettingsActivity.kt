@@ -3043,6 +3043,7 @@ class SettingsActivity : AppCompatActivity() {
             R.string.settings_section_feed to (R.drawable.ic_settings_feed to R.string.section_feed_subtitle),
             R.string.settings_section_folders to (R.drawable.ic_settings_folders to R.string.section_folders_subtitle),
             R.string.settings_section_scenes to (R.drawable.ic_settings_scenes to R.string.section_scenes_subtitle),
+            R.string.settings_section_contexts to (R.drawable.ic_settings_contexts to R.string.section_contexts_subtitle),
             R.string.settings_section_icons to (R.drawable.ic_settings_icons to R.string.section_icons_subtitle),
             R.string.gestures to (R.drawable.ic_settings_gestures to R.string.section_gestures_subtitle),
             R.string.settings_section_backup to (R.drawable.ic_settings_backup to R.string.section_backup_subtitle),

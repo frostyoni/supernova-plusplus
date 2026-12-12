@@ -129,7 +129,8 @@ class ContextualDockMonitor(
             minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE),
             day = isoDay(now)
         )
-        onActive(ContextMatcher.active(rules, facts, pages))
+        // Presence for widgets; dock page filtering happens in LauncherActivity.
+        onActive(ContextMatcher.active(rules, facts))
     }
 
     private fun outputs(): List<AudioOutput> {
