@@ -1,0 +1,1 @@
+Context names stay distinct from conditions; charging fast/slow warns when wattage is missing; dock can bind any page; deleting a context clears stack links.

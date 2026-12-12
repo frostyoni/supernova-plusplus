@@ -94,8 +94,26 @@ object SetupConflicts {
         if (sameFamily(higher.primaryCondition(), lower.primaryCondition())) {
             return "Similar primary triggers. List order decides: “${label(higher)}” wins when both match."
         }
+        // Cable/wireless vs fast/slow can all be true together (e.g. cable + 25 W).
+        if (chargingCanCoFire(chargingOf(higher), chargingOf(lower))) {
+            return "Charging conditions can be true at the same time. List order decides: “${label(higher)}” wins when both match."
+        }
         return null
     }
+
+    private fun chargingOf(rule: ContextRule): Set<ContextTrigger> =
+        rule.allConditions().map { it.trigger }.filter { it in CHARGING }.toSet()
+
+    // True when some plugged state can satisfy both charging sets (not cable↔wireless or fast↔slow).
+    private fun chargingCanCoFire(a: Set<ContextTrigger>, b: Set<ContextTrigger>): Boolean {
+        if (a.isEmpty() || b.isEmpty()) return false
+        if (exclusiveAcross(a, b, ContextTrigger.CHARGING_CABLE, ContextTrigger.CHARGING_WIRELESS)) return false
+        if (exclusiveAcross(a, b, ContextTrigger.CHARGING_FAST, ContextTrigger.CHARGING_SLOW)) return false
+        return true
+    }
+
+    private fun exclusiveAcross(a: Set<ContextTrigger>, b: Set<ContextTrigger>, x: ContextTrigger, y: ContextTrigger): Boolean =
+        (x in a && y in b) || (y in a && x in b)
 
     // Every condition in needle is present in haystack (order-insensitive).
     private fun covers(haystack: List<ContextCondition>, needle: List<ContextCondition>): Boolean =
@@ -119,4 +137,11 @@ object SetupConflicts {
         a.isEmpty() || b.isEmpty() || a.any { it in b }
 
     private fun norm(s: String?): String? = s?.trim()?.lowercase()?.ifEmpty { null }
+
+    private val CHARGING = setOf(
+        ContextTrigger.CHARGING_CABLE,
+        ContextTrigger.CHARGING_WIRELESS,
+        ContextTrigger.CHARGING_FAST,
+        ContextTrigger.CHARGING_SLOW
+    )
 }

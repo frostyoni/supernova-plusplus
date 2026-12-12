@@ -11,7 +11,6 @@ import android.media.AudioManager
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -153,24 +152,7 @@ class ContextualDockMonitor(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
 
-    private fun charger(): ChargerFacts? {
-        val status = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val plugged = status?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-        return if (status == null || plugged == 0) {
-            null
-        } else {
-            ChargerFacts(wireless = plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS, watts = chargerWatts(status))
-        }
-    }
-
-    // The charger's advertised maximum, in microamps and microvolts. The
-    // framework keys are hidden from the SDK; a phone that does not send them
-    // reads 0 and gets no power figure.
-    private fun chargerWatts(status: Intent): Float? {
-        val microAmps = status.getIntExtra(EXTRA_MAX_CHARGING_CURRENT, 0)
-        val microVolts = status.getIntExtra(EXTRA_MAX_CHARGING_VOLTAGE, 0)
-        return if (microAmps > 0 && microVolts > 0) microAmps.toFloat() * microVolts / WATTS_DIVISOR else null
-    }
+    private fun charger(): ChargerFacts? = com.supernova.launcher.data.ChargerProbe.peek(app)
 
     // Reads the calendar off the main thread, at most every few minutes, and
     // only for the keywords the rules use.
@@ -235,8 +217,5 @@ class ContextualDockMonitor(
     private companion object {
         const val TICK_MS = 60_000L
         const val CALENDAR_MS = 5 * 60_000L
-        const val WATTS_DIVISOR = 1_000_000_000_000f
-        const val EXTRA_MAX_CHARGING_CURRENT = "max_charging_current"
-        const val EXTRA_MAX_CHARGING_VOLTAGE = "max_charging_voltage"
     }
 }

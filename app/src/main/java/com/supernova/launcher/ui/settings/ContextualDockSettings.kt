@@ -25,6 +25,8 @@ import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.AppFormat
 import com.supernova.launcher.R
+import com.supernova.launcher.data.AutoSurfaceStore
+import com.supernova.launcher.data.ChargerProbe
 import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextNeed
 import com.supernova.launcher.data.ContextRule
@@ -49,6 +51,7 @@ object ContextualDockSettings {
     fun items(context: Context, viewModel: LauncherViewModel): List<SettingItem> {
         val rules = ContextualDockStore.rules(context)
         val conflicts = SetupConflicts.contexts(rules)
+        val dockPages = viewModel.state.value.prefs.dockPages.coerceAtLeast(1)
         val masterOff: (LauncherPrefs) -> Boolean = { !ContextualDockStore.isEnabled(context) }
         return buildList {
             add(
@@ -88,7 +91,10 @@ object ContextualDockSettings {
                         buildString {
                             append(conditions)
                             append(" · ")
-                            append(if (rule.enabled) ruleStatus(context, rule) else context.getString(R.string.contexts_disabled))
+                            append(
+                                if (rule.enabled) ruleStatus(context, rule, dockPages)
+                                else context.getString(R.string.contexts_disabled)
+                            )
                             if (mine.isNotEmpty()) {
                                 append('\n')
                                 append(context.getString(R.string.setup_conflicts_row_hint, mine.size))
@@ -115,24 +121,23 @@ object ContextualDockSettings {
         }
     }
 
-    // Dock page: auto-turn only; authoring lives under Contexts.
-    fun dockItems(context: Context): List<SettingItem> {
+    // Dock page: auto-turn + jump to Contexts authoring.
+    fun dockItems(context: Context, openContexts: () -> Unit): List<SettingItem> {
         val masterOff: (LauncherPrefs) -> Boolean = {
             !it.dockEnabled || !ContextualDockStore.isEnabled(context)
         }
         return listOf(
+            SettingItem.Row(
+                R.string.contexts_open_from_dock,
+                subtitle = { context.getString(R.string.contexts_open_from_dock_summary) },
+                onClick = openContexts
+            ).waitsOn(R.string.dock_enabled) { !it.dockEnabled },
             SettingItem.Toggle(
                 R.string.contextual_dock_auto_turn,
                 get = { ContextualDockStore.autoTurn(context) },
                 set = { ContextualDockStore.setAutoTurn(context, it) },
                 subtitle = R.string.contextual_dock_auto_turn_summary
-            ).waitsOn(R.string.settings_section_contexts, masterOff),
-            SettingItem.Row(
-                R.string.contexts_open_from_dock,
-                subtitle = { context.getString(R.string.contexts_open_from_dock_summary) },
-                onClick = {},
-                look = SettingItem.RowLook(end = 0, tappable = false)
-            ).waitsOn(R.string.dock_enabled) { !it.dockEnabled }
+            ).waitsOn(R.string.settings_section_contexts, masterOff)
         )
     }
 
@@ -186,24 +191,35 @@ object ContextualDockSettings {
         return context.getString(R.string.contexts_unnamed)
     }
 
-    private fun suggestedName(context: Context, rule: ContextRule): String =
-        rule.name.trim().ifEmpty {
-            rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
-        }
+    // Stack picker / link rows: append conditions when the name is blank or shared.
+    fun rulePickerLabel(context: Context, rule: ContextRule, among: List<ContextRule>): String {
+        val title = ruleTitle(context, rule)
+        val name = rule.name.trim()
+        val ambiguous = name.isEmpty() ||
+            among.count { it.name.trim().equals(name, ignoreCase = true) } > 1
+        if (!ambiguous) return title
+        val conditions = rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
+        return "$title · $conditions"
+    }
 
-    private fun ruleStatus(context: Context, rule: ContextRule): String {
+    private fun ruleStatus(context: Context, rule: ContextRule, dockPages: Int): String {
         val missing = rule.allConditions().firstNotNullOfOrNull { missing(context, it.trigger) }
-        val ready = if (missing != null) {
-            context.getString(R.string.contextual_dock_waiting, context.getString(missing.title))
-        } else {
-            context.getString(R.string.contextual_dock_ready)
+        val charger = ChargerProbe.peek(context)
+        val ready = when {
+            missing != null ->
+                context.getString(R.string.contextual_dock_waiting, context.getString(missing.title))
+            rule.allConditions().any { ChargerProbe.needsPowerReading(it.trigger) } &&
+                charger != null && charger.watts == null ->
+                context.getString(R.string.contexts_watts_unavailable)
+            else -> context.getString(R.string.contextual_dock_ready)
         }
-        val page = rule.page
-        return if (page == null) {
-            ready
-        } else {
-            context.getString(R.string.contextual_dock_rule_title, pageLabel(context, page), ready)
+        val page = rule.page ?: return ready
+        val pageBit = when {
+            page !in 0 until dockPages -> context.getString(R.string.contexts_page_missing)
+            dockPages <= 1 -> context.getString(R.string.contexts_dock_needs_pages)
+            else -> pageLabel(context, page)
         }
+        return context.getString(R.string.contextual_dock_rule_title, pageBit, ready)
     }
 
     private fun pageLabel(context: Context, page: Int): String {
@@ -340,7 +356,12 @@ object ContextualDockSettings {
             return
         }
         if (existing.name.isBlank()) {
-            askName(context, existing, required = true) { named ->
+            askName(
+                context,
+                existing,
+                required = true,
+                onCancel = { showRuleSummary(context, viewModel, existing) }
+            ) { named ->
                 save(context, named)
                 showRuleSummary(context, viewModel, named)
             }
@@ -349,20 +370,40 @@ object ContextualDockSettings {
         showRuleSummary(context, viewModel, existing)
     }
 
-    private fun askName(context: Context, rule: ContextRule, required: Boolean = true, then: (ContextRule) -> Unit) {
+    private fun askName(
+        context: Context,
+        rule: ContextRule,
+        required: Boolean = true,
+        onCancel: (() -> Unit)? = null,
+        then: (ContextRule) -> Unit
+    ) {
+        val conditions = rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
         val input = EditText(context).apply {
-            setText(suggestedName(context, rule))
+            // Prefill only a name the user already chose — never the condition text.
+            setText(rule.name.trim())
             hint = context.getString(R.string.contexts_name_hint)
             setSingleLine()
             setSelectAllOnFocus(true)
         }
+        var finished = false
         val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.contexts_name)
-            .setMessage(R.string.contexts_name_message)
+            .setMessage(context.getString(R.string.contexts_name_message, conditions))
             .setView(input)
             .setPositiveButton(R.string.ok, null)
-            .setNegativeButton(R.string.cancel, null)
+            .setNegativeButton(R.string.cancel) { _, _ ->
+                if (!finished) {
+                    finished = true
+                    onCancel?.invoke()
+                }
+            }
             .create()
+        dialog.setOnCancelListener {
+            if (!finished) {
+                finished = true
+                onCancel?.invoke()
+            }
+        }
         dialog.setOnShowListener {
             dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val typed = input.text?.toString().orEmpty().trim()
@@ -370,6 +411,7 @@ object ContextualDockSettings {
                     Toast.makeText(context, R.string.contexts_name_required, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
+                finished = true
                 dialog.dismiss()
                 then(rule.copy(name = typed))
             }
@@ -437,7 +479,7 @@ object ContextualDockSettings {
             .setTitle(R.string.contextual_dock_edit_title)
             .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
             .setNeutralButton(R.string.contextual_dock_delete) { _, _ ->
-                ContextualDockStore.saveRules(context, ContextualDockStore.rules(context).filterNot { it.id == rule.id })
+                deleteRule(context, rule.id)
             }
             .setPositiveButton(R.string.ok, null)
             .show()
@@ -498,8 +540,27 @@ object ContextualDockSettings {
             ContextTrigger.AUDIO_DEVICE -> pickDevice(context, draft, finish)
             ContextTrigger.CALENDAR_KEYWORD -> askKeyword(context, draft, finish)
             ContextTrigger.TIME_WINDOW -> askDays(context, draft, finish)
+            ContextTrigger.CHARGING_FAST, ContextTrigger.CHARGING_SLOW -> warnWatts(context) {
+                finish(draft)
+            }
             else -> finish(draft)
         }
+    }
+
+    // Fast/slow need the battery wattage extras; many phones never send them.
+    private fun warnWatts(context: Context, then: () -> Unit) {
+        val plugged = ChargerProbe.peek(context)
+        val body = when {
+            plugged != null && plugged.watts == null ->
+                context.getString(R.string.contexts_watts_needed_now)
+            else -> context.getString(R.string.contexts_watts_needed)
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.contexts_watts_title)
+            .setMessage(body)
+            .setPositiveButton(R.string.ok) { _, _ -> then() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     @SuppressLint("MissingPermission")
@@ -627,13 +688,11 @@ object ContextualDockSettings {
         val pages = viewModel.state.value.prefs.dockPages.coerceAtLeast(1)
         val labels = buildList {
             add(context.getString(R.string.contexts_no_dock_page))
-            if (pages >= 2) {
-                for (i in 0 until pages) add(pageLabel(context, i))
-            }
+            for (i in 0 until pages) add(pageLabel(context, i))
         }.toTypedArray()
         val selected = when (val page = draft.page) {
             null -> 0
-            else -> if (pages >= 2) (page + 1).coerceIn(1, labels.lastIndex) else 0
+            else -> (page + 1).coerceIn(1, labels.lastIndex)
         }
         val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.contexts_dock_binding)
@@ -644,7 +703,7 @@ object ContextualDockSettings {
             .setNegativeButton(R.string.cancel, null)
         if (existing != null) {
             dialog.setNeutralButton(R.string.contextual_dock_delete) { _, _ ->
-                ContextualDockStore.saveRules(context, ContextualDockStore.rules(context).filterNot { it.id == existing.id })
+                deleteRule(context, existing.id)
             }
         }
         dialog.show()
@@ -658,6 +717,18 @@ object ContextualDockSettings {
             rules + rule
         }
         ContextualDockStore.saveRules(context, next)
+        val name = rule.name.trim()
+        if (name.isNotEmpty() && next.count { it.name.trim().equals(name, ignoreCase = true) } > 1) {
+            Toast.makeText(context, R.string.contexts_name_duplicate, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun deleteRule(context: Context, id: String) {
+        ContextualDockStore.saveRules(
+            context,
+            ContextualDockStore.rules(context).filterNot { it.id == id }
+        )
+        AutoSurfaceStore.unlinkRule(context, id)
     }
 
     private fun update(context: Context, id: String, change: (ContextRule) -> ContextRule) {

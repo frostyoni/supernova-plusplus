@@ -55,6 +55,12 @@ object AutoSurfaceStore {
         prefs(context).edit().putString(KEY_LINKS, json.encodeToString(linkMap, next)).apply()
     }
 
+    // Drop every stack link that pointed at a deleted context.
+    fun unlinkRule(context: Context, ruleId: String) {
+        val next = links(context).filterValues { it != ruleId }
+        prefs(context).edit().putString(KEY_LINKS, json.encodeToString(linkMap, next)).apply()
+    }
+
     // The member to bring forward for a stack now, or null when the front stays.
     // Records the pick, so the same moment brings the member forward only once.
     fun pickFront(context: Context, item: LauncherItem, ruleId: String?, hour: Int): Int? {

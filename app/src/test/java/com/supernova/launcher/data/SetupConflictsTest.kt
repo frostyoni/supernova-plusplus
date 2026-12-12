@@ -37,4 +37,27 @@ class SetupConflictsTest {
         val hits = SetupConflicts.contexts(listOf(higher, lower))
         assertEquals(1, hits.size)
     }
+
+    @Test
+    fun cableAndFastChargingCanCoFire() {
+        val cable = ContextRule(id = "c", page = null, trigger = ContextTrigger.CHARGING_CABLE, name = "Desk")
+        val fast = ContextRule(id = "f", page = null, trigger = ContextTrigger.CHARGING_FAST, name = "Fast")
+        val hits = SetupConflicts.contexts(listOf(cable, fast))
+        assertEquals(1, hits.size)
+        assertTrue(hits.single().detail.contains("Charging"))
+    }
+
+    @Test
+    fun cableAndWirelessDoNotConflict() {
+        val cable = ContextRule(id = "c", page = null, trigger = ContextTrigger.CHARGING_CABLE, name = "Cable")
+        val wireless = ContextRule(id = "w", page = null, trigger = ContextTrigger.CHARGING_WIRELESS, name = "Pad")
+        assertTrue(SetupConflicts.contexts(listOf(cable, wireless)).isEmpty())
+    }
+
+    @Test
+    fun fastAndSlowDoNotConflict() {
+        val fast = ContextRule(id = "f", page = null, trigger = ContextTrigger.CHARGING_FAST, name = "Fast")
+        val slow = ContextRule(id = "s", page = null, trigger = ContextTrigger.CHARGING_SLOW, name = "Slow")
+        assertTrue(SetupConflicts.contexts(listOf(fast, slow)).isEmpty())
+    }
 }

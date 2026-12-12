@@ -165,7 +165,10 @@ class StackManageSheet private constructor(
         val ruleId = AutoSurfaceStore.link(context, surfaceKey(member))
         val rule = ContextualDockStore.rules(context).firstOrNull { it.id == ruleId }
             ?: return context.getString(R.string.auto_surface_link_none)
-        return context.getString(R.string.auto_surface_link, ContextualDockSettings.ruleTitle(context, rule))
+        return context.getString(
+            R.string.auto_surface_link,
+            ContextualDockSettings.rulePickerLabel(context, rule, ContextualDockStore.rules(context))
+        )
     }
 
     // Pick the contextual rule this member comes forward for; it applies at once.
@@ -181,7 +184,7 @@ class StackManageSheet private constructor(
             return
         }
         val labels = (listOf(context.getString(R.string.auto_surface_never)) +
-            rules.map { ContextualDockSettings.ruleTitle(context, it) }).toTypedArray()
+            rules.map { ContextualDockSettings.rulePickerLabel(context, it, rules) }).toTypedArray()
         val checked = rules.indexOfFirst { it.id == AutoSurfaceStore.link(context, key) } + 1
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.auto_surface_pick_title)

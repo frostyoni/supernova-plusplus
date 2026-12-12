@@ -1,5 +1,9 @@
 package com.supernova.launcher.data
 
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -52,8 +56,8 @@ data class ContextCondition(
 
 // One context: conditions that make it active. List order is priority (first
 // match wins). An optional dock page is a consumer binding — contexts also
-// drive widget auto-surface without a page. name is shown in settings; blank
-// falls back to the condition labels.
+// drive widget auto-surface without a page. name is required in settings;
+// blank only appears from older backups until the user names it.
 @Serializable
 data class ContextRule(
     val id: String,
@@ -103,6 +107,36 @@ data class AudioOutput(val kind: OutputKind, val address: String, val name: Stri
 // A charger, as the battery reports it. watts is the charger's advertised
 // maximum, or null when the phone does not report one.
 data class ChargerFacts(val wireless: Boolean, val watts: Float?)
+
+// Sticky battery broadcast shared by the monitor and settings (fast/slow need watts).
+object ChargerProbe {
+    private const val WATTS_DIVISOR = 1_000_000_000_000f
+    private const val EXTRA_MAX_CHARGING_CURRENT = "max_charging_current"
+    private const val EXTRA_MAX_CHARGING_VOLTAGE = "max_charging_voltage"
+
+    fun peek(context: Context): ChargerFacts? {
+        val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+        val plugged = status.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        if (plugged == 0) return null
+        return ChargerFacts(
+            wireless = plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS,
+            watts = wattsFrom(status)
+        )
+    }
+
+    fun wattsFrom(status: Intent): Float? {
+        val microAmps = status.getIntExtra(EXTRA_MAX_CHARGING_CURRENT, 0)
+        val microVolts = status.getIntExtra(EXTRA_MAX_CHARGING_VOLTAGE, 0)
+        return if (microAmps > 0 && microVolts > 0) {
+            microAmps.toFloat() * microVolts / WATTS_DIVISOR
+        } else {
+            null
+        }
+    }
+
+    fun needsPowerReading(trigger: ContextTrigger): Boolean =
+        trigger == ContextTrigger.CHARGING_FAST || trigger == ContextTrigger.CHARGING_SLOW
+}
 
 // What the phone looks like at one moment, gathered by ContextualDockMonitor.
 data class ContextFacts(
