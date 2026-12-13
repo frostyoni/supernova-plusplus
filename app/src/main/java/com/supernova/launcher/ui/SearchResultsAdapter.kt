@@ -81,6 +81,8 @@ class SearchResultsAdapter(
         data class Result(val result: SearchResult) : Row
         data class Header(@StringRes val title: Int) : Row
         data class Frequent(val apps: List<LaunchableApp>) : Row
+        // The WINDOW card's tabs: the picked one and its apps.
+        data class AppTabs(val tab: SearchAppTab, val apps: List<LaunchableApp>) : Row
         data class Shortcuts(val pills: List<SuggestedShortcuts.Pill>) : Row
         // Tiles, each app carrying the ranges to embolden.
         data class AppGrid(val apps: List<SearchResult.App>) : Row
@@ -148,6 +150,7 @@ class SearchResultsAdapter(
     private fun rowKey(row: Row): String = when (row) {
         is Row.Header -> "header/${row.title}"
         is Row.Frequent -> "frequent"
+        is Row.AppTabs -> "app-tabs"
         is Row.Shortcuts -> "suggested"
         is Row.AppGrid -> "grid"
         is Row.Top -> "top"
@@ -174,6 +177,9 @@ class SearchResultsAdapter(
         cardColor = cardSurface
         cardTextColor = cardText
     }
+
+    // A tab over the WINDOW card's apps picked (#590).
+    var onAppTab: (SearchAppTab) -> Unit = {}
 
     // False for the app drawer's list: a query matching nothing there goes
     // straight to "Search with".
@@ -230,7 +236,9 @@ class SearchResultsAdapter(
         prefs: LauncherPrefs,
         shortcuts: List<SuggestedShortcuts.Pill>,
         frequentApps: List<LaunchableApp>,
-        recents: List<String> = emptyList()
+        recents: List<String> = emptyList(),
+        // The WINDOW card's tabs, in place of the frequent row; null for none.
+        appTab: SearchAppTab? = null
     ) {
         this.prefs = prefs
         rows.clear()
@@ -239,7 +247,11 @@ class SearchResultsAdapter(
             recents.mapTo(rows) { Row.Recent(it) }
         }
         if (shortcuts.isNotEmpty()) rows.add(Row.Shortcuts(shortcuts))
-        if (frequentApps.isNotEmpty()) rows.add(Row.Frequent(frequentApps))
+        if (appTab != null) {
+            rows.add(Row.AppTabs(appTab, frequentApps))
+        } else if (frequentApps.isNotEmpty()) {
+            rows.add(Row.Frequent(frequentApps))
+        }
         notifyRowsChanged()
     }
 
@@ -248,6 +260,7 @@ class SearchResultsAdapter(
     override fun getItemViewType(position: Int): Int = when (val row = rows[position]) {
         is Row.Header -> TYPE_HEADER
         is Row.Frequent -> TYPE_FREQUENT
+        is Row.AppTabs -> TYPE_APP_TABS
         is Row.Shortcuts -> TYPE_SHORTCUTS
         is Row.AppGrid -> TYPE_GRID
         is Row.Top -> TYPE_TOP
@@ -285,6 +298,7 @@ class SearchResultsAdapter(
             }) as FlowLayout)
             TYPE_PROVIDER_ICONS -> ProviderIconsHolder(fullWidth(FrequentAppsRowView(parent.context)) as FrequentAppsRowView)
             TYPE_FREQUENT -> FrequentHolder(fullWidth(FrequentAppsRowView(parent.context)) as FrequentAppsRowView)
+            TYPE_APP_TABS -> AppTabsHolder(fullWidth(SearchAppTabsView(parent.context)) as SearchAppTabsView)
             else -> RowHolder(ItemSearchRowBinding.inflate(inflater, parent, false))
         }
     }
@@ -293,6 +307,7 @@ class SearchResultsAdapter(
         when (val row = rows[position]) {
             is Row.Header -> (holder as HeaderHolder).bind(row.title)
             is Row.Frequent -> (holder as FrequentHolder).bind(row.apps)
+            is Row.AppTabs -> (holder as AppTabsHolder).bind(row)
             is Row.Shortcuts -> (holder as ShortcutsHolder).bind(row.pills)
             is Row.ProviderIcons -> (holder as ProviderIconsHolder).bind(row.query)
             Row.RecentHeader -> (holder as RecentHeaderHolder).bind()
@@ -738,18 +753,26 @@ class SearchResultsAdapter(
         private val view: FrequentAppsRowView
     ) : RecyclerView.ViewHolder(view) {
         fun bind(apps: List<LaunchableApp>) {
-            view.bindLabeled(
-                apps.map { app ->
-                    FrequentAppsRowView.Entry(
-                        app.label, iconFor(app),
-                        onLongPress = { anchor -> callbacks.onAppLongPress(anchor, app) }
-                    ) { anchor ->
-                        callbacks.onFrequentApp(anchor, app)
-                    }
-                },
-                textColor, columns, sidePaddingDp = gridSideDp()
-            )
+            view.bindLabeled(apps.map(::appEntry), textColor, columns, sidePaddingDp = gridSideDp())
         }
+    }
+
+    // The WINDOW card's tabs and the picked tab's two rows.
+    private inner class AppTabsHolder(
+        private val view: SearchAppTabsView
+    ) : RecyclerView.ViewHolder(view) {
+        fun bind(row: Row.AppTabs) {
+            view.onPick = { onAppTab(it) }
+            view.bind(row.tab, row.apps.map(::appEntry), columns, textColor, accentColor, gridSideDp())
+        }
+    }
+
+    // An app's cell in those rows: a tap opens it, a long-press is its menu.
+    private fun appEntry(app: LaunchableApp) = FrequentAppsRowView.Entry(
+        app.label, iconFor(app),
+        onLongPress = { anchor -> callbacks.onAppLongPress(anchor, app) }
+    ) { anchor ->
+        callbacks.onFrequentApp(anchor, app)
     }
 
     // The app grid's sides, and the frequent row's that lines up with it.
@@ -768,6 +791,7 @@ class SearchResultsAdapter(
         const val TYPE_GRID = 8
         const val TYPE_SHORTCUTS = 9
         const val TYPE_RECENT_HEADER = 11
+        const val TYPE_APP_TABS = 12
         // The calculator's expression, a step back from its result.
         const val CALC_EXPRESSION_ALPHA = 0xB3
         private const val APP_NAME_ALPHA = 0xB3
