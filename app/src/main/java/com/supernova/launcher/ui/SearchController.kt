@@ -175,7 +175,9 @@ class SearchController(
     private var recentQueries: List<String> = emptyList()
 
     // The WINDOW card's picked tab (#590).
-    private val appTab = SearchAppTabs.Choice(scope, viewModel)
+    private val appTab = SearchAppTabs.Choice(scope, viewModel) {
+        if (isOpen && overlay?.searchInput?.text.isNullOrBlank()) showZeroState()
+    }
 
     // Not while the keyboard is in private mode: nothing typed is kept then.
     private fun rememberQuery(query: String) {

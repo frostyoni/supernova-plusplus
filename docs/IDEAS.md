@@ -70,3 +70,6 @@ Packaging and extending the existing chip language — Feel packs, drawer open t
 - Full Lightning 2D canvas.
 - Drag-widget-onto-widget stacking beyond current stacks.
 - Anything needing location, usage-stats, network, or camera.
+- FolderParts spring-open touch (`FolderPopup.onFolderTouched` / upstream #401):
+  the hook is wired but still a no-op; needs the FolderParts motion path, not a
+  stub fill-in.

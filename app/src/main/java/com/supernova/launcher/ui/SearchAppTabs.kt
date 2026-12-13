@@ -21,13 +21,24 @@ object SearchAppTabs {
     const val ROWS = 2
 
     // The picked tab, kept device-local across opens and restarts; read
-    // once, before the first open.
-    class Choice(scope: CoroutineScope, private val viewModel: LauncherViewModel) {
+    // once, before the first open. [onLoaded] runs if the store had a
+    // different tab than the default, so an already-open empty window
+    // redraws instead of flashing Recent until the next open.
+    class Choice(
+        scope: CoroutineScope,
+        private val viewModel: LauncherViewModel,
+        private val onLoaded: () -> Unit = {}
+    ) {
         var tab = SearchAppTab.RECENT
             private set
 
         init {
-            scope.launch { tab = viewModel.searchAppTab() }
+            scope.launch {
+                val loaded = viewModel.searchAppTab()
+                if (loaded == tab) return@launch
+                tab = loaded
+                onLoaded()
+            }
         }
 
         fun pick(picked: SearchAppTab) {

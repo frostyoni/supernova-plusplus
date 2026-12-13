@@ -154,7 +154,7 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 ### Accessibility & polish
 
 - TalkBack: icon name first (folders say “folder”), badge counts, drawer/folder/page announcements, long-press menu takes focus
-- Move item / Edit / App info / Remove / Uninstall as accessibility actions; Move opens a spoken placement layer
+- Move item / Edit / App info / Remove (and drawer Uninstall when that menu row is on) as accessibility actions; Move opens a spoken placement layer
 - Long-press badge notifications: swipe through the queue (lines refill from unread), not only the two on screen
 - Undo bars take over in place when another removal happens (no flash with animations off)
 

@@ -282,10 +282,10 @@ several paths need TalkBack, root, or Tasker to exercise on device.
   the newest readable one.
 - **TalkBack pack** — *stable*. Name-first descriptions with badge counts; menu
   focus on open; drawer/folder/page announcements; Edit / App info / Remove /
-  Uninstall / Move item actions; Move opens a spoken placement layer
-  (`PlacementSpots` + `FolderNesting.canNest`). Nested-folder spring-open touch
-  feedback (`FolderPopup.onFolderTouched`) is still a no-op stub — FolderParts
-  #401 was not ported.
+  Move item on home and dock; drawer Uninstall when that popup row is on; Move
+  opens a spoken placement layer (`PlacementSpots` + `FolderNesting.canNest`).
+  Nested-folder spring-open touch feedback (`FolderPopup.onFolderTouched`) is
+  still a no-op stub — FolderParts #401 was not ported.
 
 ## Correctness and hardening
 
