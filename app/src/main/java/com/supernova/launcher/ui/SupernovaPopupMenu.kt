@@ -260,6 +260,7 @@ class SupernovaPopupMenu(
 
     private var lastGroup: Group? = null
     private var rowCount = 0
+    private var rowChosen = false
 
     val hasRows: Boolean get() = rowCount > 0
 
@@ -652,7 +653,7 @@ class SupernovaPopupMenu(
         icon: MenuIcon,
         sub: Boolean,
         onClick: () -> Unit
-    ): View {
+    ): LinearLayout {
         val iconView = MenuIcon.view(context, icon, textColor)
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
