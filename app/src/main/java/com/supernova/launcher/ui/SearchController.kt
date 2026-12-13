@@ -345,12 +345,15 @@ class SearchController(
         binding.searchBackdrop.setOnClickListener { hide() }
 
         // The window is adjustNothing and edge-to-edge, so the panel pads
-        // itself out of the system bars. WINDOW mode already starts below the
-        // status bar (its top margin clears it), so padding by the inset
-        // again left a status bar's worth of empty plate above the field.
-        // Its card is sized by the list instead of the screen: the list is
-        // capped where the keyboard (or the card's own bottom gap) begins and
-        // scrolls within it, so a short list leaves a short card.
+        // itself out of the system bars. The keyboard overlaps the panel, but
+        // the results pad past it, so their last rows scroll up above it: a
+        // list that nearly fits couldn't be dragged otherwise (#284, #594).
+        // WINDOW mode already starts below the status bar (its top margin
+        // clears it), so padding by the inset again left a status bar's worth
+        // of empty plate above the field. Its card is sized by the list
+        // instead of the screen: the list is capped where the keyboard (or the
+        // card's own bottom gap) begins and scrolls within it, so a short list
+        // leaves a short card.
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -406,18 +409,11 @@ class SearchController(
         )
         overlaySurface = surface
 
-        // A finger drag on the results takes the keyboard down, as in the
-        // drawer, so the whole list can be read.
-        ui.searchResults.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(rv: androidx.recyclerview.widget.RecyclerView, newState: Int) {
-                if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING &&
-                    ui.searchInput.hasFocus()
-                ) {
-                    ui.searchInput.clearFocus()
-                    imm()?.hideSoftInputFromWindow(ui.searchInput.windowToken, 0)
-                }
-            }
-        })
+        // A drag on the results scrolls them and leaves the keyboard up, as
+        // the reference launcher's search does, so the rows past the
+        // keyboard's top (the Search with engines last) are reached while
+        // typing. Taking the keyboard down on a drag left them out of reach
+        // until it was gone, and grew the card under the finger (#594).
 
         ui.searchInput.doAfterTextChanged { text ->
             if (suppressQueryEvents) return@doAfterTextChanged

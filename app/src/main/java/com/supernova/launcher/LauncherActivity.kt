@@ -90,6 +90,7 @@ import com.supernova.launcher.gesture.GestureDefaults
 import com.supernova.launcher.gesture.HomeButtonAction
 import com.supernova.launcher.gesture.HomeGestureDetector
 import com.google.android.material.snackbar.Snackbar
+import com.supernova.launcher.notification.NotificationPreview
 import com.supernova.launcher.notification.SupernovaNotificationListener
 import com.supernova.launcher.ui.Animations
 import com.supernova.launcher.ui.AppEditSheet
@@ -420,9 +421,9 @@ class LauncherActivity :
     // count, the pager goes to `page`, where what was in view now is.
     private class PageAfterRemoval(val pageCount: Int, val page: Int)
     private var pendingPageAfterRemoval: PageAfterRemoval? = null
-    // A removal's Undo is waiting: empty pages stay until it goes, so the
-    // item it would put back still has its page to go back to.
-    private var undoSnackbar: Snackbar? = null
+    // A removal's Undo is waiting while it is up: empty pages stay until it
+    // goes, so the item it would put back still has its page to go back to.
+    private val undoBar = com.supernova.launcher.ui.UndoBar()
     // Transient dock hide from the TOGGLE_DOCK action; mirrors dockAutoClosed
     // (visibility only, reserved margins stay), never persisted.
     private var dockToggledOff = false
@@ -1012,10 +1013,14 @@ class LauncherActivity :
         }
         lifecycleScope.launch {
             if (!viewModel.onboardingDone()) {
-                val predates = viewModel.hasModelItems() && !viewModel.defaultLayoutSeeded()
+                val hasItems = viewModel.hasModelItems()
+                val predates = hasItems && !viewModel.defaultLayoutSeeded()
                 if (predates || viewModel.homePromptShown()) {
                     viewModel.markOnboardingDone()
                 } else {
+                    // A run left unfinished opening again: for a report that
+                    // the Welcome page came back (#583).
+                    if (hasItems) Diagnostics.note("first run", "Opened again over a home screen in use")
                     startActivity(
                         Intent(this@LauncherActivity, com.supernova.launcher.onboarding.OnboardingActivity::class.java)
                     )
@@ -1831,8 +1836,9 @@ class LauncherActivity :
             get() = com.supernova.launcher.ui.DockPageDrag.flingVelocity(
                 android.view.ViewConfiguration.get(this@LauncherActivity), resources.displayMetrics.density
             )
+        // A page is the background's width apart from the next (DockSlide).
         override val travel: Float
-            get() = binding.dockBar.run { width - paddingLeft - paddingRight }.toFloat()
+            get() = binding.dockBar.width.toFloat()
 
         override fun showDockPage(page: Int) {
             this@LauncherActivity.dockPage = page
@@ -3526,6 +3532,8 @@ class LauncherActivity :
         }
         // On, it takes the background's place, in its colour and corners.
         if (blurPx > 0) dockBlur.set(blurPx, resolvedDock.surface, dockRadii)
+        // A moving page is held inside the background, corners and all.
+        binding.dockBar.corners = if (prefs.dockBgStyle == DockBgStyle.NONE) FloatArray(dockRadii.size) else dockRadii
     }
 
     // The dock's blur radius in px: none without a background, behind an
@@ -4209,18 +4217,31 @@ class LauncherActivity :
     }
 
     // Up to two notification lines on top of the popup, gated by the pref and
-    // by notification access (previews are empty without the listener).
+    // by notification access (previews are empty without the listener). A
+    // swiped line's place goes to the app's next notification, read fresh so
+    // one cleared or posted meanwhile is skipped or shown.
     private fun addNotificationRows(menu: SupernovaPopupMenu, packageName: String?, userSerial: Long) {
         packageName ?: return
         if (!viewModel.state.value.prefs.popupNotifications) return
         val user = viewModel.appCatalog().userForSerial(userSerial) ?: Process.myUserHandle()
-        SupernovaNotificationListener.previewsFor(packageName, user.hashCode()).forEach { preview ->
+        val shown = HashSet<String>()
+        fun lineOf(preview: NotificationPreview): SupernovaPopupMenu.NotificationLine {
+            shown += preview.key
             // A swipe clears it, unless the app made it one the shade won't.
             val clear: (() -> Unit)? = preview.clearKey?.let { key -> { SupernovaNotificationListener.clear(key) } }
-            menu.addNotification(preview.title, preview.text, clear) {
+            return SupernovaPopupMenu.NotificationLine(preview.title, preview.text, clear) {
                 // The app's own tap intent; a stale one just no-ops.
                 runLogged("open notification") { preview.contentIntent?.let(PendingStarts::send) }
             }
+        }
+        SupernovaNotificationListener.previewsFor(packageName, user.hashCode())
+            .take(SupernovaNotificationListener.PREVIEWS_SHOWN)
+            .map(::lineOf)
+            .forEach { menu.addNotification(it.title, it.text, it.onSwipeAway, it.onClick) }
+        menu.nextNotification = {
+            SupernovaNotificationListener.previewsFor(packageName, user.hashCode())
+                .firstOrNull { it.key !in shown }
+                ?.let(::lineOf)
         }
     }
 
@@ -4874,9 +4895,8 @@ class LauncherActivity :
             return
         }
         val host = window ?: binding.root
-        val snackbar = Snackbar
-            .make(host, R.string.item_removed, UNDO_DURATION_MS)
-            .setAction(R.string.undo) {
+        val undo = com.supernova.launcher.ui.UndoBar.Entry(
+            onUndo = {
                 val before = viewModel.state.value.model
                 if (dissolved != null) {
                     viewModel.restoreFolder(dissolved)
@@ -4884,24 +4904,23 @@ class LauncherActivity :
                     viewModel.restoreItems(listOf(item) + members)
                     onUndo?.invoke(before)
                 }
+            },
+            onEnd = { event, last -> removalEnded(item, event, last) }
+        )
+        undoBar.show(host, getString(R.string.item_removed), UNDO_DURATION_MS, undo) { bar ->
+            if (host === binding.root && binding.dockBar.visibility == View.VISIBLE) {
+                bar.anchorView = binding.dockBar
             }
-        if (host === binding.root && binding.dockBar.visibility == View.VISIBLE) {
-            snackbar.anchorView = binding.dockBar
         }
-        snackbar.addCallback(object : Snackbar.Callback() {
-            override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
-                // Before the check below: a bar replaced by the next removal's
-                // is final too.
-                if ((widget || popupWidget != null) && event != DISMISS_EVENT_ACTION) {
-                    widgets.releaseWidget(item)
-                }
-                if (undoSnackbar !== transientBottomBar) return
-                undoSnackbar = null
-                if (event != DISMISS_EVENT_ACTION) removeEmptyPages(emptied = item.desktopPage())
-            }
-        })
-        undoSnackbar = snackbar
-        snackbar.show()
+    }
+
+    // A removal's bar went, or the next removal took it over: unless Undo
+    // put the item back, that removal is final now (a widget's host id goes
+    // with it). Empty pages wait for the bar's last removal.
+    private fun removalEnded(item: LauncherItem, event: Int, last: Boolean) {
+        if (event == Snackbar.Callback.DISMISS_EVENT_ACTION) return
+        if (item.itemType == ItemType.WIDGET || item.popupWidget != null) widgets.releaseWidget(item)
+        if (last) removeEmptyPages(emptied = item.desktopPage())
     }
 
     // A folder's Sort rewrites its stored order, so the order it had stays an
@@ -5013,31 +5032,29 @@ class LauncherActivity :
                 releasedPopups(removed).forEach(widgets::releaseWidget)
                 return@removePageWithItems
             }
-            val snackbar = Snackbar.make(binding.root, R.string.page_removed, UNDO_DURATION_MS)
-                .setAction(R.string.undo) {
+            val undo = com.supernova.launcher.ui.UndoBar.Entry(
+                onUndo = {
                     viewModel.restorePage(removed)
                     clearPagePreviews()
                     followRemovedPages(count, removed.page)
                     onUndo()
-                }
-            // Over the Desktop previews scrim, so Undo isn't a tap on the scrim.
-            if (desktopPreviews.isShowing) snackbar.view.elevation = dp(OVER_PREVIEWS_ELEVATION_DP)
-            // In edit mode, over the peeking Widgets sheet rather than under it.
-            when {
-                ::editMode.isInitialized && editMode.isOpen -> snackbar.anchorView = binding.editWidgetSheet
-                binding.dockBar.isVisible -> snackbar.anchorView = binding.dockBar
-            }
-            snackbar.addCallback(object : Snackbar.Callback() {
-                override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
-                    if (event != DISMISS_EVENT_ACTION) {
+                },
+                onEnd = { event, _ ->
+                    if (event != Snackbar.Callback.DISMISS_EVENT_ACTION) {
                         removed.widgets.forEach(widgets::releaseWidget)
                         releasedPopups(removed).forEach(widgets::releaseWidget)
                     }
-                    if (undoSnackbar === transientBottomBar) undoSnackbar = null
                 }
-            })
-            undoSnackbar = snackbar
-            snackbar.show()
+            )
+            undoBar.show(binding.root, getString(R.string.page_removed), UNDO_DURATION_MS, undo) { bar ->
+                // Over the Desktop previews scrim, so Undo isn't a tap on the scrim.
+                if (desktopPreviews.isShowing) bar.view.elevation = dp(OVER_PREVIEWS_ELEVATION_DP)
+                // In edit mode, over the peeking Widgets sheet rather than under it.
+                when {
+                    ::editMode.isInitialized && editMode.isOpen -> bar.anchorView = binding.editWidgetSheet
+                    binding.dockBar.isVisible -> bar.anchorView = binding.dockBar
+                }
+            }
         }
     }
 
@@ -5053,19 +5070,16 @@ class LauncherActivity :
         } else {
             resources.getQuantityString(R.plurals.moved_to_drawer_left_behind, move.leftBehind, move.leftBehind)
         }
-        val snackbar = Snackbar.make(binding.root, text, UNDO_DURATION_MS)
-            .setAction(R.string.undo) { viewModel.undoFolderMove(move) }
-        if (binding.dockBar.isVisible) snackbar.anchorView = binding.dockBar
-        val page = move.items.first().desktopPage()
-        snackbar.addCallback(object : Snackbar.Callback() {
-            override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
-                if (undoSnackbar !== transientBottomBar) return
-                undoSnackbar = null
-                if (event != DISMISS_EVENT_ACTION) removeEmptyPages(emptied = page)
+        val page = move.items.firstNotNullOfOrNull { it.desktopPage() }
+        val undo = com.supernova.launcher.ui.UndoBar.Entry(
+            onUndo = { viewModel.undoFolderMove(move) },
+            onEnd = { event, last ->
+                if (last && event != Snackbar.Callback.DISMISS_EVENT_ACTION) removeEmptyPages(emptied = page)
             }
-        })
-        undoSnackbar = snackbar
-        snackbar.show()
+        )
+        undoBar.show(binding.root, text, UNDO_DURATION_MS, undo) { bar ->
+            if (binding.dockBar.isVisible) bar.anchorView = binding.dockBar
+        }
     }
 
     // Posted: a drag can end inside the pickup of the next one (its settle cut
@@ -5104,7 +5118,7 @@ class LauncherActivity :
         viewModel.state.value.prefs.removeEmptyPages &&
             !drag.isArmed && !drag.isActive && drag.settlingItemId == null &&
             !(::editMode.isInitialized && editMode.isOpen) &&
-            !desktopPreviews.isShowing && pendingEditAddPage == null && undoSnackbar == null &&
+            !desktopPreviews.isShowing && pendingEditAddPage == null && !undoBar.isUp &&
             binding.workspacePager.scrollState == androidx.viewpager2.widget.ViewPager2.SCROLL_STATE_IDLE &&
             workspaceAdapter.realPageCount > 1 && !workspaceAdapter.isAddPage(binding.workspacePager.currentItem)
 
