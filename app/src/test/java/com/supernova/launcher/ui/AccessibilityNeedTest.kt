@@ -3,6 +3,7 @@ package com.supernova.launcher.ui
 import com.supernova.launcher.data.DesktopPrefs
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.LockMethod
+import com.supernova.launcher.gesture.Gesture
 import com.supernova.launcher.gesture.GestureAction
 import com.supernova.launcher.gesture.GestureBinding
 import com.supernova.launcher.gesture.GestureDefaults
@@ -14,12 +15,14 @@ class AccessibilityNeedTest {
     private fun home(action: GestureAction) = GestureDefaults.encodeBinding(GestureBinding(action))
 
     // Home set to lock the screen asks for the accessibility service as a
-    // gesture bound to it does (#586), unless device admin does the locking.
+    // gesture bound to it does (#586), unless device admin or root does the
+    // locking (#599).
     @Test
     fun homeButtonLockNeedsTheService() {
         val prefs = LauncherPrefs(desktop = DesktopPrefs(homeButtonAction = home(GestureAction.LOCK_SCREEN)))
         assertTrue(PermissionPrompts.gesturesNeedAccessibility(prefs))
         assertFalse(PermissionPrompts.gesturesNeedAccessibility(prefs.withDesktop { copy(lockMethod = LockMethod.DEVICE_ADMIN) }))
+        assertFalse(PermissionPrompts.gesturesNeedAccessibility(prefs.withDesktop { copy(lockMethod = LockMethod.ROOT) }))
         assertFalse(PermissionPrompts.gesturesNeedAccessibility(LauncherPrefs()))
     }
 
@@ -31,5 +34,14 @@ class AccessibilityNeedTest {
             val prefs = LauncherPrefs(desktop = DesktopPrefs(homeButtonAction = home(action), lockMethod = LockMethod.DEVICE_ADMIN))
             assertTrue(PermissionPrompts.gesturesNeedAccessibility(prefs))
         }
+    }
+
+    // A double tap bound to Lock screen with Root picked needs no service.
+    @Test
+    fun rootLockNeedsNoService() {
+        val lock = setOf(GestureDefaults.encode(Gesture.DOUBLE_TAP, GestureBinding(GestureAction.LOCK_SCREEN)))
+        val prefs = LauncherPrefs(desktop = DesktopPrefs(gestureBindings = lock, lockMethod = LockMethod.ROOT))
+        assertFalse(PermissionPrompts.gesturesNeedAccessibility(prefs))
+        assertTrue(PermissionPrompts.gesturesNeedAccessibility(prefs.withDesktop { copy(lockMethod = LockMethod.ACCESSIBILITY) }))
     }
 }
