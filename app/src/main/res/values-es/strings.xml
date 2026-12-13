@@ -370,7 +370,6 @@
     <string name="accent_green">Verde</string>
     <string name="accent_teal">Verde azulado</string>
     <string name="accent_cyan">Cian</string>
-    <string name="folder_desc">Carpeta: %1$s</string>
     <string name="page_desc">Página %1$d de %2$d</string>
     <string name="auto_backups">Copias de seguridad automáticas</string>
     <string name="no_auto_backups">Aún no hay copias de seguridad automáticas</string>
@@ -1092,11 +1091,6 @@
     <string name="a11y_move_right">Mover a la derecha</string>
     <string name="a11y_move_up">Mover hacia arriba</string>
     <string name="a11y_move_down">Mover hacia abajo</string>
-    <string name="a11y_move_previous_page">Mover a la página anterior</string>
-    <string name="a11y_move_next_page">Mover a la página siguiente</string>
-    <string name="a11y_move_to_dock">Mover al dock</string>
-    <string name="a11y_move_to_home">Mover a la pantalla de inicio</string>
-    <string name="a11y_moved">Elemento movido</string>
     <string name="a11y_swatch_tone">%1$s, tono %2$d</string>
     <string name="a11y_expanded">Expandido</string>
     <string name="a11y_collapsed">Contraído</string>

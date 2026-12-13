@@ -34,6 +34,8 @@ class FrequentAppsRowView @JvmOverloads constructor(
         val label: String,
         val icon: Drawable?,
         val onLongPress: ((View) -> Unit)? = null,
+        // The app's menu rows a screen reader also gets as actions on it.
+        val actions: () -> List<IconAction> = { emptyList() },
         val onTap: (View) -> Unit
     )
 
@@ -52,7 +54,8 @@ class FrequentAppsRowView @JvmOverloads constructor(
         entries.take(MAX_ITEMS).forEach { entry ->
             val cell = ImageView(context).apply {
                 setPadding(cellPadding, cellPadding, cellPadding, cellPadding)
-                contentDescription = entry.label
+                // With a shown badge's count, as a drawer tile (#603).
+                contentDescription = context.iconDescription(entry.label, false, BadgeDrawable.countOf(entry.icon))
                 foreground = context.getDrawable(R.drawable.ripple_icon)
                 val icon = entry.icon
                 setImageDrawable(
@@ -65,6 +68,7 @@ class FrequentAppsRowView @JvmOverloads constructor(
                         true
                     }
                 }
+                IconActions.attach(this, entry.actions)
             }
             addView(cell, LayoutParams(0, iconSize + cellPadding * 2, 1f))
         }
@@ -102,7 +106,7 @@ class FrequentAppsRowView @JvmOverloads constructor(
                 // square at the icon's edges.
                 clipChildren = false
                 clipToPadding = false
-                contentDescription = entry.label
+                contentDescription = context.iconDescription(entry.label, false, BadgeDrawable.countOf(entry.icon))
                 foreground = context.getDrawable(R.drawable.ripple_icon)
                 setOnClickListener { entry.onTap(it) }
                 entry.onLongPress?.let { onLongPress ->
@@ -111,6 +115,7 @@ class FrequentAppsRowView @JvmOverloads constructor(
                         true
                     }
                 }
+                IconActions.attach(this, entry.actions)
             }
             val icon = ImageView(context).apply {
                 // The drawer tile's id: a drag lifts its picture from it, and

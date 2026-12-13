@@ -24,6 +24,7 @@
     <string name="add_to_home">Add to Home</string>
     <string name="app_info">App info</string>
     <string name="uninstall">Uninstall</string>
+    <string name="uninstall_system_app">System apps can\'t be uninstalled</string>
     <string name="remove">Remove</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
@@ -249,6 +250,8 @@
     <string name="reshape">Reshape</string>
     <string name="reshape_summary">Fit the icon to the icon shape</string>
     <string name="folder_menu">Folder options</string>
+    <!-- What a screen reader announces as an item's long-press menu opens: the app's or folder's name, as in "Chrome options". -->
+    <string name="popup_menu_title">%1$s options</string>
     <string name="reset">Reset</string>
     <string name="pick_icon">Choose icon</string>
     <string name="no_icons_in_pack">No icons found in this pack</string>
@@ -405,8 +408,27 @@
     <string name="accent_green">Green</string>
     <string name="accent_teal">Teal</string>
     <string name="accent_cyan">Cyan</string>
-    <string name="folder_desc">Folder: %1$s</string>
+    <!-- What a screen reader says for a folder icon: its name, then the word folder. -->
+    <string name="folder_named_desc">%1$s, folder</string>
+    <!-- What a screen reader says for an app icon showing a notification badge: its name, then how many notifications it has. -->
+    <plurals name="icon_notifications_desc">
+        <item quantity="one">%1$s, %2$d notification</item>
+        <item quantity="other">%1$s, %2$d notifications</item>
+    </plurals>
+    <!-- What a screen reader says for a folder icon showing a notification badge: its name, the word folder, then how many notifications its apps have. -->
+    <plurals name="folder_notifications_desc">
+        <item quantity="one">%1$s, folder, %2$d notification</item>
+        <item quantity="other">%1$s, folder, %2$d notifications</item>
+    </plurals>
     <string name="page_desc">Page %1$d of %2$d</string>
+    <!-- Said by a screen reader as the home screen moves to another page. -->
+    <string name="home_page_pane_title">Home screen, page %1$d of %2$d</string>
+    <!-- Said by a screen reader as a folder opens; %1$s is the folder's name. -->
+    <string name="folder_pane_title">%1$s folder</string>
+    <!-- As folder_pane_title, for a folder of more than one page, and again as its page changes. -->
+    <string name="folder_pane_title_page">%1$s folder, page %2$d of %3$d</string>
+    <!-- As folder_pane_title_page, for a folder with no name. -->
+    <string name="folder_pane_title_page_unnamed">Folder, page %1$d of %2$d</string>
     <string name="auto_backups">Automatic backups</string>
     <string name="no_auto_backups">No automatic backups yet</string>
     <string name="auto_backups_latest">Latest %1$s</string>
@@ -1615,18 +1637,30 @@
         <item quantity="other">%d activities</item>
     </plurals>
     <string name="launch_failed">Couldn\'t launch that</string>
-    <!-- Screen reader actions on a home screen icon: moving it without a drag. -->
+    <!-- Screen reader actions on a home screen widget: moving it a cell without a drag. -->
     <string name="a11y_move_left">Move left</string>
     <string name="a11y_move_right">Move right</string>
     <string name="a11y_move_up">Move up</string>
     <string name="a11y_move_down">Move down</string>
-    <string name="a11y_move_previous_page">Move to previous page</string>
-    <string name="a11y_move_next_page">Move to next page</string>
     <string name="a11y_stack_next">Show next widget</string>
     <string name="a11y_stack_previous">Show previous widget</string>
-    <string name="a11y_move_to_dock">Move to dock</string>
-    <string name="a11y_move_to_home">Move to home screen</string>
-    <string name="a11y_moved">Moved</string>
+    <!-- Move item (#607): a screen reader's way to pick where a home, dock or
+         folder icon goes. The spots it explores say where they are; a double
+         tap drops the icon and says where it landed. -->
+    <string name="a11y_move_item">Move item</string>
+    <string name="a11y_cancel_move">Cancel move</string>
+    <string name="a11y_move_cancelled">Move cancelled</string>
+    <string name="a11y_moving">Moving %1$s. Pick where it goes, or go back to cancel.</string>
+    <string name="a11y_spot_cell">Row %1$d, Column %2$d</string>
+    <string name="a11y_moved_to_cell">Moved to Row %1$d, Column %2$d</string>
+    <string name="a11y_spot_dock">Dock position %1$d</string>
+    <string name="a11y_moved_to_dock">Moved to dock position %1$d</string>
+    <string name="a11y_spot_new_folder">Create folder with %1$s</string>
+    <string name="a11y_folder_created">Folder created with %1$s</string>
+    <string name="a11y_spot_into_folder">Add to folder %1$s</string>
+    <string name="a11y_added_to_folder">Added to folder %1$s</string>
+    <string name="a11y_spot_position">Position %1$d of %2$d</string>
+    <string name="a11y_moved_to_position">Moved to position %1$d of %2$d</string>
     <string name="a11y_swatch_tone">%1$s, tone %2$d</string>
     <string name="a11y_expanded">Expanded</string>
     <string name="a11y_collapsed">Collapsed</string>

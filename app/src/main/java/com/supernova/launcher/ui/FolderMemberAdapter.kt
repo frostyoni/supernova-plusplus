@@ -51,6 +51,18 @@ class FolderMemberAdapter(
     // folders, the private space), where tiles have no swipes.
     var attachSwipe: ((View, LauncherItem) -> Unit)? = null
 
+    // A member's menu rows a screen reader also gets as actions on its tile
+    // (IconActions), given the tile they act from.
+    var actions: (View, LauncherItem) -> List<IconAction> = { _, _ -> emptyList() }
+
+    // Where a tile's views come from: FolderPopup has some ready.
+    var newTile: (ViewGroup) -> ItemIconBinding = { parent ->
+        ItemIconBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+    }
+
+    // A folder inside was touched or let go of (IconTileLayout.onTouched).
+    var onFolderTouched: ((LauncherItem, Boolean) -> Unit)? = null
+
     // Rebinds the members in place (a badge moved), keeping the list.
     fun refreshIcons() = notifyItemRangeChanged(0, itemCount)
 
@@ -89,7 +101,7 @@ class FolderMemberAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MemberViewHolder {
-        val binding = ItemIconBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        val binding = newTile(parent)
         // Fill the grid cell so the tile centres in it; the shared item_icon
         // layout wraps its content for the workspace and dock.
         binding.root.layoutParams = binding.root.layoutParams.apply {
@@ -130,7 +142,7 @@ class FolderMemberAdapter(
                 itemLabelHidden -> View.INVISIBLE
                 else -> View.VISIBLE
             }
-            binding.root.contentDescription = label
+            binding.root.describeIcon(label, item.itemType == ItemType.FOLDER, icon = null)
             binding.icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             // Sized, not scaled, as on the desktop: scaleX/scaleY drew a big
             // icon out past its box, where the tile's padding cut it square
@@ -145,6 +157,8 @@ class FolderMemberAdapter(
             binding.icon.setImageDrawable(
                 memberIcon(item) ?: binding.root.context.getDrawable(com.supernova.launcher.R.drawable.ic_folder)
             )
+            // The shown badge's count, said with the name bindName set.
+            binding.root.redescribeIcon(binding.icon.drawable)
             binding.icon.foreground = swipeMark(item)
             binding.root.setOnClickListener { onClick(binding.root, item) }
             binding.root.setOnLongClickListener {
@@ -154,6 +168,7 @@ class FolderMemberAdapter(
             // A recycled tile drops the last member's swipe first.
             binding.root.setOnTouchListener(null)
             attachSwipe?.invoke(binding.root, item)
+            IconActions.attach(binding.root) { actions(binding.root, item) }
         }
 
         // A member's own Edit, as on the home screen (overrideFor): a
