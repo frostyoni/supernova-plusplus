@@ -21,8 +21,9 @@ most are off until you turn the feature on.
 | Contacts (`READ_CONTACTS`) | Contacts in search results and the feed's contacts card | Only when you turn on contact search or that card |
 | Calendar (`READ_CALENDAR`) | The feed's upcoming events card | Only when you add that card |
 | Notification access | Notification badges, notifications in an app's long-press menu, the feed's media card, and the read-only notification-glance feed card (app, title, text, time and small icon) | Only when you turn on one of these |
-| Accessibility service | Locking the screen, opening Recent apps and opening Quick settings from a gesture. It reads no screen content and nothing you type | Only after you agree in Supernova++'s dialog and switch it on in Android's settings |
+| Accessibility service | Locking the screen, opening Recent apps and opening Quick settings from a gesture or the Home button action. It reads no screen content and nothing you type | Only after you agree in Supernova++'s dialog and switch it on in Android's settings |
 | Device admin (force lock only) | Locking the screen from a gesture, as an alternative to the accessibility service. It can't wipe data or change passwords | Only if you choose this lock method |
+| Root (`su`) | Optional Lock method that turns the screen off with the power key via a root manager. Nothing is asked until you pick Root or run that lock action | Only if you choose Root as the lock method; no accessibility service |
 | Phone (`CALL_PHONE`) | Direct dial shortcuts placed on the home screen | The first time you tap one |
 | Post notifications | The "Test notification badge" row in Settings | Only when you tap that row |
 | Private space apps (`ACCESS_HIDDEN_PROFILES`) | Showing Android 15+ private space apps while Supernova++ is your home app | Granted at install |

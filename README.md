@@ -28,6 +28,7 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 ### Dock
 
 - On/off, 3–8 slots (more with Big grid), **1–5 dock pages**, infinite scroll, remember page
+- While a page turns or a drag runs, icons stay clipped inside the dock background (corners and inset)
 - Empty-slot **suggestions** (recent apps; off by default)
 - Background: none / rounded / **liquid glass** (nine optics: tone, backdrop, thickness, blur, tint depth, highlight, rim, colour split, light angle)
 - Opacity, blur, radius, padding, behind-nav option
@@ -86,7 +87,8 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 - Providers: apps, folders, contacts, shortcuts, cards, calculator; optional hidden-app search
 - Web engines: Google, DuckDuckGo, Brave, Bing, Ecosia, Startpage, Qwant, Yahoo, Yandex, Kagi, or a custom URL (handed off to another app)
 - Chips: Play Store, Maps, YouTube, Wikipedia, Spotify, Google
-- Window or immersive mode; one row of recent apps when empty (not a second drawer)
+- Window or immersive mode; empty window shows **Frequent / Recent / New·Updated** app tabs (two rows) when Suggested apps is on — not a second drawer
+- Dragging search results keeps the keyboard up so rows under the IME stay reachable
 - Recent searches; private keyboard; contact cards
 - Local bangs: `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`, `!settings`, `!scenes`
 - User **bang macros** (e.g. `!work scene:Work`) with backup support
@@ -130,8 +132,9 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 
 - **14 gesture slots** — one-finger and two-finger swipes, double-tap, double-tap-swipe, pinch, rotate
 - **24+ actions** — drawer, search, feed, notifications, quick settings, recents, assistant, lock, **reachability** (grid drops a third), jump to page, desktop previews, toggle dock / status bar, launch app / shortcut / folder item / activity / popup widget, private space, apply scene, open Scenes, and more
-- Home button re-press action; optional main-page-only; return to default page
-- Screen lock via Accessibility or Device admin (force lock)
+- Home button re-press: none, search, or the same action set (including Recents, Quick settings, Lock)
+- Screen lock via Accessibility, Device admin (force lock), or optional **Root** (`su` power key — no accessibility needed)
+- Other apps (KWGT, Tasker, shortcut pickers) can place a **Supernova++ action** shortcut; only offered actions run
 
 ### System chrome
 
@@ -142,9 +145,18 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 ### Backups & setup
 
 - Export / import / share full backups (layout, prefs, scenes, themes, custom font, page transitions, drawer / folder / unlock motion timelines, bang macros, contextual dock)
-- Upstream Supernova backups import; unknown fields are ignored; missing apps drop and sparse folders dissolve cleanly
+- Upstream Supernova and compatible third-party backups: folder window look, icon sizes/labels/pack, and more come over when present; unknown fields are ignored; missing apps drop and sparse folders dissolve cleanly
+- Blank or unreadable settings with automatic snapshots restore the newest readable backup instead of wiping the home screen
+- An unfinished first run no longer replants the default layout over a home screen already in use
 - Rolling automatic snapshots; reset to defaults; re-run quick start; restart launcher
 - Stopping the launcher mid-page-drag cancels cleanly instead of leaving a stuck drag
+
+### Accessibility & polish
+
+- TalkBack: icon name first (folders say “folder”), badge counts, drawer/folder/page announcements, long-press menu takes focus
+- Move item / Edit / App info / Remove / Uninstall as accessibility actions; Move opens a spoken placement layer
+- Long-press badge notifications: swipe through the queue (lines refill from unread), not only the two on screen
+- Undo bars take over in place when another removal happens (no flash with animations off)
 
 ### Labs & languages
 
@@ -202,7 +214,7 @@ Download the latest APK from [Releases](https://github.com/frostyoni/supernova-p
 
 Supernova++ has **no internet permission** and does not fetch RSS, run web bangs or contact an AI service. Web search and provider rows hand a URL to another app; that app may use its own network. Layouts, settings, backups, scenes and wallpapers stay in the app’s private storage on the phone.
 
-Optional permissions are requested only for the features that need them: notification access for badges and media, contacts for contact search, calendar for events, nearby devices for Bluetooth context, accessibility / device admin for screen locking, and private-space access for Android 15+ profiles. See [PRIVACY.md](PRIVACY.md).
+Optional permissions are requested only for the features that need them: notification access for badges and media, contacts for contact search, calendar for events, nearby devices for Bluetooth context, accessibility / device admin for screen locking (Root lock uses `su` only when you pick that method), and private-space access for Android 15+ profiles. See [PRIVACY.md](PRIVACY.md).
 
 ---
 

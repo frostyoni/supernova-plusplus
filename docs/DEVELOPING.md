@@ -42,6 +42,13 @@ Release signing is configured outside the repository. Never commit a keystore, p
 - Debug: `com.frostyoni.supernovaplusplus.debug`
 - Kotlin namespace remains `com.supernova.launcher`; that is not the installed identity.
 
+## Upstream sync
+
+- Upstream remote: `origin` → `tanujnotes/Supernova` (`main` / `dev`).
+- Histories are unrelated to `plusplus/main` — port by cherry-pick / hand merge, never merge-base rebase.
+- Prefer `origin/dev` for unreleased polish; land easy commits together, hard features one commit each; keep `LauncherPrefs` split, glass, and Contexts intact.
+- After a port batch: full `:app:testDebugUnitTest`, `assembleRelease`, bump `versionCode`, refresh the GitHub release APK when shipping.
+
 ## Release checks
 
-Run the unit tests, detekt, lintVitalRelease and assembleRelease. Install the resulting APK on a clean profile and exercise install, backup import, scene apply, transitions, widget stacks, search and the default-home role before publishing.
+Run the unit tests, detekt, lintVitalRelease and assembleRelease. Install the resulting APK on a clean profile and exercise install, backup import, scene apply, transitions, widget stacks, search and the default-home role before publishing. Niche upstream paths (TalkBack Move item, Root lock, Tasker action shortcuts) are covered mainly by unit tests — spot-check when you can.

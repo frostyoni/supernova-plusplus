@@ -51,14 +51,19 @@ edges known · **dropped** = considered and deliberately not done.
 ## Search
 
 - **Not a second drawer** — *stable*. The empty search window shows recent
-  searches, suggested-shortcut pills and **one row** of recently opened apps. It
-  no longer lists the drawer's folders and every app: search should not replicate
-  the app drawer, which is one swipe away. Hidden apps stay out of the row and are
-  still found when typing (where *Search hidden apps* allows).
+  searches, suggested-shortcut pills and (when Suggested apps is on) a
+  **Frequent / Recent / New·Updated** tab strip over two rows of apps. It no
+  longer lists the drawer's folders and every app: search should not replicate
+  the app drawer, which is one swipe away. Hidden apps stay out of the rows and
+  are still found when typing (where *Search hidden apps* allows).
+- **Keyboard stays up** — *stable*. Dragging search results (window or drawer
+  search) scrolls the list instead of dismissing the IME, so rows under the
+  keyboard stay reachable while typing.
 - **Window style, tightened** — *stable*. No status-bar inset twice (the floating
   card already sits below the status bar); the card is sized by its list and
   stops above the keyboard instead of being a screen-tall box. The immersive
-  style keeps upstream's navigation-button strip.
+  style keeps upstream's navigation-button strip. The date chip's end padding
+  matches the magnifier's start inset optically.
 
 ## Pages
 
@@ -247,6 +252,41 @@ edges known · **dropped** = considered and deliberately not done.
   per answer - a slower provider re-submitting the same hit does not re-animate.
 - **Stack tick** — *stable*. One light haptic per stack switch.
 
+## Upstream polish (ported from Supernova `dev`)
+
+Shipped in v1.1.8.0 versionCode 39. Verified by unit tests and code review;
+several paths need TalkBack, root, or Tasker to exercise on device.
+
+- **Undo bar takeover** — *stable*. A second removal reuses the visible Undo bar
+  (fresh text and timer) instead of flashing a replacement when animations are
+  off. Popup-widget host ids still release when Undo is not pressed.
+- **Dock page clip** — *stable*. While a dock page turns or a drag runs, slots
+  clip to the dock background shape; at rest nothing is clipped so badges and
+  labels can overhang.
+- **Badge notification refill** — *stable*. Long-press popup still shows two
+  lines; swiping one away pulls the next unread notification for that app.
+- **Home button actions** — *stable*. Home re-press can open Recents, Quick
+  settings or Lock (same accessibility prompts as gestures where needed).
+- **Root lock** — *stable*. Lock method Root asks `su` once when picked; the
+  action sends the power key off the main thread with a timeout. No
+  accessibility service. Needs a working root manager to try on device.
+- **External action shortcuts** — *stable*. `CREATE_SHORTCUT` “Supernova++
+  action” for KWGT/Tasker/other launchers. `decodeExternal` only runs offered
+  actions (Jump to page needs a numeric page).
+- **Folder-window / icon-look import** — *stable*. Third-party backups can bring
+  folder window colour/opacity/radius/fullscreen/name/scroll/shadow and icon
+  sizes/labels/pack; glass folder prefs on this fork stay untouched by the
+  import mapping.
+- **First-run / blank store** — *stable*. Reopening an unfinished first run does
+  not replant the default layout; a blank store with automatic backups restores
+  the newest readable one.
+- **TalkBack pack** — *stable*. Name-first descriptions with badge counts; menu
+  focus on open; drawer/folder/page announcements; Edit / App info / Remove /
+  Uninstall / Move item actions; Move opens a spoken placement layer
+  (`PlacementSpots` + `FolderNesting.canNest`). Nested-folder spring-open touch
+  feedback (`FolderPopup.onFolderTouched`) is still a no-op stub — FolderParts
+  #401 was not ported.
+
 ## Correctness and hardening
 
 - **Backups are a known state** — *stable*. The custom transition and the
@@ -258,7 +298,7 @@ edges known · **dropped** = considered and deliberately not done.
 - **Page drag ends with the launcher** — *stable*. Stopping cancels the page drag
   (it owns the pager's alpha) and a deferred page move checks it still lives.
 - **Accessibility** — *stable*. Recycled search rows drop the previous result's
-  content description.
+  content description. TalkBack pack above covers icons, menus and Move item.
 - **Glass cannot crash the launcher** — *stable*. A shader rejected at creation or
   draw falls back to the Canvas reading.
 
@@ -280,4 +320,9 @@ edges known · **dropped** = considered and deliberately not done.
 - Folder badges are upstream (Badges → Folder badges), not a fork addition.
 - Wallpaper-adaptive theming is upstream (`PaletteSource.WALLPAPER`), not a fork
   addition.
+- Charging **fast/slow** contexts need the battery wattage extras; many phones
+  never report them — use cable/wireless instead (settings warn when plugged
+  without watts).
+- Root lock and external action shortcuts need root / Tasker (or similar) to
+  verify on hardware; unit tests cover encoding and the `su` shell helper.
 
