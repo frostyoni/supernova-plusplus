@@ -55,10 +55,18 @@ class ActionPickerSheet private constructor(
     private val context: Context,
     private val viewModel: LauncherViewModel,
     private val actions: List<GestureAction>,
-    // Only the Apps list, with no tabs: a feed card's apps and shortcuts.
-    private val appsOnly: Boolean,
+    private val lists: Lists,
     private val onPick: (ActionPick) -> Unit
 ) {
+
+    enum class Lists {
+        ALL,
+        // Only the Apps list, with no tabs: a feed card's apps and shortcuts.
+        APPS,
+        // Only the given actions, with no tabs, no Nothing and no
+        // Activities: the shortcut screen other apps open (#591).
+        ACTIONS
+    }
 
     // keys: what a search matches - the label, plus the app's name for a
     // shortcut screen.
@@ -77,7 +85,7 @@ class ActionPickerSheet private constructor(
         onPick(pick)
     }
 
-    private fun show(title: CharSequence) {
+    private fun show(title: CharSequence): android.app.Dialog {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, context.dp(BOTTOM_PADDING_DP))
@@ -90,13 +98,13 @@ class ActionPickerSheet private constructor(
         }
         val search = LayoutInflater.from(context).inflate(R.layout.sheet_picker_search, root, false) as EditText
         root.addView(search)
-        if (appsOnly) {
-            showSearchable(root, search, list) { appRows() }
-            return
+        if (lists != Lists.APPS) search.setHint(R.string.search_hint)
+        if (lists != Lists.ALL) {
+            showSearchable(root, search, list) { if (lists == Lists.APPS) appRows() else launcherRows() }
+            return sheet
         }
         // The search sits over the tabs and narrows whichever one is showing;
         // a tab switch keeps the query. Each tab's rows are built once.
-        search.setHint(R.string.search_hint)
         val tabs = TabLayout(context).apply {
             tabMode = TabLayout.MODE_FIXED
             tabGravity = TabLayout.GRAVITY_FILL
@@ -119,6 +127,7 @@ class ActionPickerSheet private constructor(
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
             override fun onTabReselected(tab: TabLayout.Tab) = Unit
         })
+        return sheet
     }
 
     // Rows under a search field, as Select apps has: typing narrows the list
@@ -188,10 +197,11 @@ class ActionPickerSheet private constructor(
 
     private fun launcherRows(): List<Row> {
         val none = Row(null, context.getString(R.string.swipe_none)) { picked(ActionPick.None) }
+            .takeIf { lists == Lists.ALL }
         val offered = com.supernova.launcher.gesture.ActionShortcut.offered(
             actions, viewModel.appCatalog().hasPrivateSpace()
         )
-        val activityRow = (context as? ComponentActivity)?.let { activity ->
+        val activityRow = (context as? ComponentActivity)?.takeIf { lists == Lists.ALL }?.let { activity ->
             Row(
                 AppCompatResources.getDrawable(context, R.drawable.ic_menu_widgets),
                 context.getString(R.string.action_launch_activity)
@@ -418,7 +428,7 @@ class ActionPickerSheet private constructor(
             title: CharSequence,
             actions: List<GestureAction>,
             onPick: (ActionPick) -> Unit
-        ) = ActionPickerSheet(context, viewModel, actions, appsOnly = false, onPick).show(title)
+        ) = ActionPickerSheet(context, viewModel, actions, Lists.ALL, onPick).show(title)
 
         // Apps alone, with icons: tapping one offers it or one of its own
         // shortcuts, as the gesture picker's Apps tab does.
@@ -427,6 +437,16 @@ class ActionPickerSheet private constructor(
             viewModel: LauncherViewModel,
             title: CharSequence,
             onPick: (ActionPick) -> Unit
-        ) = ActionPickerSheet(context, viewModel, emptyList(), appsOnly = true, onPick).show(title)
+        ) = ActionPickerSheet(context, viewModel, emptyList(), Lists.APPS, onPick).show(title)
+
+        // The given actions alone. Returns the sheet, so the caller can
+        // tell a pick from the sheet just being closed.
+        fun showActions(
+            context: Context,
+            viewModel: LauncherViewModel,
+            title: CharSequence,
+            actions: List<GestureAction>,
+            onPick: (ActionPick) -> Unit
+        ): android.app.Dialog = ActionPickerSheet(context, viewModel, actions, Lists.ACTIONS, onPick).show(title)
     }
 }
