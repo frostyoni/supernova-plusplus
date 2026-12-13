@@ -159,6 +159,8 @@ class LauncherActivity :
     // The icon's pop-up widget while it is up; Back or a touch outside
     // dismisses it.
     private var popupWidgetWindow: android.widget.PopupWindow? = null
+    // Which icon owns the open peek; remove of that icon dismisses it.
+    private var popupWidgetItemId: String? = null
     // The card and hosted widget it holds, and where the window sits: the
     // resize grip works in these.
     private var popupWidgetCard: android.widget.FrameLayout? = null
@@ -891,9 +893,12 @@ class LauncherActivity :
             unlockRevealPending = true
             parkUnlockRevealStart()
         }
-        // Only the start the request made: a re-create keeps the intent.
-        pendingExternalAction =
-            com.supernova.launcher.ui.ExternalActions.read(intent.takeIf { savedInstanceState == null })
+        // Cold start: the request's intent. A re-create keeps that intent,
+        // so only a still-pending action from saved state is restored — not
+        // a re-run of one that already finished.
+        pendingExternalAction = savedInstanceState?.getString(STATE_EXTERNAL_ACTION)
+            ?.let(com.supernova.launcher.gesture.ActionShortcut::decodeExternal)
+            ?: com.supernova.launcher.ui.ExternalActions.read(intent.takeIf { savedInstanceState == null })
     }
 
     // Short-and-wide window. Read from the live configuration rather than
@@ -1242,6 +1247,12 @@ class LauncherActivity :
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PAGE, viewModel.state.value.currentPage)
+        pendingExternalAction?.let { bound ->
+            outState.putString(
+                STATE_EXTERNAL_ACTION,
+                com.supernova.launcher.gesture.ActionShortcut.encode(bound.action, bound.payload)
+            )
+        }
     }
 
     override fun onStart() {
@@ -5020,6 +5031,7 @@ class LauncherActivity :
         window: View?,
         onUndo: ((com.supernova.launcher.data.LauncherModel) -> Unit)?
     ) {
+        if (popupWidgetItemId == item.id) popupWidgetWindow?.dismiss()
         val widget = item.itemType == ItemType.WIDGET
         val popupWidget = item.popupWidget?.appWidgetId
         if (widget) widgets.onWidgetItemRemoved(item)
@@ -6968,6 +6980,7 @@ class LauncherActivity :
             setOnDismissListener {
                 if (popupWidgetWindow === this) {
                     popupWidgetWindow = null
+                    popupWidgetItemId = null
                     popupWidgetCard = null
                     popupWidgetHost = null
                 }
@@ -6975,6 +6988,7 @@ class LauncherActivity :
         }
         popupWidgetCard = card
         popupWidgetHost = hostView
+        popupWidgetItemId = item.id
         popupWidgetX = x
         popupWidgetY = y
         popupWidgetW = cardW
@@ -7534,6 +7548,7 @@ class LauncherActivity :
         // How often a dropped notification listener is checked for and rebound.
         private const val LISTENER_REBIND_CHECK_MS = 5000L
         private const val STATE_PAGE = "workspace_page"
+        private const val STATE_EXTERNAL_ACTION = "pending_external_action"
 
         // Every live launcher activity, for closeOtherLaunchers. Main thread
         // only.
