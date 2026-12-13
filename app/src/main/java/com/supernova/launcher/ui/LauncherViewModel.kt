@@ -11,6 +11,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.supernova.launcher.AppGraph
 import com.supernova.launcher.R
+import com.supernova.launcher.appGraph
+import com.supernova.launcher.data.imports.withPacks
 import com.supernova.launcher.data.AppCatalog
 import com.supernova.launcher.data.AppItemEdits
 import com.supernova.launcher.data.AppChange
@@ -2182,7 +2184,7 @@ class LauncherViewModel(
         when (picked) {
             is PickedBackup.Own -> importBackup(picked.json)
             is PickedBackup.Other -> repository.importLayout(
-                com.supernova.launcher.data.imports.PhonePalette.applied(getApplication(), picked.layout),
+                onThisPhone(picked.layout),
                 preferences.snapshot(),
                 LayoutConverter.Phone(
                     activityFor = catalog::launchActivity,
@@ -2198,6 +2200,17 @@ class LauncherViewModel(
                 widgetBoundCheck()
             )
         }
+
+    // Another launcher's layout as this phone has it: its palette colours
+    // the colours they are here, an icon pack it doesn't have left out.
+    private fun onThisPhone(
+        layout: com.supernova.launcher.data.imports.ForeignLayout
+    ): com.supernova.launcher.data.imports.ForeignLayout {
+        val app = getApplication<Application>()
+        val packs = app.appGraph.iconPacks.availablePacks().map { it.packageName }.toSet()
+        val resolved = com.supernova.launcher.data.imports.PhonePalette.applied(app, layout)
+        return resolved.copy(iconLook = resolved.iconLook?.withPacks { it in packs })
+    }
 
     private fun importGroupNames(): com.supernova.launcher.data.imports.GroupNames {
         val app = getApplication<Application>()

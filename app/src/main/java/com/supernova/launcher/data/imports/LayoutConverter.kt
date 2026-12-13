@@ -103,7 +103,9 @@ internal object LayoutConverter {
             val grid = layout.grid
             val groups = layout.groups
             val looked = layout.folderLook?.appliedTo(base) ?: base
-            return looked
+            val windowed = layout.folderWindow?.appliedTo(looked) ?: looked
+            val iconed = layout.iconLook?.appliedTo(windowed) ?: windowed
+            return iconed
                 .withDesktop {
                     copy(
                         gridCols = cols,
