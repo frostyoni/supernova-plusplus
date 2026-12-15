@@ -148,11 +148,25 @@ class IconRenderer(context: Context) {
         if (decoration?.back != null && shapePath == null) return platedAsPackArt(bitmap, source, decoration, shape)
 
         // Glass sizes and places a legacy icon itself.
-        var flat = if (shouldNormalize && glassMask == null) normalized(bitmap) else bitmap
+        var flat = if (shouldNormalize && glassMask == null) {
+            normalized(bitmap).also { if (it !== bitmap) bitmap.recycle() }
+        } else {
+            bitmap
+        }
         // ON: bake a plate behind the (normalized) legacy icon so it reads
         // like an adaptive icon.
-        if (reshapeLegacy == ReshapeLegacy.ON && isRawLegacy && glassMask == null) flat = withPlate(flat)
-        return if (shadow) withShadow(flat, glassMask) else BitmapDrawable(resources, flat)
+        if (reshapeLegacy == ReshapeLegacy.ON && isRawLegacy && glassMask == null) {
+            val plated = withPlate(flat)
+            flat.recycle()
+            flat = plated
+        }
+        return if (shadow) {
+            val shadowed = withShadow(flat, glassMask)
+            flat.recycle()
+            shadowed
+        } else {
+            BitmapDrawable(resources, flat)
+        }
     }
 
     // A picture an app made for its shortcut (a contact's photo) that fills
@@ -201,7 +215,10 @@ class IconRenderer(context: Context) {
         val picture = createBitmap(size, size)
         source.setBounds(0, 0, size, size)
         source.draw(Canvas(picture))
-        renderPicture(picture, shape, customShape, glass)?.let { return it }
+        renderPicture(picture, shape, customShape, glass)?.let {
+            picture.recycle()
+            return it
+        }
         val mask = shape.pathFor(size.toFloat(), customShape)
             ?: glassPainter.systemMask(AdaptiveIconDrawable(Color.BLACK.toDrawable(), null), size)
         val bitmap = createBitmap(size, size)
@@ -211,7 +228,14 @@ class IconRenderer(context: Context) {
             glassPainter.drawEdge(canvas, mask, pane, size, size)
         }
         canvas.drawBitmap(picture, 0f, 0f, null)
-        return if (shadow) withShadow(bitmap, mask) else bitmap.toDrawable(resources)
+        picture.recycle()
+        return if (shadow) {
+            val shadowed = withShadow(bitmap, mask)
+            bitmap.recycle()
+            shadowed
+        } else {
+            bitmap.toDrawable(resources)
+        }
     }
 
     // An app's own icon, left as it comes. A legacy one that is a tile of its
@@ -232,8 +256,10 @@ class IconRenderer(context: Context) {
             val mask = shapePath ?: glassPainter.systemMask(AdaptiveIconDrawable(Color.BLACK.toDrawable(), null), size)
             // Auto with the system shape only resizes, as render does.
             val plated = shapePath != null || reshapeLegacy == ReshapeLegacy.ON
-            legacyTile(picture, mask) ?: legacyDisc(picture, mask)
+            val result = legacyTile(picture, mask) ?: legacyDisc(picture, mask)
                 ?: if (plated) legacyLogo(picture, mask) else null
+            if (result == null || bitmapOf(result) !== picture) picture.recycle()
+            result
         } else {
             null
         }
@@ -263,7 +289,7 @@ class IconRenderer(context: Context) {
     }
 
     private fun packArtDrawable(bitmap: Bitmap, margin: Int): Drawable = when {
-        shadow -> withShadow(bitmap, inset = margin)
+        shadow -> withShadow(bitmap, inset = margin).also { bitmap.recycle() }
         margin > 0 -> ShadowedIconDrawable(bitmap, margin)
         else -> bitmap.toDrawable(resources)
     }
@@ -338,8 +364,15 @@ class IconRenderer(context: Context) {
     // across the shape as a tile would be, it lost its edges to the clip.
     private fun legacyLogo(picture: Bitmap, shapePath: Path): Drawable {
         val logo = normalized(picture)
-        val flat = if (reshapeLegacy == ReshapeLegacy.ON) withPlate(logo, shapePath, SHAPED_PLATE_CONTENT) else logo
-        return if (shadow) withShadow(flat) else flat.toDrawable(resources)
+        val flat = if (reshapeLegacy == ReshapeLegacy.ON) {
+            withPlate(logo, shapePath, SHAPED_PLATE_CONTENT).also {
+                if (logo !== picture) logo.recycle()
+            }
+        } else {
+            logo
+        }
+        if (!shadow) return flat.toDrawable(resources)
+        return withShadow(flat).also { if (flat !== picture) flat.recycle() }
     }
 
     // The picture's box drawn across the mask, enlarged by cover.
@@ -369,7 +402,11 @@ class IconRenderer(context: Context) {
             }
         }
         if (glass != null) glassPainter.drawEdge(Canvas(bitmap), mask, glass, size, size)
-        return if (shadow) withShadow(bitmap) else bitmap.toDrawable(resources)
+        return if (shadow) {
+            withShadow(bitmap).also { bitmap.recycle() }
+        } else {
+            bitmap.toDrawable(resources)
+        }
     }
 
     // The icon onto the canvas: a pack's back, the source - as glass, shaped
