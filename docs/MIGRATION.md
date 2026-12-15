@@ -14,7 +14,7 @@ The public package is now **`com.frostyoni.supernovaplusplus`**. Android treats 
 2. Set it as the default home app and grant the permissions you use.
 3. Open Settings → Backup → Import and choose the exported backup.
 4. Re-add package-bound widgets and shortcuts if Android lost them.
-5. Verify scenes, folders, wallpaper, gestures and notification access.
+5. Verify scenes, contexts, automation rules/macros, folders, wallpaper, gestures and notification access.
 6. Keep or uninstall the old package only after verification.
 
 ## What does not transfer automatically
@@ -24,7 +24,7 @@ The public package is now **`com.frostyoni.supernovaplusplus`**. Android treats 
 - Per-package widget state.
 - Shortcuts may need re-pinning.
 
-The launcher layout, folders, widget stacks, scenes, scene wallpapers, custom fonts and transitions are carried in the app's manual **Export backup** file. Android's own device/cloud backup is partial: it includes app files but not every shared-preference store, so use Export backup for a complete move.
+The launcher layout, folders, widget stacks, scenes, scene priorities/conditions, contexts, condition delay defaults, macros, widget refresh policies, scene wallpapers, custom fonts and transitions are carried in the app's manual **Export backup** file. Automation event history, the current manual scene override and pending runtime timers are intentionally not carried; after import, automatic scenes may evaluate and apply anew. Android's own device/cloud backup is partial: it includes app files but not every shared-preference store, so use Export backup for a complete move.
 
 ## Reverting
 

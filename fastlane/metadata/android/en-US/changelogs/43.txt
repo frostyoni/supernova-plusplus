@@ -1,0 +1,8 @@
+Automation, guided setup and multi-action shortcuts.
+
+- Scenes: priorities, activation/deactivation conditions, expiry, hold and macros
+- Guided wizards for scenes, dock contexts and !shortcuts; preview and Run now
+- Conditions: Bluetooth device, wired, media, charging, calendar, time window, hourly usage
+- Multi-action macros with step conditions and reordering
+- Manual apply pauses automatic scenes until Resume automatic
+- Diagnostics, local history, widget fixes and App health

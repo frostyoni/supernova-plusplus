@@ -71,6 +71,11 @@ Packaging and extending the existing chip language — Feel packs, drawer open t
 - Scene and context **Test** with quiet notification Revert / Keep and timed wipe.
 - `!p` / `!page` and `!w` / `!widget` bangs.
 - Bang-only (swipe-hidden) pages + Settings → Hidden pages + long-press Add.
+- Deterministic scene/context automation engine: priorities, extra activation/deactivation conditions, expiry/minimum hold, timed latches, manual baseline/override, condition delays, hourly launcher usage and best-effort background wakeups.
+- Guided setup wizards for scenes, dock contexts and `!command` shortcuts, with preview/edit/run follow-ups.
+- Multi-action structured macros with per-step conditions, step reordering, Run now, loop/cooldown bounds and legacy bang migration.
+- Automation diagnostics, conflict visualizer, local event history, permission health, Home widgets monitor with fix actions, built-in widget refresh policy, backup compatibility checks and **App health** (feature dependency map + bounded performance history).
+- `!settings` value search by name, synonym, category and known values.
 
 ### Parked hard
 
@@ -83,3 +88,7 @@ Packaging and extending the existing chip language — Feel packs, drawer open t
   stub fill-in.
 - Bidirectional Tasker (variables / events out, icon colour from Tasker): inbound
   action shortcuts only today; needs an opt-in local event bus and a privacy pass.
+- Optional macro volume action: deliberately left out of v1.1.8.2 to keep the
+  audio-permission surface minimal; revisit only if a concrete use case needs it.
+- Periodic refresh policy for third-party AppWidgets: providers control their own
+  schedules; only Supernova's built-in widgets can honestly follow a configurable policy.

@@ -1,1 +1,1 @@
-A deeply customizable, offline home screen with gestures, folders and a feed.
+Offline customizable Android launcher with automation, scenes and widgets.
