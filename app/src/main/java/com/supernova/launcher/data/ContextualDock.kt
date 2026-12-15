@@ -172,7 +172,10 @@ data class ContextFacts(
     val day: Int = 1,
     // Full battery/plugged state for the CHARGING_ANY/FULL/NOT_CHARGING
     // triggers; null when the caller didn't report it.
-    val charging: ChargingCondition? = null
+    val charging: ChargingCondition? = null,
+    // Local calendar date key (yyyyMMdd); daily occurrence identity for
+    // scheduled scenes. 0 lets callers fall back to day-of-week.
+    val dateKey: Int = 0
 )
 
 object ContextMatcher {

@@ -70,7 +70,9 @@ object BackgroundFacts {
             calendarKeywords = calendarHits,
             minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE),
             day = isoDay(now),
-            charging = ChargerProbe.chargingState(context)
+            charging = ChargerProbe.chargingState(context),
+            dateKey = now.get(Calendar.YEAR) * 10000 + (now.get(Calendar.MONTH) + 1) * 100 +
+                now.get(Calendar.DAY_OF_MONTH)
         )
     }
 

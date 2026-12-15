@@ -565,9 +565,20 @@ class LauncherActivity :
                 onDone(false)
                 return
             }
+            if (origin != com.supernova.launcher.automation.SceneApplySource.MANUAL) {
+                // Automatic scene choice belongs to the one arbiter; a macro
+                // run by automation cannot apply a scene behind its back.
+                automationHub.logEvent(
+                    com.supernova.launcher.automation.AutomationEventType.SUPPRESSED,
+                    com.supernova.launcher.automation.AutomationEventSource.MACRO,
+                    "Apply scene", "Suppressed: automation macros cannot override arbitration"
+                )
+                onDone(false)
+                return
+            }
             viewModel.applyScene(
                 scene.id,
-                snapshotFirst = origin != com.supernova.launcher.automation.SceneApplySource.AUTOMATION,
+                snapshotFirst = true,
                 source = origin,
                 onDone = onDone
             )

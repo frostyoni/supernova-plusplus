@@ -35,6 +35,8 @@ data class AutomationFacts(
     val calendarKeywords: Set<String> = emptySet(),
     val minute: Int = 0,
     val day: Int = 1,
+    // Local calendar date key (yyyyMMdd); 0 lets tests fall back to [day].
+    val dateKey: Int = 0,
     val nowMs: Long = 0L,
     // Local launcher launch counts for the current hour band, by package.
     // Kept for the hourly-usage condition; never Android Usage Access.
@@ -47,7 +49,8 @@ data class AutomationFacts(
         calendarKeywords = calendarKeywords,
         minute = minute,
         day = day,
-        charging = charging
+        charging = charging,
+        dateKey = dateKey
     )
 }
 
@@ -97,12 +100,14 @@ data class HysteresisState(
 
 @Serializable
 data class SceneRuntimeState(
-    // Iso day (1..7) on which a scheduled scene latched; 0 = not latched.
-    val scheduledDay: Int = 0,
+    // Calendar date key of the scheduled occurrence currently latched; 0 =
+    // not latched. A latch survives day rollover until exit/expiry or a newer
+    // scheduled firing wins arbitration.
+    val scheduledDateKey: Int = 0,
     val scheduledAtMs: Long = 0L,
-    // Day a scheduled scene was dismissed by exit/expiry, so it does not
-    // immediately re-latch on the next evaluation that same day.
-    val dismissedDay: Int = 0,
+    // Occurrence dismissed by exit/expiry, so it does not re-latch in the
+    // same occurrence; the next day's occurrence is a different key.
+    val dismissedDateKey: Int = 0,
     // Start of the current continuous qualification for a condition-only
     // scene, used for optional expiration.
     val qualifyingSinceMs: Long = 0L,
@@ -373,44 +378,48 @@ object AutomationEngine {
             if (!rule.enabled) {
                 inactive = SceneInactiveReason.DISABLED
             } else if (rule.scheduleMinute != null) {
-                // Scheduled scenes latch at their minute on a selected day,
-                // then stay active until exit, expiry, day rollover or
-                // dismissal; their activation conditions are needed to latch.
-                if (rt.scheduledDay != 0 && rt.scheduledDay != facts.day) {
-                    rt = rt.copy(scheduledDay = 0, scheduledAtMs = 0L)
-                }
-                if (rt.dismissedDay != 0 && rt.dismissedDay != facts.day) {
-                    rt = rt.copy(dismissedDay = 0)
-                }
+                // A scheduled scene latches when its minute arrives on a
+                // selected day. The latch persists across day rollover until
+                // exit, expiry, or a newer scheduled/priority winner; each
+                // day's occurrence refreshes the latch / expiry clock.
+                val dateKey = facts.dateKey.takeIf { it != 0 } ?: facts.day
                 val allowedDay = rule.days.isEmpty() || facts.day in rule.days
                 val reached = allowedDay && facts.minute >= rule.scheduleMinute
-                var latched = rt.scheduledDay == facts.day
-                if (!latched && rt.dismissedDay != facts.day) {
-                    if (reached && allActive) {
-                        rt = rt.copy(
-                            scheduledDay = facts.day,
-                            scheduledAtMs = now,
-                            qualifyingSinceMs = now
-                        )
-                        latched = true
-                    } else if (!reached) {
-                        inactive = SceneInactiveReason.SCHEDULE_NOT_REACHED
-                    } else {
-                        inactive = SceneInactiveReason.CONDITIONS_NOT_MET
+                var latched = rt.scheduledDateKey != 0
+                val newOccurrence = reached && rt.scheduledDateKey != dateKey &&
+                    rt.dismissedDateKey != dateKey
+                if (newOccurrence && allActive) {
+                    rt = rt.copy(
+                        scheduledDateKey = dateKey,
+                        scheduledAtMs = now,
+                        qualifyingSinceMs = now
+                    )
+                    latched = true
+                } else if (!latched) {
+                    inactive = when {
+                        rt.dismissedDateKey == dateKey -> SceneInactiveReason.SCHEDULE_DISMISSED
+                        !reached -> SceneInactiveReason.SCHEDULE_NOT_REACHED
+                        else -> SceneInactiveReason.CONDITIONS_NOT_MET
                     }
-                } else if (!latched && rt.dismissedDay == facts.day) {
-                    inactive = SceneInactiveReason.SCHEDULE_DISMISSED
                 }
                 val expiresAt = rule.expiresAfterMs?.takeIf { it > 0L }?.let { rt.scheduledAtMs + it }
                 if (latched) {
                     scheduledFired = true
                     when {
                         anyExit -> {
-                            rt = rt.copy(scheduledDay = 0, scheduledAtMs = 0L, dismissedDay = facts.day)
+                            rt = rt.copy(
+                                dismissedDateKey = rt.scheduledDateKey,
+                                scheduledDateKey = 0,
+                                scheduledAtMs = 0L
+                            )
                             inactive = SceneInactiveReason.DEACTIVATED
                         }
                         expiresAt != null && now >= expiresAt -> {
-                            rt = rt.copy(scheduledDay = 0, scheduledAtMs = 0L, dismissedDay = facts.day)
+                            rt = rt.copy(
+                                dismissedDateKey = rt.scheduledDateKey,
+                                scheduledDateKey = 0,
+                                scheduledAtMs = 0L
+                            )
                             inactive = SceneInactiveReason.EXPIRED
                             expiredAt = expiresAt
                         }
@@ -461,7 +470,8 @@ object AutomationEngine {
                 scheduledFired = scheduledFired,
                 qualified = qualified,
                 inactive = inactive,
-                expiredAt = expiredAt
+                expiredAt = expiredAt,
+                activatedAtMs = if (rule.scheduleMinute != null) rt.scheduledAtMs else 0L
             )
         }
 
@@ -610,12 +620,13 @@ object AutomationEngine {
     }
 
     // Priority desc, then most specific activation (more conditions), then
-    // later scheduled minute, then user list order, then id: stable and
-    // visible in the Why? panel.
+    // most recently fired scheduled occurrence (so the later scheduled scene
+    // wins when priorities tie), then user list order, then id: deterministic
+    // and visible in the Why? panel.
     private val SCENE_ORDER: Comparator<Examined> =
         compareByDescending<Examined> { it.rule.priority }
             .thenByDescending { it.rule.activation.size }
-            .thenByDescending { it.rule.scheduleMinute ?: -1 }
+            .thenByDescending { it.activatedAtMs }
             .thenBy { it.rule.orderIndex }
             .thenBy { it.rule.id }
 
@@ -626,7 +637,8 @@ object AutomationEngine {
         val scheduledFired: Boolean,
         val qualified: Boolean,
         val inactive: SceneInactiveReason?,
-        val expiredAt: Long?
+        val expiredAt: Long?,
+        val activatedAtMs: Long
     )
 
     // Next boundary of a time-window condition (its From or Until time on a

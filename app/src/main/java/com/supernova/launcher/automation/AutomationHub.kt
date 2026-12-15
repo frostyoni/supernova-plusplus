@@ -137,6 +137,7 @@ class AutomationHub(private val app: SupernovaApp) {
             calendarKeywords = facts.calendarKeywords,
             minute = facts.minute,
             day = facts.day,
+            dateKey = facts.dateKey,
             nowMs = now
         )
         evaluateWith(automationFacts, source)
@@ -225,6 +226,12 @@ class AutomationHub(private val app: SupernovaApp) {
             logEvent(
                 AutomationEventType.SELECTED, AutomationEventSource.SCENE, target,
                 "Effective scene changed ($why)"
+            )
+        } else if (previous == null && (next.effectiveKey != BASELINE_KEY || next.manualOverride)) {
+            val target = if (next.effectiveKey == BASELINE_KEY) "baseline" else sceneName(next.effectiveKey)
+            logEvent(
+                AutomationEventType.SELECTED, AutomationEventSource.SCENE, target,
+                if (next.manualOverride) "Manual override active" else "Initial automatic scene"
             )
         }
     }

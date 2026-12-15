@@ -25,6 +25,7 @@ class AutomationEngineTest {
         nowMs: Long = 0L,
         minute: Int = 12 * 60,
         day: Int = 1,
+        dateKey: Int = 0,
         outputs: List<AudioOutput> = emptyList(),
         media: Boolean = false,
         charger: ChargerFacts? = null,
@@ -38,6 +39,7 @@ class AutomationEngineTest {
         calendarKeywords = keywords,
         minute = minute,
         day = day,
+        dateKey = dateKey,
         nowMs = nowMs
     )
 
@@ -246,6 +248,30 @@ class AutomationEngineTest {
             sameDay.state
         )
         assertTrue(nextDay.decision.scenes.first().qualified)
+    }
+
+    @Test
+    fun scheduledSceneStaysOvernightAndNewerScheduledOccurrenceWinsAtTie() {
+        val bedtime = rule("bedtime", scheduleMinute = 22 * 60, order = 0)
+        val morning = rule("morning", scheduleMinute = 7 * 60, order = 1)
+        val rules = listOf(bedtime, morning)
+        val atNight = evaluate(rules, facts(nowMs = 1_000, day = 1, dateKey = 20261215, minute = 22 * 60))
+        assertEquals("bedtime", atNight.decision.effectiveKey)
+        // Just after midnight bedtime is still effective (no day-rollover revert).
+        val overnight = evaluate(
+            rules, facts(nowMs = 2_000, day = 2, dateKey = 20261216, minute = 30), atNight.state
+        )
+        assertEquals("bedtime", overnight.decision.effectiveKey)
+        // Morning fires at 07:00 and, same priority, the newer occurrence wins.
+        val nextMorning = evaluate(
+            rules, facts(nowMs = 3_000, day = 2, dateKey = 20261216, minute = 7 * 60), overnight.state
+        )
+        assertEquals("morning", nextMorning.decision.effectiveKey)
+        // Bedtime fires again that night and takes over again.
+        val nextNight = evaluate(
+            rules, facts(nowMs = 4_000, day = 2, dateKey = 20261216, minute = 22 * 60), nextMorning.state
+        )
+        assertEquals("bedtime", nextNight.decision.effectiveKey)
     }
 
     @Test

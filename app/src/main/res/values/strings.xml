@@ -1923,7 +1923,7 @@
     <!-- Scene automation -->
     <string name="scene_priority">Priority</string>
     <string name="scene_priority_hint">0</string>
-    <string name="scene_priority_message">Higher numbers win when several automatic scenes qualify. Ties prefer more conditions, then later schedule time, then list order.</string>
+    <string name="scene_priority_message">Higher numbers win when several automatic scenes qualify. Ties prefer more conditions, then the most recently fired schedule, then list order.</string>
     <string name="scene_activation_conditions">Extra activation conditions</string>
     <string name="scene_activation_conditions_help">All of these must hold (AND) together with the schedule and legacy conditions.</string>
     <string name="scene_deactivation_conditions">Deactivation conditions</string>

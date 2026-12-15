@@ -44,7 +44,7 @@ class AutomationStoreTest {
     fun automationStateAndBackupRoundTrip() {
         val state = AutomationState(
             hysteresis = mapOf("scene:a:act:0:1" to HysteresisState(raw = true, stable = true, changedAtMs = 5)),
-            scenes = mapOf("a" to SceneRuntimeState(scheduledDay = 3, scheduledAtMs = 6)),
+            scenes = mapOf("a" to SceneRuntimeState(scheduledDateKey = 3, scheduledAtMs = 6)),
             manualBaselineSceneId = "home",
             manualOverride = true,
             effectiveSceneKey = "home"
