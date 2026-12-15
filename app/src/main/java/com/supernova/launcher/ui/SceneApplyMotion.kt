@@ -34,6 +34,8 @@ object SceneApplyMotion {
     ): Bridge = object : Bridge {
         private var cover: ImageView? = null
         private var snapshot: Bitmap? = null
+        private var runningAnimator: Animator? = null
+        private var suppressEnd = false
 
         override fun cover() {
             cancelCover()
@@ -70,6 +72,15 @@ object SceneApplyMotion {
         }
 
         override fun cancelCover() {
+            val anim = runningAnimator
+            runningAnimator = null
+            if (anim != null) {
+                // Cancel without letting the listener's end callback run:
+                // the caller already knows the cover is going away.
+                suppressEnd = true
+                anim.cancel()
+                suppressEnd = false
+            }
             removeCover()
         }
 
@@ -97,9 +108,28 @@ object SceneApplyMotion {
                 ScrollEffect.ACCORDION -> accordionOut(overlay, duration)
                 else -> flipOut(overlay, duration)
             }
+            var done = false
+            fun finish() {
+                if (done) return
+                done = true
+                removeCover()
+                onEnd()
+            }
+            runningAnimator = anim
             anim.addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) = onEnd()
-                override fun onAnimationCancel(animation: Animator) = onEnd()
+                override fun onAnimationEnd(animation: Animator) {
+                    if (runningAnimator === animation) runningAnimator = null
+                    if (suppressEnd) {
+                        if (!done) {
+                            done = true
+                            removeCover()
+                        }
+                    } else {
+                        // onAnimationCancel is also followed by
+                        // onAnimationEnd: finish once, not twice.
+                        finish()
+                    }
+                }
             })
             anim.start()
         }

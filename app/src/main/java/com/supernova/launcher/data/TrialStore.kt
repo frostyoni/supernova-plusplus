@@ -42,5 +42,12 @@ object TrialStore {
         file(context).delete()
     }
 
-    fun isActive(context: Context): Boolean = read(context) != null
+    // An expired record (the alarm was lost across a reboot, say) must not
+    // lock every later Test behind "preview already running".
+    fun isActive(context: Context, now: Long = System.currentTimeMillis()): Boolean {
+        val active = read(context)
+        val expired = active != null && active.expiresAt <= now
+        if (expired) clear(context)
+        return active != null && !expired
+    }
 }

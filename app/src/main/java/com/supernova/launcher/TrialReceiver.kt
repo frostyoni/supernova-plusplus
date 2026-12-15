@@ -50,18 +50,31 @@ class TrialReceiver : BroadcastReceiver() {
             TrialNotification.cancel(app)
             return
         }
-        if (active.kind == TrialStore.Kind.SCENE && active.baselineJson.isNotBlank()) {
-            val graph = (app as? SupernovaApp)?.graph ?: return
-            val prefs = graph.preferences.snapshot()
-            runCatching {
-                graph.repository.importBackup(
-                    active.baselineJson,
-                    prefs,
-                    { pkg, serial -> graph.catalog.isInstalled(pkg, serial) },
-                    widgetBound(app),
-                    snapshotFirst = false
-                )
-            }.onFailure { Diagnostics.caught("trial revert scene", it) }
+        val graph = (app as? SupernovaApp)?.graph
+        when (active.kind) {
+            TrialStore.Kind.SCENE -> if (active.baselineJson.isNotBlank() && graph != null) {
+                val prefs = graph.preferences.snapshot()
+                runCatching {
+                    graph.repository.importBackup(
+                        active.baselineJson,
+                        prefs,
+                        { pkg, serial -> graph.catalog.isInstalled(pkg, serial) },
+                        widgetBound(app),
+                        snapshotFirst = false
+                    )
+                }.onFailure { Diagnostics.caught("trial revert scene", it) }
+            }
+            TrialStore.Kind.CONTEXT -> if (graph != null) {
+                // The live activity restores its in-memory dock page; with no
+                // activity alive the forced page may still be the remembered
+                // one, so put the saved baseline back on disk.
+                val prefs = runCatching { graph.preferences.snapshot() }.getOrNull()
+                if (prefs?.dockRememberPosition == true) {
+                    runCatching {
+                        graph.preferences.setDockPageState(active.baselineDockPage)
+                    }.onFailure { Diagnostics.caught("trial revert dock page", it) }
+                }
+            }
         }
         TrialStore.clear(app)
         TrialNotification.cancel(app)

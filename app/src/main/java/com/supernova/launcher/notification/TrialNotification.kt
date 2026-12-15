@@ -43,10 +43,14 @@ object TrialNotification {
     }
 
     fun post(context: Context, active: TrialStore.Active): Boolean {
+        val app = context.applicationContext
+        // The two-minute timer is what guarantees a Test reverts even when
+        // the shade notification cannot post (notifications denied, or no
+        // launch intent): arm it before any early return.
+        scheduleExpire(app, active.expiresAt)
         val manager = context.getSystemService(NotificationManager::class.java)
             ?.takeIf { it.areNotificationsEnabled() } ?: return false
         ensureChannel(context)
-        val app = context.applicationContext
         val open = PendingIntent.getActivity(
             app,
             REQ_OPEN,
@@ -73,7 +77,6 @@ object TrialNotification {
             .addAction(0, context.getString(R.string.trial_keep), keep)
             .build()
         manager.notify(NOTIFICATION_ID, notification)
-        scheduleExpire(app, active.expiresAt)
         return true
     }
 

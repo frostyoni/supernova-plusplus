@@ -1,0 +1,6 @@
+Fuzzy search, Scene and Context Test, page and widget bangs, and swipe-hidden pages.
+
+- Search > Fuzzy match (off by default): letter sequences like sptf find Spotify and gmn finds Gemini
+- Scenes and Contexts have Test: preview for two minutes, with Revert or Keep in a quiet notification
+- !p / !page jumps to a home page; !w / !widget lands on a single matching home widget
+- Long-press the edit-mode + to add a page hidden from swipe; manage them in Pages or Settings > Hidden pages
