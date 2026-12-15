@@ -1,10 +1,13 @@
-@file:Suppress("MaxLineLength", "TooManyFunctions")
+@file:Suppress("MaxLineLength", "TooManyFunctions", "ReturnCount")
 
 package com.supernova.launcher.automation
 
 import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 // Persistent automation configuration and local runtime state.
@@ -27,9 +30,11 @@ object AutomationStore {
         val refreshOnSystemEvents: Boolean = true
     )
 
+    const val BACKUP_VERSION = 1
+
     @Serializable
     data class Backup(
-        val version: Int = 1,
+        val version: Int = BACKUP_VERSION,
         val hysteresis: HysteresisDefaults = HysteresisDefaults(),
         val widgetRefresh: WidgetRefreshPolicy = WidgetRefreshPolicy()
     )
@@ -114,12 +119,35 @@ object AutomationStore {
     fun rawBackup(context: Context): String =
         json.encodeToString(
             Backup.serializer(),
-            Backup(hysteresis = hysteresis(context), widgetRefresh = widgetRefreshPolicy(context))
+            Backup(
+                version = BACKUP_VERSION,
+                hysteresis = hysteresis(context),
+                widgetRefresh = widgetRefreshPolicy(context)
+            )
         )
 
-    // Null for unreadable input (leave current configuration alone).
+    // Decode a backup through the version gate. Null covers unreadable JSON
+    // and versions newer than this build understands, so a future backup
+    // leaves the current configuration alone instead of restoring a partial
+    // view of it. Older versions migrate forward from their defaults.
+    fun decodeBackup(raw: String): Backup? {
+        val root = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        val version = root["version"]?.jsonPrimitive?.intOrNull ?: BACKUP_VERSION
+        if (version !in 1..BACKUP_VERSION) return null
+        val decoded = runCatching { json.decodeFromString(Backup.serializer(), raw) }.getOrNull() ?: return null
+        return migrate(decoded, version)
+    }
+
+    private fun migrate(backup: Backup, fromVersion: Int): Backup {
+        var current = backup.copy(version = BACKUP_VERSION)
+        // Future migrations step fromVersion -> BACKUP_VERSION here.
+        if (fromVersion < 1) return backup.copy(version = 1)
+        return current
+    }
+
+    // False for unreadable or newer input (leave current configuration alone).
     fun restoreBackup(context: Context, raw: String): Boolean {
-        val backup = runCatching { json.decodeFromString(Backup.serializer(), raw) }.getOrNull() ?: return false
+        val backup = decodeBackup(raw) ?: return false
         saveHysteresis(context, backup.hysteresis)
         saveWidgetRefreshPolicy(context, backup.widgetRefresh)
         return true

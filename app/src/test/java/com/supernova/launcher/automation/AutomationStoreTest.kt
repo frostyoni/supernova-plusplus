@@ -84,6 +84,39 @@ class AutomationStoreTest {
     }
 
     @Test
+    fun newerAutomationAndMacroBackupsAreRejectedWhileV1Decodes() {
+        val futureAutomation = """{"version":2,"hysteresis":{"bluetooth":{"entryMs":9999,"exitMs":9999}}}"""
+        assertEquals(null, AutomationStore.decodeBackup(futureAutomation))
+        val v1Automation = """{"version":1,"hysteresis":{"bluetooth":{"entryMs":5000,"exitMs":15000}}}"""
+        val decoded = AutomationStore.decodeBackup(v1Automation)!!
+        assertEquals(5_000L, decoded.hysteresis.bluetooth.entryMs)
+        assertEquals(15_000L, decoded.hysteresis.bluetooth.exitMs)
+        assertEquals(AutomationStore.BACKUP_VERSION, decoded.version)
+        // Missing version in legacy data is treated as v1.
+        val noVersion = """{"hysteresis":{"charging":{"entryMs":10000,"exitMs":10000}}}"""
+        assertEquals(10_000L, AutomationStore.decodeBackup(noVersion)!!.hysteresis.charging.entryMs)
+
+        val futureMacros = """{"version":2,"macros":[{"id":"m","token":"x"}]}"""
+        assertEquals(null, AutomationMacros.decodeBackup(futureMacros))
+        val v1Macros = """{"version":1,"macros":[{"id":"m","token":"work","steps":[{"action":"WAIT","number":2}]}]}"""
+        val macro = AutomationMacros.decodeBackup(v1Macros)!!.macros.single()
+        assertEquals("work", macro.token)
+        assertEquals(MacroActionKind.WAIT, macro.steps.single().action)
+    }
+
+    @Test
+    fun uniqueTokensAvoidReservedNamesAndExistingTokens() {
+        assertEquals("morningroutine", AutomationMacros.uniqueToken("Morning routine!", emptySet()))
+        assertEquals("morningroutine2", AutomationMacros.uniqueToken("Morning routine", setOf("morningroutine")))
+        assertEquals("morningroutine3", AutomationMacros.uniqueToken("Morning routine", setOf("morningroutine", "morningroutine2")))
+        assertTrue(AutomationMacros.uniqueToken("scene", emptySet()) !in AutomationMacros.RESERVED)
+        assertEquals("macro", AutomationMacros.uniqueToken("!!!", emptySet()))
+        assertTrue(AutomationMacros.tokenIsValid("morning"))
+        assertTrue(!AutomationMacros.tokenIsValid("settings"))
+        assertTrue(!AutomationMacros.tokenIsValid("Bad Token"))
+    }
+
+    @Test
     fun macroBackupRoundTripsStepsAndConditions() {
         val macro = AutomationMacro(
             id = "m1", token = "driving", name = "Driving",

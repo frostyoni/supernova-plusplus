@@ -64,8 +64,10 @@ object AutomationDiagnostics {
         }
         val effectiveSubtitle = when {
             state.manualOverride -> context.getString(R.string.automation_effective_override_body)
-            decision.automaticWinnerId == decision.effectiveKey && decision.effectiveKey != BASELINE_KEY ->
+            decision.automaticWinnerId == effectiveKey && effectiveKey != BASELINE_KEY ->
                 context.getString(R.string.automation_effective_auto_body)
+            state.manualBaselineSceneId == effectiveKey && effectiveKey != BASELINE_KEY ->
+                context.getString(R.string.automation_effective_manual_baseline_body)
             else -> context.getString(R.string.automation_effective_baseline_body)
         }
         sheet.row(
@@ -225,9 +227,7 @@ object AutomationDiagnostics {
         if (status.deactivation.isNotEmpty()) {
             lines += context.getString(R.string.automation_exit_conditions)
             status.deactivation.forEach { cond ->
-                val mark = if (cond.stable) context.getString(R.string.automation_check)
-                else context.getString(R.string.automation_cross)
-                lines += "  $mark ${ContextualDockSettings.conditionLabel(context, cond.condition)}"
+                lines += "  " + conditionLine(context, cond)
             }
         }
         status.expiredAtMs?.let { expires ->
@@ -240,6 +240,10 @@ object AutomationDiagnostics {
     }
 
     private fun conditionLine(context: Context, cond: ConditionResult): String {
+        if (cond.unknown) {
+            return "? ${ContextualDockSettings.conditionLabel(context, cond.condition)} (" +
+                context.getString(R.string.automation_condition_unknown) + ")"
+        }
         val mark = when {
             cond.stable -> context.getString(R.string.automation_check)
             cond.raw -> context.getString(R.string.automation_pending)
@@ -261,6 +265,7 @@ object AutomationDiagnostics {
     private fun reasonLabel(context: Context, reason: SceneInactiveReason): String = context.getString(
         when (reason) {
             SceneInactiveReason.DISABLED -> R.string.automation_state_disabled
+            SceneInactiveReason.MANUAL_ONLY -> R.string.automation_reason_manual_only
             SceneInactiveReason.CONDITIONS_NOT_MET -> R.string.automation_reason_conditions
             SceneInactiveReason.DEACTIVATED -> R.string.automation_reason_deactivated
             SceneInactiveReason.EXPIRED -> R.string.automation_state_expired

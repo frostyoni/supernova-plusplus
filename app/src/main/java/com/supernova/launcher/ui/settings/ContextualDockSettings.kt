@@ -74,6 +74,14 @@ object ContextualDockSettings {
                     look = SettingItem.RowLook(end = 0)
                 )
             )
+            add(
+                SettingItem.Row(
+                    R.string.guides_context_entry,
+                    subtitle = { context.getString(R.string.guides_context_entry_subtitle) },
+                    onClick = { AutomationGuides.showContextWizard(context, viewModel) },
+                    look = SettingItem.RowLook(icon = R.drawable.ic_settings_labs)
+                )
+            )
             add(SettingItem.Header(R.string.contextual_dock_contexts))
             if (rules.isEmpty()) {
                 add(

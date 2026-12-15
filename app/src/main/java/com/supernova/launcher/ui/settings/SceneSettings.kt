@@ -40,6 +40,14 @@ object SceneSettings {
                     look = SettingItem.RowLook(end = 0)
                 )
             )
+            add(
+                SettingItem.Row(
+                    R.string.guides_scene_entry,
+                    subtitle = { context.getString(R.string.guides_scene_entry_subtitle) },
+                    onClick = { AutomationGuides.showSceneWizard(context, viewModel) },
+                    look = SettingItem.RowLook(icon = R.drawable.ic_settings_labs)
+                )
+            )
             if (viewModel.scenesUnreadable.value) {
                 add(
                     SettingItem.Row(

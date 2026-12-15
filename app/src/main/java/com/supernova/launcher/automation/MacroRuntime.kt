@@ -104,16 +104,28 @@ object MacroRuntime {
         }
         lastStartedAt[key] = now
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            val ok = withTimeoutOrNull(MAX_TOTAL_MS) {
-                execute(context, macro, origin, host)
-            } ?: false
-            running.remove(key, coroutineContext[Job])
-            host.logMacro(
-                if (ok) AutomationEventType.APPLIED else AutomationEventType.FAILED,
-                macroLabel(macro),
-                if (ok) "Macro finished" else "Macro failed or timed out"
-            )
-            onDone?.invoke(ok)
+            var ok = false
+            var cancelled = false
+            try {
+                ok = withTimeoutOrNull(MAX_TOTAL_MS) {
+                    execute(context, macro, origin, host)
+                } ?: false
+            } catch (cancel: CancellationException) {
+                cancelled = true
+                throw cancel
+            } finally {
+                running.remove(key, coroutineContext[Job])
+                if (cancelled) {
+                    host.logMacro(AutomationEventType.SUPPRESSED, macroLabel(macro), "Macro cancelled")
+                } else {
+                    host.logMacro(
+                        if (ok) AutomationEventType.APPLIED else AutomationEventType.FAILED,
+                        macroLabel(macro),
+                        if (ok) "Macro finished" else "Macro failed or timed out"
+                    )
+                }
+                onDone?.invoke(ok)
+            }
         }
         running[key] = job
         job.start()

@@ -48,6 +48,14 @@ object AutomationSettings {
         viewModel: LauncherViewModel,
         actions: SettingsCatalogue.Actions = SettingsCatalogue.Actions()
     ): List<SettingItem> = buildList {
+        add(
+            SettingItem.Row(
+                R.string.guides_hub_title,
+                subtitle = { context.getString(R.string.guides_hub_subtitle) },
+                onClick = { AutomationGuides.showHub(context, viewModel, actions.refreshSettings) },
+                look = SettingItem.RowLook(icon = R.drawable.ic_settings_labs)
+            ).describedBy(R.string.guides_hub_subtitle)
+        )
         add(SettingItem.Header(R.string.automation_group_now))
         add(
             SettingItem.Row(
@@ -99,7 +107,7 @@ object AutomationSettings {
                     if (count == 0) context.getString(R.string.automation_macros_summary)
                     else context.getString(R.string.automation_macros_count, count)
                 },
-                onClick = { MacroSettings.show(context, viewModel) },
+                onClick = { MacroSettings.show(context, viewModel, actions.refreshSettings) },
                 look = SettingItem.RowLook(icon = R.drawable.ic_menu_edit)
             ).describedBy(R.string.automation_macros_summary)
         )
@@ -464,9 +472,17 @@ object AutomationSettings {
         }
     }
 
+    // Permissions that actually gate automation conditions. Contacts,
+    // accessibility, device admin and notification posting belong to other
+    // launcher features and live in a separate section below.
+    private fun automationPermissions(): List<LabsPermission> = listOf(
+        LabsPermission.NEARBY_DEVICES,
+        LabsPermission.CALENDAR,
+        LabsPermission.NOTIFICATIONS
+    ).filter { it.applies }
+
     private fun permissionSummary(context: Context): String {
-        val applicable = LabsPermission.entries.filter { it.applies }
-        val missing = applicable.count { !it.granted(context) }
+        val missing = automationPermissions().count { !it.granted(context) }
         return if (missing == 0) context.getString(R.string.automation_permission_all_good)
         else context.resources.getQuantityString(R.plurals.automation_permission_missing, missing, missing)
     }
@@ -477,28 +493,45 @@ object AutomationSettings {
             R.string.automation_permission_health,
             permissionSummary(context)
         )
-        sheet.note(context.getString(R.string.automation_permission_health_note))
-        val permissions = LabsPermission.entries.filter { it.applies }
-            .sortedBy { it.granted(context) }
-        permissions.forEach { permission ->
-            val granted = permission.granted(context)
-            sheet.row(
-                title = context.getString(permission.title),
-                subtitle = permission.status(context),
-                icon = if (granted) R.drawable.ic_check else R.drawable.ic_settings_warn,
-                iconColor = if (granted) AutomationUi.okColor(context) else AutomationUi.warnColor(context),
-                value = context.getString(
-                    if (granted) R.string.automation_permission_granted else R.string.automation_permission_needed
-                ),
-                valueColor = if (granted) AutomationUi.okColor(context) else AutomationUi.warnColor(context),
-                onClick = {
-                    sheet.dialog.dismiss()
-                    actions.managePermission(permission)
-                    actions.refreshSettings()
-                }
-            )
+        val relevant = automationPermissions()
+        val other = LabsPermission.entries.filter { it.applies && it !in relevant }
+        sheet.section(R.string.automation_permission_section_automation)
+        sheet.note(context.getString(R.string.automation_permission_why))
+        relevant.sortedBy { it.granted(context) }.forEach { permission ->
+            addPermissionRow(sheet, context, permission, actions)
         }
+        if (other.isNotEmpty()) {
+            sheet.section(R.string.automation_permission_section_other)
+            other.forEach { permission ->
+                addPermissionRow(sheet, context, permission, actions)
+            }
+        }
+        sheet.note(context.getString(R.string.automation_permission_health_note))
         sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
         sheet.show()
+    }
+
+    private fun addPermissionRow(
+        sheet: AutomationUi.Sheet,
+        context: Context,
+        permission: LabsPermission,
+        actions: SettingsCatalogue.Actions
+    ) {
+        val granted = permission.granted(context)
+        sheet.row(
+            title = context.getString(permission.title),
+            subtitle = permission.status(context),
+            icon = if (granted) R.drawable.ic_check else R.drawable.ic_settings_warn,
+            iconColor = if (granted) AutomationUi.okColor(context) else AutomationUi.warnColor(context),
+            value = context.getString(
+                if (granted) R.string.automation_permission_granted else R.string.automation_permission_needed
+            ),
+            valueColor = if (granted) AutomationUi.okColor(context) else AutomationUi.warnColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                actions.managePermission(permission)
+                actions.refreshSettings()
+            }
+        )
     }
 }

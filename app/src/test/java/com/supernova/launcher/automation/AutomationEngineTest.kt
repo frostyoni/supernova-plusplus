@@ -31,7 +31,8 @@ class AutomationEngineTest {
         charger: ChargerFacts? = null,
         charging: ChargingCondition? = null,
         keywords: Set<String> = emptySet(),
-        launchCounts: Map<String, Int> = emptyMap()
+        launchCounts: Map<String, Int> = emptyMap(),
+        mediaKnown: Boolean = true
     ) = AutomationFacts(
         outputs = outputs,
         mediaPlaying = media,
@@ -42,7 +43,8 @@ class AutomationEngineTest {
         day = day,
         dateKey = dateKey,
         nowMs = nowMs,
-        launchCounts = launchCounts
+        launchCounts = launchCounts,
+        mediaKnown = mediaKnown
     )
 
     private fun rule(
@@ -79,6 +81,51 @@ class AutomationEngineTest {
         state: AutomationState = AutomationState(),
         defaults: HysteresisDefaults = HysteresisDefaults()
     ) = AutomationEngine.evaluateScenes(rules, facts, defaults, state)
+
+    @Test
+    fun ordinaryScenesWithoutAutomaticTriggerNeverQualify() {
+        val home = rule("home", priority = 100)
+        val work = rule("work", priority = 50)
+        val result = evaluate(listOf(home, work), facts(outputs = listOf(buds), charging = ChargingCondition.CHARGING))
+        assertEquals(BASELINE_KEY, result.decision.effectiveKey)
+        assertNull(result.decision.automaticWinnerId)
+        assertEquals(
+            SceneInactiveReason.MANUAL_ONLY,
+            result.decision.scenes.first { it.sceneId == "home" }.inactiveReason
+        )
+        // A manual apply still works and releases back to baseline.
+        val manual = AutomationEngine.evaluateScenes(
+            listOf(home, work), facts(), HysteresisDefaults(), AutomationState().withManualApply("home", 500)
+        )
+        assertEquals("home", manual.decision.effectiveKey)
+        val released = AutomationEngine.evaluateScenes(
+            listOf(home, work), facts(), HysteresisDefaults(), manual.state.copy(manualOverride = false)
+        )
+        // The last manually applied scene stays the manual baseline.
+        assertEquals("home", released.decision.effectiveKey)
+    }
+
+    @Test
+    fun backgroundMediaUnknownKeepsLastKnownStateAndForegroundCorrectsIt() {
+        val media = ContextCondition(ContextTrigger.MEDIA_PLAYING)
+        val rules = listOf(rule("media", priority = 10, activation = listOf(media)))
+        val playing = facts(nowMs = 1_000, media = true, mediaKnown = true)
+        val active = evaluate(rules, playing)
+        assertEquals("media", active.decision.effectiveKey)
+        // A background snapshot cannot see media sessions: stay qualified.
+        val background = facts(nowMs = 2_000, media = false, mediaKnown = false)
+        val preserved = evaluate(rules, background, active.state)
+        assertEquals("media", preserved.decision.effectiveKey)
+        assertTrue(preserved.decision.scenes.first().activation.single().unknown)
+        // On foreground resume the real stopped state deactivates it.
+        val stopped = facts(nowMs = 3_000, media = false, mediaKnown = true)
+        val ended = evaluate(rules, stopped, preserved.state)
+        assertEquals(BASELINE_KEY, ended.decision.effectiveKey)
+        // With no prior state, an unknown background snapshot must not qualify.
+        val firstBackground = evaluate(rules, background)
+        assertEquals(BASELINE_KEY, firstBackground.decision.effectiveKey)
+        assertFalse(firstBackground.decision.scenes.first().qualified)
+    }
 
     @Test
     fun higherPriorityWinsAndLowerIsSuppressed() {

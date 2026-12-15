@@ -167,6 +167,15 @@ object AutomationUi {
             onClick = onClick
         )
 
+        fun clearButtons(): Sheet = apply {
+            binding.autoButtons.isVisible = false
+            binding.autoDivider.isVisible = false
+            binding.autoPrimary.isVisible = false
+            binding.autoSecondary.isVisible = false
+            binding.autoPrimary.setOnClickListener(null)
+            binding.autoSecondary.setOnClickListener(null)
+        }
+
         fun primaryButton(@StringRes label: Int, onClick: () -> Unit): Sheet = apply {
             binding.autoButtons.isVisible = true
             binding.autoDivider.isVisible = true

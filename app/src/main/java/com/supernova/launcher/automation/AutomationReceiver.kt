@@ -5,15 +5,12 @@ package com.supernova.launcher.automation
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioDeviceInfo
-import android.media.AudioManager
 import com.supernova.launcher.SupernovaApp
-import com.supernova.launcher.data.AudioOutput
+import com.supernova.launcher.data.AudioOutputs
 import com.supernova.launcher.data.ChargerProbe
 import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextFacts
 import com.supernova.launcher.data.ContextTrigger
-import com.supernova.launcher.data.OutputKind
 import com.supernova.launcher.ui.CalendarKeyword
 import java.util.Calendar
 
@@ -64,8 +61,9 @@ object BackgroundFacts {
             keywords.filter { CalendarKeyword.matchesToday(context, it) }.toSet()
         }
         return ContextFacts(
-            outputs = audioOutputs(context),
+            outputs = AudioOutputs.current(context),
             mediaPlaying = false,
+            mediaKnown = false,
             charger = ChargerProbe.peek(context),
             calendarKeywords = calendarHits,
             minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE),
@@ -75,23 +73,6 @@ object BackgroundFacts {
                 now.get(Calendar.DAY_OF_MONTH),
             launchCounts = com.supernova.launcher.data.LocalLaunchUsage.counts(context)
         )
-    }
-
-    private fun audioOutputs(context: Context): List<AudioOutput> {
-        val audio = context.getSystemService(AudioManager::class.java) ?: return emptyList()
-        val devices = runCatching { audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }
-            .getOrDefault(emptyArray())
-        return devices.mapNotNull { device ->
-            val kind = when (device.type) {
-                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-                AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                AudioDeviceInfo.TYPE_USB_HEADSET -> OutputKind.WIRED
-                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> OutputKind.BLUETOOTH
-                else -> null
-            } ?: return@mapNotNull null
-            AudioOutput(kind, device.address.orEmpty(), device.productName?.toString().orEmpty())
-        }
     }
 
     private fun isoDay(now: Calendar): Int {

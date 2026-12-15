@@ -54,6 +54,9 @@ object WidgetLifecyclePanel {
             }
         )
         sheet.section(R.string.widget_lifecycle_current)
+        if (broken > 0) {
+            sheet.note(context.getString(R.string.widget_lifecycle_broken_note))
+        }
         if (entries.isEmpty()) {
             sheet.note(context.getString(R.string.widget_lifecycle_none))
         } else {

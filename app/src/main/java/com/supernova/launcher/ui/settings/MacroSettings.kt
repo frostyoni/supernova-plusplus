@@ -31,13 +31,11 @@ import com.supernova.launcher.ui.dp
 // and bounded action/target/condition pickers. No free-form scripting.
 object MacroSettings {
 
-    private val RESERVED = setOf(
-        "a", "apps", "f", "fol", "folder", "folders", "c", "con", "contact", "contacts",
-        "s", "shortcut", "shortcuts", "card", "cards", "calc", "calculator",
-        "settings", "scene", "scenes", "p", "page", "w", "widget"
-    )
-
-    fun show(context: Context, viewModel: LauncherViewModel) {
+    fun show(
+        context: Context,
+        viewModel: LauncherViewModel,
+        onChanged: () -> Unit = {}
+    ) {
         val macros = AutomationMacros.list(context)
         val sheet = AutomationUi.sheet(
             context,
@@ -69,7 +67,7 @@ object MacroSettings {
                     ),
                     onClick = {
                         sheet.dialog.dismiss()
-                        editMacro(context, viewModel, macro)
+                        editMacro(context, viewModel, macro, onChanged)
                     }
                 )
             }
@@ -78,14 +76,30 @@ object MacroSettings {
             sheet.dialog.dismiss()
             askTokenAndName(context, null) { created ->
                 save(context, macros + created)
-                editMacro(context, viewModel, created)
+                onChanged()
+                editMacro(context, viewModel, created, onChanged)
             }
         }
+        sheet.row(
+            title = context.getString(R.string.guides_macro_entry),
+            subtitle = context.getString(R.string.guides_macro_entry_subtitle),
+            icon = R.drawable.ic_settings_labs,
+            iconColor = AutomationUi.mutedColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                AutomationGuides.showMacroWizard(context, viewModel, onChanged)
+            }
+        )
         sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
         sheet.show()
     }
 
-    private fun editMacro(context: Context, viewModel: LauncherViewModel, macro: AutomationMacro) {
+    private fun editMacro(
+        context: Context,
+        viewModel: LauncherViewModel,
+        macro: AutomationMacro,
+        onChanged: () -> Unit = {}
+    ) {
         var current = AutomationMacros.list(context).firstOrNull { it.id == macro.id } ?: macro
         var sheet = AutomationUi.sheetText(
             context,
@@ -114,6 +128,7 @@ object MacroSettings {
                     askTokenAndName(context, current) { updated ->
                         replace(context, updated)
                         current = updated
+                        onChanged()
                         render()
                     }
                 }
@@ -131,14 +146,24 @@ object MacroSettings {
                     subtitle = condition,
                     icon = R.drawable.ic_menu_edit,
                     iconColor = AutomationUi.mutedColor(context),
-                    onClick = { editStep(context, viewModel, current, index) { updated -> current = updated; render() } }
+                    onClick = {
+                        editStep(context, viewModel, current, index) { updated ->
+                            current = updated
+                            onChanged()
+                            render()
+                        }
+                    }
                 )
+            }
+            if (current.steps.dropLast(1).any { it.action == MacroActionKind.LAUNCH_APP }) {
+                sheet.note(context.getString(R.string.macro_launch_order_warning))
             }
             sheet.addRowButton(context.getString(R.string.macro_add_step)) {
                 addStep(context, viewModel, current) { step ->
                     val updated = current.copy(steps = current.steps + step)
                     replace(context, updated)
                     current = updated
+                    onChanged()
                     render()
                 }
             }
@@ -147,6 +172,7 @@ object MacroSettings {
                 icon = R.drawable.ic_menu_remove,
                 onClick = {
                     AutomationMacros.save(context, AutomationMacros.list(context).filterNot { it.id == current.id })
+                    onChanged()
                     sheet.dialog.dismiss()
                     Toast.makeText(context, R.string.macro_deleted, Toast.LENGTH_SHORT).show()
                 }
@@ -242,12 +268,12 @@ object MacroSettings {
         dialog.setOnShowListener {
             dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val raw = token.text?.toString().orEmpty().trim().removePrefix("!").lowercase()
-                val valid = raw.matches(Regex("[a-z0-9_-]{1,24}"))
+                val valid = AutomationMacros.tokenIsValid(raw)
                 val duplicate = AutomationMacros.list(context).any {
                     it.token.equals(raw, ignoreCase = true) && it.id != existing?.id
                 }
                 when {
-                    !valid || raw in RESERVED -> Toast.makeText(context, R.string.macro_token_invalid, Toast.LENGTH_SHORT).show()
+                    !valid -> Toast.makeText(context, R.string.macro_token_invalid, Toast.LENGTH_SHORT).show()
                     duplicate -> Toast.makeText(context, R.string.macro_token_duplicate, Toast.LENGTH_SHORT).show()
                     else -> {
                         val display = name.text?.toString().orEmpty().trim()
@@ -466,10 +492,13 @@ object MacroSettings {
         return if (scene.isBlank()) base else "$base: $scene"
     }
 
-    private fun stepLabel(context: Context, viewModel: LauncherViewModel, step: MacroStep): String {
+    internal fun stepLabel(context: Context, viewModel: LauncherViewModel, step: MacroStep): String {
         val target = when (step.action) {
             MacroActionKind.APPLY_SCENE -> viewModel.scenes.value.firstOrNull { it.id == step.target }?.name ?: step.target
-            MacroActionKind.LAUNCH_APP -> step.target.substringAfterLast('/').ifBlank { step.target }.substringAfterLast('.')
+            MacroActionKind.LAUNCH_APP -> viewModel.visibleApps().firstOrNull {
+                "${it.packageName}/${it.className}" == step.target || it.packageName == step.target
+            }?.label?.takeIf { it.isNotBlank() }
+                ?: step.target.substringAfterLast('/').ifBlank { step.target }.substringAfterLast('.')
             MacroActionKind.NAVIGATE_WIDGET, MacroActionKind.OPEN_FOLDER, MacroActionKind.SHOW_POPUP_WIDGET ->
                 viewModel.state.value.model.items.firstOrNull { it.id == step.target }?.label ?: step.target
             MacroActionKind.SELECT_WIDGET_STACK_MEMBER -> {

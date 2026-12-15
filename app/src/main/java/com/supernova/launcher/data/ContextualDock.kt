@@ -200,7 +200,11 @@ data class ContextFacts(
     // scheduled scenes. 0 lets callers fall back to day-of-week.
     val dateKey: Int = 0,
     // Launcher-originated launches during the current clock hour, by app.
-    val launchCounts: Map<String, Int> = emptyMap()
+    val launchCounts: Map<String, Int> = emptyMap(),
+    // False when the snapshot came from a background wakeup that could not
+    // observe media sessions; MEDIA_PLAYING conditions keep their last known
+    // state until a foreground evaluation.
+    val mediaKnown: Boolean = true
 )
 
 object ContextMatcher {

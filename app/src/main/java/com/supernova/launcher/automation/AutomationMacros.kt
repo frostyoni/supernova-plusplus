@@ -1,4 +1,4 @@
-@file:Suppress("ReturnCount", "MaxLineLength")
+@file:Suppress("ReturnCount", "MaxLineLength", "TooManyFunctions", "MagicNumber")
 
 package com.supernova.launcher.automation
 
@@ -6,6 +6,9 @@ import android.content.Context
 import com.supernova.launcher.search.BangMacros
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
 
 @Serializable
@@ -71,6 +74,14 @@ object AutomationMacros {
     private const val PREFS = "automation_macros"
     private const val KEY_JSON = "macros_v1"
     private const val KEY_MIGRATED = "legacy_migrated"
+    const val BACKUP_VERSION = 1
+
+    // Tokens that belong to built-in bangs and cannot be used by macros.
+    val RESERVED = setOf(
+        "a", "apps", "f", "fol", "folder", "folders", "c", "con", "contact", "contacts",
+        "s", "shortcut", "shortcuts", "card", "cards", "calc", "calculator",
+        "settings", "scene", "scenes", "p", "page", "w", "widget"
+    )
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun prefs(context: Context) =
@@ -95,18 +106,55 @@ object AutomationMacros {
 
     fun save(context: Context, macros: List<AutomationMacro>) {
         prefs(context).edit()
-            .putString(KEY_JSON, json.encodeToString(MacroBackup.serializer(), MacroBackup(macros = macros)))
+            .putString(KEY_JSON, json.encodeToString(MacroBackup.serializer(), MacroBackup(version = BACKUP_VERSION, macros = macros)))
             .putBoolean(KEY_MIGRATED, true)
             .apply()
     }
 
     fun raw(context: Context): String =
-        json.encodeToString(MacroBackup.serializer(), MacroBackup(macros = list(context)))
+        json.encodeToString(
+            MacroBackup.serializer(),
+            MacroBackup(version = BACKUP_VERSION, macros = list(context))
+        )
+
+    // Version-gated decode: newer backups are ignored rather than restoring
+    // steps/actions this build cannot run. Version 1 is the current format.
+    fun decodeBackup(raw: String): MacroBackup? {
+        val root = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        val version = root["version"]?.jsonPrimitive?.intOrNull ?: BACKUP_VERSION
+        if (version !in 1..BACKUP_VERSION) return null
+        return runCatching { json.decodeFromString(MacroBackup.serializer(), raw) }.getOrNull()
+            ?.copy(version = BACKUP_VERSION)
+    }
 
     fun restore(context: Context, raw: String): Boolean {
-        val backup = runCatching { json.decodeFromString(MacroBackup.serializer(), raw) }.getOrNull() ?: return false
+        val backup = decodeBackup(raw) ?: return false
         save(context, backup.macros)
         return true
+    }
+
+    fun tokenIsValid(token: String): Boolean =
+        token.matches(Regex("[a-z0-9_-]{1,24}")) && token !in RESERVED
+
+    // Derive a friendly, unique !token from a human name for the shortcut
+    // wizard. Existing tokens and reserved bangs get a numeric suffix.
+    fun uniqueToken(desiredName: String, taken: Set<String>): String {
+        val base = desiredName.trim().lowercase()
+            .replace(Regex("[^a-z0-9_-]+"), "")
+            .replace(Regex("^[-_]+|[-_]+$"), "")
+            .take(24)
+            .ifBlank { "macro" }
+            .let { if (it in RESERVED) (it.take(18) + "macro") else it }
+        val lowerTaken = taken.mapTo(HashSet()) { it.lowercase() }
+        if (base !in RESERVED && base !in lowerTaken) return base
+        var n = 2
+        while (true) {
+            val suffix = n.toString()
+            val stem = base.take((24 - suffix.length).coerceAtLeast(1))
+            val candidate = stem + suffix
+            if (candidate !in RESERVED && candidate !in lowerTaken) return candidate
+            n++
+        }
     }
 
     fun newMacro(token: String, name: String, steps: List<MacroStep>): AutomationMacro =

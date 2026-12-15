@@ -141,6 +141,7 @@ class AutomationHub(private val app: SupernovaApp) {
             day = facts.day,
             dateKey = facts.dateKey,
             launchCounts = facts.launchCounts,
+            mediaKnown = facts.mediaKnown,
             nowMs = now
         )
         evaluateWith(automationFacts, source)

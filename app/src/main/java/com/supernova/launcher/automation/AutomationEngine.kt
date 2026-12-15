@@ -40,7 +40,9 @@ data class AutomationFacts(
     val nowMs: Long = 0L,
     // Launcher-originated launches during the current clock hour, by app.
     // Used by the HOURLY_USAGE condition; never Android Usage Access.
-    val launchCounts: Map<String, Int> = emptyMap()
+    val launchCounts: Map<String, Int> = emptyMap(),
+    // False for a background snapshot that could not observe media sessions.
+    val mediaKnown: Boolean = true
 ) {
     fun toContextFacts(): ContextFacts = ContextFacts(
         outputs = outputs,
@@ -51,7 +53,8 @@ data class AutomationFacts(
         day = day,
         charging = charging,
         dateKey = dateKey,
-        launchCounts = launchCounts
+        launchCounts = launchCounts,
+        mediaKnown = mediaKnown
     )
 }
 
@@ -201,11 +204,15 @@ data class ConditionResult(
     val stable: Boolean,
     val entryDelayMs: Long,
     val exitDelayMs: Long,
-    val pendingUntilMs: Long?
+    val pendingUntilMs: Long?,
+    // True when a background snapshot could not observe this condition and
+    // the last known state was kept instead.
+    val unknown: Boolean = false
 )
 
 enum class SceneInactiveReason {
     DISABLED,
+    MANUAL_ONLY,
     CONDITIONS_NOT_MET,
     DEACTIVATED,
     EXPIRED,
@@ -285,12 +292,26 @@ private class ConditionEvaluator(
     fun evaluate(prefix: String, index: Int, condition: ContextCondition): ConditionResult {
         val key = "$prefix:$index:${condition.hashCode()}"
         usedKeys += key
-        val raw = ContextMatcher.matchesCondition(condition, contextFacts)
         val delays = defaults.forTrigger(condition.trigger)
         val entry = condition.entryDelayMs ?: delays.entryMs
         val exit = condition.exitDelayMs ?: delays.exitMs
         val now = facts.nowMs
         val previous = hysteresis[key]
+        // Background wakeups cannot read media sessions. Keep the last known
+        // state instead of feeding a false "not playing" into hysteresis;
+        // the next foreground evaluation sees the real value.
+        if (!facts.mediaKnown && condition.trigger == ContextTrigger.MEDIA_PLAYING) {
+            return ConditionResult(
+                condition = condition,
+                raw = previous?.raw ?: false,
+                stable = previous?.stable ?: false,
+                entryDelayMs = entry,
+                exitDelayMs = exit,
+                pendingUntilMs = null,
+                unknown = true
+            )
+        }
+        val raw = ContextMatcher.matchesCondition(condition, contextFacts)
         val next = when {
             previous == null -> HysteresisState(
                 raw = raw,
@@ -432,10 +453,14 @@ object AutomationEngine {
                 }
                 nextScheduleWake(rule, facts)?.let { if (it > now) pending += it }
             } else {
-                // Condition-only scenes qualify while every activation
-                // condition is stable true; exit conditions, expiry and
-                // manual override are their exit paths.
-                if (!allActive) {
+                // Manual-only scenes (no schedule and no activation
+                // conditions) never qualify automatically; applying them is
+                // a user action. Condition-only scenes qualify while every
+                // activation condition is stable true.
+                if (rule.activation.isEmpty()) {
+                    rt = rt.copy(qualifyingSinceMs = 0L, expired = false)
+                    inactive = SceneInactiveReason.MANUAL_ONLY
+                } else if (!allActive) {
                     rt = rt.copy(qualifyingSinceMs = 0L, expired = false)
                     inactive = SceneInactiveReason.CONDITIONS_NOT_MET
                 } else if (anyExit) {

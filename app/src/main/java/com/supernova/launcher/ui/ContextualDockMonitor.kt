@@ -11,7 +11,6 @@ import android.media.AudioManager
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -22,7 +21,6 @@ import com.supernova.launcher.data.ChargerProbe
 import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextFacts
 import com.supernova.launcher.data.ContextTrigger
-import com.supernova.launcher.data.OutputKind
 import com.supernova.launcher.notification.SupernovaNotificationListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -129,30 +127,14 @@ class ContextualDockMonitor(
             charging = ChargerProbe.chargingState(app),
             dateKey = now.get(Calendar.YEAR) * 10000 + (now.get(Calendar.MONTH) + 1) * 100 +
                 now.get(Calendar.DAY_OF_MONTH),
-            launchCounts = com.supernova.launcher.data.LocalLaunchUsage.counts(app)
+            launchCounts = com.supernova.launcher.data.LocalLaunchUsage.counts(app),
+            mediaKnown = mediaManager != null
         )
         onFacts(facts, source)
     }
 
-    private fun outputs(): List<AudioOutput> {
-        val devices = runCatching { audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }
-            .getOrDefault(emptyArray())
-        return devices.mapNotNull { device ->
-            val kind = when (device.type) {
-                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-                AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                AudioDeviceInfo.TYPE_USB_HEADSET -> OutputKind.WIRED
-                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> OutputKind.BLUETOOTH
-                else -> if (isBleAudio(device.type)) OutputKind.BLUETOOTH else null
-            } ?: return@mapNotNull null
-            AudioOutput(kind, device.address.orEmpty(), device.productName?.toString().orEmpty())
-        }
-    }
-
-    private fun isBleAudio(type: Int): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
+    private fun outputs(): List<AudioOutput> =
+        com.supernova.launcher.data.AudioOutputs.current(app)
 
     private fun charger(): ChargerFacts? = ChargerProbe.peek(app)
 

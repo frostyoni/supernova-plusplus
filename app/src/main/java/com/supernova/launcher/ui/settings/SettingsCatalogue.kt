@@ -1517,7 +1517,9 @@ object SettingsCatalogue {
                     R.string.bang_macros,
                     subtitle = { context.getString(R.string.automation_macros_summary) },
                     onClick = {
-                        com.supernova.launcher.ui.settings.MacroSettings.show(context, viewModel)
+                        com.supernova.launcher.ui.settings.MacroSettings.show(
+                            context, viewModel, actions.refreshSettings
+                        )
                     },
                     visibleIf = { it.searchBangs },
                     look = SettingItem.RowLook(end = 0)
