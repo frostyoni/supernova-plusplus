@@ -975,6 +975,14 @@ class SettingsActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         saveOpenAccordions()
+        if (!isChangingConfigurations) {
+            // A Settings task can sit in recents for a long time; its preview
+            // tree holds copies of app icons and rendered search marks. The
+            // pane is rebuilt on the next render anyway, so let them go now.
+            previews.detach()
+            binding.previewPane.removeAllViews()
+            paneView = null
+        }
     }
 
     // The open Advanced sections and nested switches, kept across launches.

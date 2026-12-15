@@ -31,6 +31,13 @@ class PreviewController(private val viewModel: LauncherViewModel) {
         onShown?.invoke(kind, latestPrefs)
     }
 
+    // Settings has gone to the background: release the preview view and
+    // the sample icons it holds; the next attach builds it again.
+    fun detach() {
+        attached = null
+        attachedKind = null
+    }
+
     fun onTick(item: SettingItem.Slider, value: Int) = onTick(item.preview, value)
 
     // For a bar that isn't a Slider row of its own (the Label card's size).
