@@ -1349,6 +1349,12 @@ class LauncherActivity :
         widgets.stopListening()
         runCatching { unregisterReceiver(dateChangeReceiver) }
         MainStallWatch.stop()
+        if (!isChangingConfigurations && ::widgets.isInitialized) {
+            // The system may not send a trim while the notification listener
+            // keeps this process bound; drop inactive stack/widget work as
+            // soon as the launcher is covered.
+            widgets.trimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        }
         super.onStop()
     }
 

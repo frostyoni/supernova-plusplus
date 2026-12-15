@@ -15,6 +15,12 @@ class SupernovaApp : Application() {
     // The app's one set of services (AppGraph); every screen draws from it.
     val graph: AppGraph by lazy { AppGraph(this) }
 
+    // Activities between onStart and onStop. A launcher stays bound by its
+    // notification listener, so Android may not deliver TRIM_MEMORY_UI_HIDDEN
+    // when another app covers it; the last stop is our reliable signal that
+    // all of our UI is hidden.
+    private var startedActivities = 0
+
     override fun onCreate() {
         super.onCreate()
         installCrashHandler()
@@ -24,6 +30,31 @@ class SupernovaApp : Application() {
         com.supernova.launcher.data.LauncherPreferences.migrateLegacyStores(this)
         applyStoredTheme()
         AppLanguage.install(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: android.app.Activity) {
+                startedActivities++
+            }
+
+            override fun onActivityStopped(activity: android.app.Activity) {
+                if (startedActivities > 0) startedActivities--
+                if (startedActivities == 0) {
+                    // Fully hidden: keep the pinned home/dock/neighbour set
+                    // hot, drop the cold drawer/off-page tail. The disk cache
+                    // refills on demand when the launcher returns.
+                    runCatching {
+                        graph.catalog.trimMemory(
+                            com.supernova.launcher.data.IconMemoryBudget.BACKGROUND
+                        )
+                    }
+                }
+            }
+
+            override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) = Unit
+            override fun onActivityResumed(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, state: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
     }
 
     // Trim the process-wide icon cache even when no launcher activity is
