@@ -1454,6 +1454,8 @@ class LauncherRepository(private val context: Context) {
             // rather than whatever this install happens to have.
             customFontBase64 = withContext(Dispatchers.IO) { LabelFontStore.exportBase64(context) },
             bangMacros = com.supernova.launcher.search.BangMacros.raw(context),
+            macros = com.supernova.launcher.automation.AutomationMacros.raw(context),
+            automation = com.supernova.launcher.automation.AutomationStore.rawBackup(context),
             contextualDock = ContextualDockStore.raw(context),
             autoSurface = AutoSurfaceStore.raw(context),
             folderMotion = FolderMotionStore.raw(context) ?: "",
@@ -1623,6 +1625,18 @@ class LauncherRepository(private val context: Context) {
             }
             payload.bangMacros?.let { lines ->
                 com.supernova.launcher.search.BangMacros.save(context, lines)
+                if (payload.macros == null) {
+                    com.supernova.launcher.automation.AutomationMacros.save(
+                        context,
+                        com.supernova.launcher.automation.AutomationMacros.fromLegacyLines(lines)
+                    )
+                }
+            }
+            payload.macros?.let { raw ->
+                com.supernova.launcher.automation.AutomationMacros.restore(context, raw)
+            }
+            payload.automation?.let { raw ->
+                com.supernova.launcher.automation.AutomationStore.restoreBackup(context, raw)
             }
             payload.contextualDock?.let { raw ->
                 ContextualDockStore.restore(context, raw)

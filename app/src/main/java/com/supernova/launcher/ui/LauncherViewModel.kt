@@ -999,7 +999,12 @@ class LauncherViewModel(
             withContext(Dispatchers.Main) {
                 com.supernova.launcher.notification.TrialNotification.post(app, active)
                 // endTrial=false: a successful Test must leave the trial armed.
-                applyScene(sceneId, snapshotFirst = false, endTrial = false) { applied ->
+                applyScene(
+                    sceneId,
+                    snapshotFirst = false,
+                    endTrial = false,
+                    source = com.supernova.launcher.automation.SceneApplySource.TRIAL
+                ) { applied ->
                     if (!applied) {
                         com.supernova.launcher.data.TrialStore.clear(app)
                         com.supernova.launcher.notification.TrialNotification.cancel(app)
@@ -1072,11 +1077,13 @@ class LauncherViewModel(
 
     fun applyScene(
         sceneId: String,
-        // Scheduled applies skip the pre-import auto-backup so frequent
-        // scene ticks do not rotate out the user's recovery snapshots.
+        // Scheduled/automation applies skip the pre-import auto-backup so
+        // frequent scene ticks do not rotate out recovery snapshots.
         snapshotFirst: Boolean = true,
         // False for Test: the trial store must survive a successful apply.
         endTrial: Boolean = true,
+        source: com.supernova.launcher.automation.SceneApplySource =
+            com.supernova.launcher.automation.SceneApplySource.MANUAL,
         onDone: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -1166,19 +1173,60 @@ class LauncherViewModel(
                     ).show()
                 }
                 val motion = sceneApplyMotion
-                when {
-                    motion == null -> {
-                        if (applied && endTrial) endOpenSceneTrial()
-                        onDone(applied)
+                fun finish(appliedOk: Boolean) {
+                    if (appliedOk) {
+                        if (endTrial) endOpenSceneTrial()
+                        if (source == com.supernova.launcher.automation.SceneApplySource.MANUAL) {
+                            (getApplication<Application>() as? com.supernova.launcher.SupernovaApp)
+                                ?.automation?.onManualSceneApplied(sceneId)
+                        }
                     }
+                    onDone(appliedOk)
+                }
+                when {
+                    motion == null -> finish(applied)
                     !applied -> {
                         motion.cancelCover()
                         onDone(false)
                     }
-                    else -> motion.reveal {
-                        if (endTrial) endOpenSceneTrial()
-                        onDone(true)
+                    else -> motion.reveal { finish(true) }
+                }
+            }
+        }
+    }
+
+    // Restore the implicit pre-automation layout snapshot. Used when the
+    // automatic scene ends and there is no manual scene baseline.
+    fun applyBaselineSnapshot(raw: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = sceneMutex.withLock {
+                try {
+                    withContext(Dispatchers.Main) { sceneApplyMotion?.cover() }
+                    repository.importBackup(
+                        raw,
+                        preferences.snapshot(),
+                        ::isInstalled,
+                        widgetBoundCheck(),
+                        snapshotFirst = false
+                    )
+                    true
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    withContext(Dispatchers.Main) { sceneApplyMotion?.cancelCover() }
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    com.supernova.launcher.Diagnostics.caught("apply automation baseline", failure)
+                    false
+                }
+            }
+            withContext(Dispatchers.Main) {
+                val motion = sceneApplyMotion
+                when {
+                    motion == null -> onDone(ok)
+                    !ok -> {
+                        motion.cancelCover()
+                        onDone(false)
                     }
+                    else -> motion.reveal { onDone(true) }
                 }
             }
         }

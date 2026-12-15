@@ -61,6 +61,32 @@ class ScenesTest {
     }
 
     @Test
+    fun sceneAutomationFieldsSurviveRoundTrip() {
+        val scene = Scene(
+            id = "car", name = "Car", priority = 100,
+            conditions = listOf(
+                ContextCondition(
+                    ContextTrigger.BLUETOOTH_AUDIO,
+                    deviceAddress = "AA:BB:CC:DD:EE:01",
+                    entryDelayMs = 5_000,
+                    exitDelayMs = 15_000
+                )
+            ),
+            deactivateOn = listOf(ContextCondition(ContextTrigger.CHARGING_FULL)),
+            expiresAfterMinutes = 120,
+            minDurationMinutes = 2,
+            activateMacroId = "macro-1",
+            deactivateMacroId = "macro-2"
+        )
+        val decoded = Scenes.decode(Scenes.encode(listOf(scene))).single()
+        assertEquals(scene, decoded)
+        assertEquals(100, decoded.priority)
+        assertEquals(5_000L, decoded.conditions.single().entryDelayMs)
+        assertEquals(120, decoded.expiresAfterMinutes)
+        assertEquals("macro-1", decoded.activateMacroId)
+    }
+
+    @Test
     fun sceneWithAFileBackedLayoutKeepsItsReference() {
         val scene = Scene(
             id = "work",

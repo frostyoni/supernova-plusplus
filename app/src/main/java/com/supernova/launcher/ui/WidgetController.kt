@@ -1083,6 +1083,12 @@ class WidgetController(
         }
     }
 
+    // Called when the effective scene changes. Only our native widgets have
+    // a real refresh hook; third-party AppWidgets stay provider-driven.
+    fun refreshNativeWidgetsOnSceneChange() {
+        nativeWidgetViews.values.forEach { it.refreshForSceneChange() }
+    }
+
     // Long-press menu row: pick a widget to add to an existing stack.
     fun showPickerForStack(item: LauncherItem) {
         if (!canAddToStack(item)) {
@@ -1164,7 +1170,19 @@ class WidgetController(
             // class ("can't use method with RemoteViews") - which broke every
             // Glance-based widget. The application context has no factory.
             appWidgetHost.createView(activity.applicationContext, widgetId, info)
-        }.getOrNull() ?: return null
+        }.getOrNull() ?: run {
+            logWidget(
+                com.supernova.launcher.automation.AutomationEventType.FAILED,
+                "Widget host",
+                "Could not create a host view for widget $widgetId"
+            )
+            return null
+        }
+        logWidget(
+            com.supernova.launcher.automation.AutomationEventType.APPLIED,
+            "Widget hosted",
+            "${info.loadLabel(activity.packageManager)} (#$widgetId)"
+        )
         // Each update's layout inflates off the main thread and is then
         // applied on it, as Launcher3 hosts them. Without an executor every
         // update inflated on the main thread, and the updates queued while
@@ -1432,9 +1450,24 @@ class WidgetController(
         if (asked.isFailure) {
             WidgetAddTrail.step("no allow screen: ${asked.exceptionOrNull()}")
             WidgetAddTrail.fail("allow screen would not open", launcherState())
+            logWidget(
+                com.supernova.launcher.automation.AutomationEventType.FAILED,
+                "Widget bind",
+                "${info.loadLabel(activity.packageManager)}: allow screen would not open"
+            )
             abortPendingWidget()
             Toast.makeText(activity, R.string.widget_bind_failed, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun logWidget(
+        type: com.supernova.launcher.automation.AutomationEventType,
+        title: String,
+        detail: String
+    ) {
+        (activity.applicationContext as? com.supernova.launcher.SupernovaApp)
+            ?.automation
+            ?.logEvent(type, com.supernova.launcher.automation.AutomationEventSource.WIDGET, title, detail)
     }
 
     // The picker over a card's editor: the pick goes back to the editor, which

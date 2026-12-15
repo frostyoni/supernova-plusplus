@@ -1,4 +1,7 @@
-@file:Suppress("MagicNumber", "MaxLineLength", "ReturnCount", "CyclomaticComplexMethod", "LongMethod")
+@file:Suppress(
+    "MagicNumber", "MaxLineLength", "ReturnCount", "CyclomaticComplexMethod", "LongMethod",
+    "LongParameterList", "NestedBlockDepth", "ComplexCondition", "LoopWithTooManyJumpStatements"
+)
 
 package com.supernova.launcher.automation
 
@@ -19,6 +22,8 @@ import kotlinx.serialization.Serializable
 // regression tests possible without real Bluetooth devices or chargers.
 
 const val BASELINE_KEY = "@baseline"
+
+enum class SceneApplySource { MANUAL, AUTOMATION, TRIAL }
 
 // ---- Runtime facts ---------------------------------------------------------
 
@@ -111,6 +116,9 @@ data class AutomationState(
     val manualBaselineSceneId: String? = null,
     val manualOverride: Boolean = false,
     val effectiveSceneKey: String = BASELINE_KEY,
+    // What is actually on screen right now (scene id or BASELINE_KEY), so a
+    // background decision is applied when the launcher resumes.
+    val appliedSceneKey: String = BASELINE_KEY,
     val effectiveSinceMs: Long = 0L,
     val contextWinnerId: String? = null
 ) {
@@ -318,8 +326,8 @@ private class ConditionEvaluator(
 
 object AutomationEngine {
 
-    private val SCENE_PREFIX = "scene:"
-    private val CONTEXT_PREFIX = "ctx:"
+    private const val SCENE_PREFIX = "scene:"
+    private const val CONTEXT_PREFIX = "ctx:"
     private const val DAY_MINUTES = 24 * 60
     private const val MINUTE_MS = 60_000L
 
@@ -351,6 +359,9 @@ object AutomationEngine {
             }
             activation.mapNotNullTo(pending) { it.pendingUntilMs }
             deactivation.mapNotNullTo(pending) { it.pendingUntilMs }
+            (rule.activation + rule.deactivation).forEach { cond ->
+                nextTimeWindowWake(cond, facts)?.let { if (it > now) pending += it }
+            }
             val allActive = activation.all { it.stable }
             val anyExit = deactivation.any { it.stable }
             var rt = sceneStates[rule.id] ?: SceneRuntimeState()
@@ -564,6 +575,9 @@ object AutomationEngine {
                 evaluator.evaluate("${CONTEXT_PREFIX}${rule.id}:cond", i, c)
             }
             conditions.mapNotNullTo(pending) { it.pendingUntilMs }
+            rule.allConditions().forEach { cond ->
+                nextTimeWindowWake(cond, facts)?.let { if (it > facts.nowMs) pending += it }
+            }
             statuses += ContextStatus(
                 ruleId = rule.id,
                 name = rule.name,
@@ -614,6 +628,31 @@ object AutomationEngine {
         val inactive: SceneInactiveReason?,
         val expiredAt: Long?
     )
+
+    // Next boundary of a time-window condition (its From or Until time on a
+    // selected day), so an inexact background alarm can evaluate it even when
+    // the launcher UI is not drawing a tick.
+    private fun nextTimeWindowWake(condition: ContextCondition, facts: AutomationFacts): Long? {
+        if (condition.trigger != ContextTrigger.TIME_WINDOW) return null
+        val from = condition.fromMinute.coerceIn(0, DAY_MINUTES - 1)
+        val until = condition.toMinute.coerceIn(0, DAY_MINUTES - 1)
+        if (from == until) return null
+        var best: Long? = null
+        fun consider(deltaMinutes: Int): Unit {
+            if (deltaMinutes <= 0) return
+            val at = facts.nowMs + deltaMinutes * MINUTE_MS
+            if (best == null || at < best!!) best = at
+        }
+        val wraps = from > until
+        for (offset in 0..7) {
+            val isoDay = ((facts.day - 1 + offset).mod(7)) + 1
+            if (condition.days.isNotEmpty() && isoDay !in condition.days) continue
+            consider(offset * DAY_MINUTES + from - facts.minute)
+            val endOffset = offset + if (wraps) 1 else 0
+            consider(endOffset * DAY_MINUTES + until - facts.minute)
+        }
+        return best
+    }
 
     // Wall-clock estimate of the next scheduled activation, used only to arm
     // a best-effort wakeup and to show "Next evaluation" in diagnostics.

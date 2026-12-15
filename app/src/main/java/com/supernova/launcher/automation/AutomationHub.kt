@@ -1,0 +1,440 @@
+@file:Suppress(
+    "TooManyFunctions", "CyclomaticComplexMethod", "MaxLineLength", "ReturnCount",
+    "MagicNumber", "UnusedPrivateProperty"
+)
+
+package com.supernova.launcher.automation
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import com.supernova.launcher.SupernovaApp
+import com.supernova.launcher.data.ContextCondition
+import com.supernova.launcher.data.ContextFacts
+import com.supernova.launcher.data.ContextRule
+import com.supernova.launcher.data.ContextTrigger
+import com.supernova.launcher.data.ContextualDockStore
+import com.supernova.launcher.data.Scene
+import com.supernova.launcher.data.Scenes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+// The app's single automation decision maker. Fragments/hosts feed it facts
+// and register for context changes; it owns runtime state, history and the
+// best-effort wakeup alarm. Every decision and every diagnostic reads the
+// same evaluation objects from AutomationEngine.
+interface AutomationHost {
+    // True while the launcher UI is resumed and the model/icons can apply a
+    // scene without racing the first frame.
+    fun isUiReady(): Boolean
+    fun currentScenes(): List<Scene>
+    fun applyAutomationScene(sceneId: String, onDone: (Boolean) -> Unit)
+    fun applyAutomationBaseline(snapshotJson: String, onDone: (Boolean) -> Unit)
+    fun onAutomationContextRule(rule: ContextRule?)
+    fun onAutomationChanged()
+    fun onAutomationEffectiveChanged(sceneKey: String)
+    fun runAutomationMacro(macroId: String, origin: SceneApplySource)
+}
+
+class AutomationHub(private val app: SupernovaApp) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var state: AutomationState = AutomationStore.state(app)
+    private var defaults: HysteresisDefaults = AutomationStore.hysteresis(app)
+    private var cachedScenes: List<Scene> = emptyList()
+    private var lastFacts: AutomationFacts? = null
+    private var lastSceneDecision: SceneDecision? = null
+    private var lastContextDecision: ContextDecision? = null
+    private var lastContextRuleId: String? = null
+    private var host: AutomationHost? = null
+    private var contextPreview: ContextRule? = null
+    private var applying = false
+    private var scheduledWakeAtMs: Long? = null
+    private var hostReadyNotified = false
+
+    // ---- Read-only views for Settings/diagnostics -------------------------
+
+    fun automationState(): AutomationState = state
+    fun hysteresisDefaults(): HysteresisDefaults = defaults
+    fun latestFacts(): AutomationFacts? = lastFacts
+    fun latestSceneDecision(): SceneDecision? = lastSceneDecision
+    fun latestContextDecision(): ContextDecision? = lastContextDecision
+    fun sceneName(sceneId: String?): String {
+        val id = sceneId ?: return ""
+        return cachedScenes.firstOrNull { it.id == id }?.name ?: id
+    }
+
+    fun setScenes(scenes: List<Scene>) {
+        val changed = scenes != cachedScenes
+        cachedScenes = scenes
+        if (changed) lastFacts?.let { evaluateWith(it, "scenes") }
+    }
+
+    fun reloadConfig() {
+        defaults = AutomationStore.hysteresis(app)
+        state = AutomationStore.state(app)
+    }
+
+    fun conditionSources(): List<ContextCondition> {
+        val contextConditions = if (ContextualDockStore.isEnabled(app)) {
+            ContextualDockStore.rules(app).filter { it.enabled }.flatMap { it.allConditions() }
+        } else {
+            emptyList()
+        }
+        val sceneConditions = cachedScenes.filter { it.triggerMinute != null || it.conditions.isNotEmpty() }
+            .flatMap { scene ->
+                val rule = SceneRule.fromScene(scene, 0)
+                rule.activation + rule.deactivation
+            }
+        return contextConditions + sceneConditions
+    }
+
+    // ---- Host lifecycle ---------------------------------------------------
+
+    fun attachHost(host: AutomationHost) {
+        this.host = host
+        cachedScenes = host.currentScenes()
+        hostReadyNotified = false
+        notifyContext(force = true)
+        if (host.isUiReady()) onHostReady()
+    }
+
+    fun detachHost(host: AutomationHost) {
+        if (this.host === host) this.host = null
+    }
+
+    fun onHostReady() {
+        hostReadyNotified = true
+        notifyContext(force = true)
+        applyEffective()
+        host?.onAutomationChanged()
+    }
+
+    fun onHostStateChanged() {
+        if (host?.isUiReady() == true && !hostReadyNotified) onHostReady()
+        applyEffective()
+        notifyContext(force = false)
+        host?.onAutomationChanged()
+    }
+
+    // ---- Facts evaluation --------------------------------------------------
+
+    fun onFacts(facts: ContextFacts, source: String, scenesOverride: List<Scene>? = null) {
+        if (scenesOverride != null) cachedScenes = scenesOverride
+        if (host != null) cachedScenes = host!!.currentScenes()
+        val now = System.currentTimeMillis()
+        val automationFacts = AutomationFacts(
+            outputs = facts.outputs,
+            mediaPlaying = facts.mediaPlaying,
+            charger = facts.charger,
+            charging = facts.charging,
+            calendarKeywords = facts.calendarKeywords,
+            minute = facts.minute,
+            day = facts.day,
+            nowMs = now
+        )
+        evaluateWith(automationFacts, source)
+    }
+
+    private fun evaluateWith(facts: AutomationFacts, source: String) {
+        val previousScene = lastSceneDecision
+        val previousContext = lastContextDecision
+        val contextRules = if (ContextualDockStore.isEnabled(app)) {
+            ContextualDockStore.rules(app).filter { it.enabled }
+        } else {
+            emptyList()
+        }
+        val contextEval = AutomationEngine.evaluateContexts(contextRules, facts, defaults, state)
+        val sceneEval = AutomationEngine.evaluateScenes(
+            AutomationEngine.sceneRules(cachedScenes), facts, defaults, contextEval.state
+        )
+        state = sceneEval.state
+        AutomationStore.saveState(app, state)
+        lastFacts = facts
+        lastSceneDecision = sceneEval.decision
+        lastContextDecision = contextEval.decision
+        if (source != "tick" && source != "start") {
+            logEvent(
+                AutomationEventType.TRIGGERED, AutomationEventSource.SYSTEM,
+                "Event", source
+            )
+        }
+        logSceneChanges(previousScene, sceneEval.decision)
+        logContextChanges(previousContext, contextEval.decision)
+        if (previousScene != null && previousScene.effectiveKey != sceneEval.decision.effectiveKey) {
+            host?.onAutomationEffectiveChanged(sceneEval.decision.effectiveKey)
+        }
+        val nextWake = listOfNotNull(
+            sceneEval.decision.nextEvaluationMs,
+            contextEval.decision.nextEvaluationMs
+        ).minOrNull()
+        scheduleWake(nextWake)
+        notifyContext(force = false)
+        host?.onAutomationChanged()
+        applyEffective()
+    }
+
+    private fun logSceneChanges(previous: SceneDecision?, next: SceneDecision) {
+        val before = previous?.scenes?.associateBy { it.sceneId }.orEmpty()
+        for (status in next.scenes) {
+            val old = before[status.sceneId]
+            if (status.qualified && old?.qualified != true) {
+                logEvent(
+                    AutomationEventType.QUALIFIED, AutomationEventSource.SCENE, status.name,
+                    if (status.scheduled) "Scheduled scene qualified" else "Conditions matched"
+                )
+            }
+            if (status.suppressedBy != null && old?.suppressedBy != status.suppressedBy) {
+                val reason = when (status.suppressionReason) {
+                    SuppressionReason.MANUAL_OVERRIDE -> "manual override"
+                    SuppressionReason.MIN_DURATION -> "minimum duration"
+                    else -> "lower priority"
+                }
+                logEvent(
+                    AutomationEventType.SUPPRESSED, AutomationEventSource.SCENE, status.name,
+                    "Suppressed by ${sceneName(status.suppressedBy)} ($reason)"
+                )
+            }
+            if (status.scheduledFired && old?.scheduledFired != true) {
+                logEvent(
+                    AutomationEventType.TRIGGERED, AutomationEventSource.SCENE, status.name,
+                    "Scheduled trigger fired"
+                )
+            }
+            if (!status.qualified && old?.qualified == true) {
+                val why = status.inactiveReason?.name?.lowercase()?.replace('_', ' ') ?: "conditions changed"
+                logEvent(
+                    AutomationEventType.EVALUATED, AutomationEventSource.SCENE, status.name,
+                    "Deactivated: $why"
+                )
+            }
+        }
+        if (previous != null && previous.effectiveKey != next.effectiveKey) {
+            val target = if (next.effectiveKey == BASELINE_KEY) "baseline" else sceneName(next.effectiveKey)
+            val why = when {
+                next.manualOverride -> "manual override"
+                next.automaticWinnerId == next.effectiveKey -> "highest qualifying priority"
+                else -> "no qualifying automatic scene"
+            }
+            logEvent(
+                AutomationEventType.SELECTED, AutomationEventSource.SCENE, target,
+                "Effective scene changed ($why)"
+            )
+        }
+    }
+
+    private fun logContextChanges(previous: ContextDecision?, next: ContextDecision) {
+        val before = previous?.statuses?.associateBy { it.ruleId }.orEmpty()
+        for (status in next.statuses) {
+            val old = before[status.ruleId]
+            val label = status.name.ifBlank { status.ruleId.take(8) }
+            if (status.qualified && old?.qualified != true) {
+                logEvent(AutomationEventType.QUALIFIED, AutomationEventSource.CONTEXT, label, "Conditions matched")
+            }
+            if (status.suppressedByRuleId != null && old?.suppressedByRuleId != status.suppressedByRuleId) {
+                val winner = next.statuses.firstOrNull { it.ruleId == status.suppressedByRuleId }
+                logEvent(
+                    AutomationEventType.SUPPRESSED, AutomationEventSource.CONTEXT, label,
+                    "Suppressed by ${winner?.name?.ifBlank { winner.ruleId.take(8) } ?: status.suppressedByRuleId}"
+                )
+            }
+            if (!status.qualified && old?.qualified == true) {
+                logEvent(AutomationEventType.EVALUATED, AutomationEventSource.CONTEXT, label, "Deactivated: conditions ended")
+            }
+        }
+        if (previous?.activeRuleId != next.activeRuleId) {
+            val label = next.activeRuleId?.let { id ->
+                ContextualDockStore.rules(app).firstOrNull { it.id == id }?.name?.ifBlank { id.take(8) } ?: id
+            } ?: "none"
+            logEvent(
+                AutomationEventType.SELECTED, AutomationEventSource.CONTEXT, label,
+                if (next.activeRuleId == null) "No active context" else "Context active"
+            )
+        }
+    }
+
+    // ---- Applying the effective scene -------------------------------------
+
+    private fun applyEffective() {
+        if (applying) return
+        val activeHost = host ?: return
+        if (!activeHost.isUiReady()) return
+        val target = state.effectiveSceneKey
+        if (target == state.appliedSceneKey) return
+        applying = true
+        if (target == BASELINE_KEY) {
+            val snapshot = AutomationStore.baselineSnapshot(app)
+            if (snapshot == null) {
+                applying = false
+                if (state.appliedSceneKey == BASELINE_KEY) return
+                logEvent(
+                    AutomationEventType.FAILED, AutomationEventSource.SCENE, "baseline",
+                    "No baseline snapshot to restore"
+                )
+                return
+            }
+            activeHost.applyAutomationBaseline(snapshot) { ok -> finishApply(target, ok) }
+            return
+        }
+        if (state.appliedSceneKey == BASELINE_KEY &&
+            state.manualBaselineSceneId == null &&
+            AutomationStore.baselineSnapshot(app) == null
+        ) {
+            scope.launch {
+                val snapshot = withContext(Dispatchers.IO) {
+                    runCatching {
+                        app.graph.repository.exportBackup(app.graph.preferences.snapshot())
+                    }.getOrNull()
+                }
+                if (!snapshot.isNullOrBlank()) AutomationStore.saveBaselineSnapshot(app, snapshot)
+                activeHost.applyAutomationScene(target) { ok -> finishApply(target, ok) }
+            }
+            return
+        }
+        activeHost.applyAutomationScene(target) { ok -> finishApply(target, ok) }
+    }
+
+    private fun finishApply(target: String, ok: Boolean) {
+        applying = false
+        val previousApplied = state.appliedSceneKey
+        if (ok) {
+            state = state.copy(appliedSceneKey = target)
+            AutomationStore.saveState(app, state)
+            val label = if (target == BASELINE_KEY) "baseline" else sceneName(target)
+            logEvent(
+                AutomationEventType.APPLIED, AutomationEventSource.SCENE, label,
+                if (target == BASELINE_KEY) "Baseline restored" else "Scene applied"
+            )
+            runSceneBoundaryMacros(previousApplied, target)
+        } else {
+            val label = if (target == BASELINE_KEY) "baseline" else sceneName(target)
+            logEvent(AutomationEventType.FAILED, AutomationEventSource.SCENE, label, "Could not apply scene")
+        }
+        host?.onAutomationChanged()
+        if (state.effectiveSceneKey != state.appliedSceneKey) applyEffective()
+    }
+
+    private fun runSceneBoundaryMacros(previousKey: String, currentKey: String) {
+        val currentHost = host ?: return
+        val before = cachedScenes.firstOrNull { it.id == previousKey }
+        val after = cachedScenes.firstOrNull { it.id == currentKey }
+        before?.deactivateMacroId?.takeIf { it.isNotBlank() }?.let {
+            currentHost.runAutomationMacro(it, SceneApplySource.AUTOMATION)
+        }
+        after?.activateMacroId?.takeIf { it.isNotBlank() }?.let {
+            currentHost.runAutomationMacro(it, SceneApplySource.AUTOMATION)
+        }
+    }
+
+    // ---- Manual baseline / override ---------------------------------------
+
+    // Called after a user-initiated scene apply succeeds.
+    fun onManualSceneApplied(sceneId: String) {
+        state = state.withManualApply(sceneId, System.currentTimeMillis())
+            .copy(appliedSceneKey = sceneId)
+        AutomationStore.saveState(app, state)
+        val name = sceneName(sceneId)
+        logEvent(AutomationEventType.APPLIED, AutomationEventSource.SCENE, name, "Manual scene applied (override active)")
+        host?.onAutomationEffectiveChanged(sceneId)
+        host?.onAutomationChanged()
+        notifyContext(force = false)
+    }
+
+    fun releaseManualOverride() {
+        if (!state.manualOverride) return
+        state = state.copy(manualOverride = false)
+        AutomationStore.saveState(app, state)
+        logEvent(AutomationEventType.EVALUATED, AutomationEventSource.SCENE, "Manual override", "Released; automatic arbitration resumed")
+        val facts = lastFacts
+        if (facts != null) {
+            evaluateWith(facts, "manual-release")
+        } else {
+            applyEffective()
+        }
+        host?.onAutomationChanged()
+    }
+
+    // ---- Context preview (Context Test) -----------------------------------
+
+    fun setContextPreview(rule: ContextRule) {
+        contextPreview = rule
+        notifyContext(force = true)
+    }
+
+    fun clearContextPreview() {
+        if (contextPreview == null) return
+        contextPreview = null
+        notifyContext(force = true)
+    }
+
+    private fun notifyContext(force: Boolean) {
+        val activeHost = host ?: return
+        val rule = contextPreview ?: state.contextWinnerId?.let { id ->
+            ContextualDockStore.rules(app).firstOrNull { it.id == id }
+        }
+        if (!force && rule?.id == lastContextRuleId) return
+        lastContextRuleId = rule?.id
+        activeHost.onAutomationContextRule(rule)
+    }
+
+    // ---- History / wakeups -------------------------------------------------
+
+    fun logEvent(type: AutomationEventType, source: AutomationEventSource, title: String, detail: String = "") {
+        AutomationHistory.append(
+            app, AutomationEvent(System.currentTimeMillis(), type, source, title, detail)
+        )
+    }
+
+    private fun scheduleWake(nextMs: Long?) {
+        val am = app.getSystemService(AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getBroadcast(
+            app,
+            REQ_WAKE,
+            Intent(app, AutomationReceiver::class.java).setAction(AutomationReceiver.ACTION_TICK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (nextMs == null) {
+            if (scheduledWakeAtMs != null) {
+                am.cancel(pi)
+                scheduledWakeAtMs = null
+            }
+            return
+        }
+        if (nextMs == scheduledWakeAtMs) return
+        scheduledWakeAtMs = nextMs
+        val delay = (nextMs - System.currentTimeMillis()).coerceAtLeast(1_000L)
+        // Inexact on purpose: no SCHEDULE_EXACT_ALARM; near deadlines are
+        // best-effort and re-evaluated on the next event or launcher resume.
+        am.setAndAllowWhileIdle(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            SystemClock.elapsedRealtime() + delay,
+            pi
+        )
+    }
+
+    // Called by AutomationReceiver on the main thread.
+    fun onAlarmOrBroadcast(source: String, onComplete: () -> Unit = {}) {
+        scheduledWakeAtMs = null
+        scope.launch {
+            try {
+                val facts = withContext(Dispatchers.IO) { BackgroundFacts.collect(app, conditionSources()) }
+                val scenes = withContext(Dispatchers.IO) {
+                    runCatching { Scenes.decode(app.graph.preferences.snapshot().scenes) }.getOrDefault(emptyList())
+                }
+                onFacts(facts, source, scenes)
+            } finally {
+                onComplete()
+            }
+        }
+    }
+
+    private companion object {
+        const val REQ_WAKE = 0x71B1
+    }
+}

@@ -32,8 +32,9 @@ class ContextualDockTest {
         charger: ChargerFacts? = null,
         keywords: Set<String> = emptySet(),
         minute: Int = 12 * 60,
-        day: Int = 1
-    ) = ContextFacts(outputs, media, charger, keywords, minute, day)
+        day: Int = 1,
+        charging: ChargingCondition? = null
+    ) = ContextFacts(outputs, media, charger, keywords, minute, day, charging)
 
     private val wired = AudioOutput(OutputKind.WIRED, "", "Wired")
     private val buds = AudioOutput(OutputKind.BLUETOOTH, "AA:BB:CC:DD:EE:01", "Buds")

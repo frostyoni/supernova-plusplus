@@ -1,3 +1,5 @@
+@file:Suppress("MaxLineLength", "LongParameterList")
+
 package com.supernova.launcher.automation
 
 import com.supernova.launcher.data.AudioOutput
@@ -18,7 +20,6 @@ import org.junit.Test
 class AutomationEngineTest {
 
     private val buds = AudioOutput(OutputKind.BLUETOOTH, "AA:BB:CC:DD:EE:01", "Buds")
-    private val wired = AudioOutput(OutputKind.WIRED, "", "Wired")
 
     private fun facts(
         nowMs: Long = 0L,
@@ -306,6 +307,25 @@ class AutomationEngineTest {
         assertTrue(active.decision.changed)
         val again = AutomationEngine.evaluateContexts(rules, at, defaults, active.state)
         assertFalse(again.decision.changed)
+    }
+
+    @Test
+    fun timeWindowBoundaryIsScheduledForNextEvaluation() {
+        val rule = ContextRule(
+            id = "work", page = 1, trigger = ContextTrigger.TIME_WINDOW,
+            days = emptySet(), fromMinute = 9 * 60, toMinute = 17 * 60
+        )
+        val nowFacts = facts(nowMs = 1_000, minute = 8 * 60 + 30)
+        val eval = AutomationEngine.evaluateContexts(listOf(rule), nowFacts)
+        assertNull(eval.decision.activeRuleId)
+        // 09:00 is 30 minutes away.
+        assertEquals(1_000L + 30 * 60_000L, eval.decision.nextEvaluationMs)
+        val open = AutomationEngine.evaluateContexts(
+            listOf(rule), facts(nowMs = 5_000, minute = 10 * 60), previous = eval.state
+        )
+        assertEquals("work", open.decision.activeRuleId)
+        // 17:00 is 7 hours away.
+        assertEquals(5_000L + 7 * 60 * 60_000L, open.decision.nextEvaluationMs)
     }
 
     @Test

@@ -356,6 +356,12 @@ data class BackupPayload(
     val customTransitionPresets: String? = null,
     // Local bang macros (!work scene:…); null in older backups, blank clears.
     val bangMacros: String? = null,
+    // Structured multi-action macros (AutomationMacros JSON); null in older
+    // backups leaves the current macros alone.
+    val macros: String? = null,
+    // Automation configuration (hysteresis defaults etc.; runtime state is
+    // deliberately not in backups). Null in older backups.
+    val automation: String? = null,
     // Contextual dock switches and contexts (ContextualDockBackup JSON); null
     // in older backups leaves the current ones alone.
     val contextualDock: String? = null,

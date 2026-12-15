@@ -15,6 +15,11 @@ class SupernovaApp : Application() {
     // The app's one set of services (AppGraph); every screen draws from it.
     val graph: AppGraph by lazy { AppGraph(this) }
 
+    // Shared automation evaluator/arbiter and its local state.
+    val automation: com.supernova.launcher.automation.AutomationHub by lazy {
+        com.supernova.launcher.automation.AutomationHub(this)
+    }
+
     // Activities between onStart and onStop. A launcher stays bound by its
     // notification listener, so Android may not deliver TRIM_MEMORY_UI_HIDDEN
     // when another app covers it; the last stop is our reliable signal that

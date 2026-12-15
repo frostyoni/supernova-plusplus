@@ -19,11 +19,9 @@ import androidx.core.content.ContextCompat
 import com.supernova.launcher.data.AudioOutput
 import com.supernova.launcher.data.ChargerFacts
 import com.supernova.launcher.data.ChargerProbe
+import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextFacts
-import com.supernova.launcher.data.ContextMatcher
-import com.supernova.launcher.data.ContextRule
 import com.supernova.launcher.data.ContextTrigger
-import com.supernova.launcher.data.ContextualDockStore
 import com.supernova.launcher.data.OutputKind
 import com.supernova.launcher.notification.SupernovaNotificationListener
 import kotlinx.coroutines.CoroutineScope
@@ -33,16 +31,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-// Watches what the contextual dock's rules ask about and reports the context
-// that holds. It runs only while the launcher is started, and each source
-// is registered only when some rule can use it: audio outputs and the
-// battery are free; media needs the notification access the user already
-// gave; calendar is read at most every few minutes and only with its
-// permission; time is checked once a minute.
+// Watches what automation conditions ask about and hands a fresh facts
+// snapshot to the automation hub. It runs while the launcher is started,
+// registering only the sources some condition can use; audio outputs and the
+// battery are free, media needs notification access, calendar is queried at
+// most every few minutes. Background wakeups come through AutomationReceiver.
 @Suppress("TooManyFunctions")
 class ContextualDockMonitor(
     context: Context,
-    private val onActive: (ContextRule?) -> Unit
+    private val conditions: () -> List<ContextCondition>,
+    private val onFacts: (ContextFacts, String) -> Unit
 ) {
     private val app = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -51,10 +49,6 @@ class ContextualDockMonitor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var running = false
-    private var rules: List<ContextRule> = emptyList()
-    private var pages = 0
-    // Test preview: force this rule as active until cleared.
-    private var previewRule: ContextRule? = null
 
     private var mediaManager: MediaSessionManager? = null
     private var controllers: List<MediaController> = emptyList()
@@ -65,27 +59,27 @@ class ContextualDockMonitor(
     private var calendarJob: Job? = null
 
     private val deviceCallback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = evaluate()
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = evaluate()
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = evaluate("audio")
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = evaluate("audio")
     }
 
     private val battery = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) = evaluate()
+        override fun onReceive(context: Context?, intent: Intent?) = evaluate("battery")
     }
 
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { sessions ->
         attachControllers(sessions.orEmpty().filterNotNull())
-        evaluate()
+        evaluate("media")
     }
 
     private val playback = object : MediaController.Callback() {
-        override fun onPlaybackStateChanged(state: PlaybackState?) = evaluate()
-        override fun onSessionDestroyed() = evaluate()
+        override fun onPlaybackStateChanged(state: PlaybackState?) = evaluate("media")
+        override fun onSessionDestroyed() = evaluate("media")
     }
 
     private val tick = object : Runnable {
         override fun run() {
-            evaluate()
+            evaluate("tick")
             if (running) handler.postDelayed(this, TICK_MS)
         }
     }
@@ -93,15 +87,14 @@ class ContextualDockMonitor(
     fun start(pageCount: Int) {
         if (running) return
         running = true
-        pages = pageCount
-        rules = ContextualDockStore.rules(app).filter { it.enabled }
         runCatching { audio.registerAudioDeviceCallback(deviceCallback, handler) }
         ContextCompat.registerReceiver(
             app, battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        startMedia()
+        val conds = conditions()
+        if (conds.any { it.trigger == ContextTrigger.MEDIA_PLAYING }) startMedia()
         handler.postDelayed(tick, TICK_MS)
-        evaluate()
+        evaluate("start")
     }
 
     fun stop() {
@@ -117,9 +110,12 @@ class ContextualDockMonitor(
         calendarReadAt = null
     }
 
-    private fun evaluate() {
+    private fun evaluate(source: String) {
         if (!running) return
         refreshCalendar()
+        val wantsMedia = conditions().any { it.trigger == ContextTrigger.MEDIA_PLAYING }
+        if (wantsMedia && mediaManager == null) startMedia()
+        if (!wantsMedia && mediaManager != null) stopMedia()
         val now = Calendar.getInstance()
         val facts = ContextFacts(
             outputs = outputs(),
@@ -132,19 +128,7 @@ class ContextualDockMonitor(
             day = isoDay(now),
             charging = ChargerProbe.chargingState(app)
         )
-        // Presence for widgets; dock page filtering happens in LauncherActivity.
-        onActive(previewRule ?: ContextMatcher.active(rules, facts))
-    }
-
-    fun setPreview(rule: ContextRule?) {
-        previewRule = rule
-        if (running) evaluate() else if (rule != null) onActive(rule) else onActive(null)
-    }
-
-    fun clearPreview() {
-        if (previewRule == null) return
-        previewRule = null
-        if (running) evaluate() else onActive(null)
+        onFacts(facts, source)
     }
 
     private fun outputs(): List<AudioOutput> {
@@ -167,13 +151,12 @@ class ContextualDockMonitor(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
 
-    private fun charger(): ChargerFacts? = com.supernova.launcher.data.ChargerProbe.peek(app)
+    private fun charger(): ChargerFacts? = ChargerProbe.peek(app)
 
     // Reads the calendar off the main thread, at most every few minutes, and
-    // only for the keywords the rules use.
+    // only for the keywords some scene or context actually uses.
     private fun refreshCalendar() {
-        val keywords = rules
-            .flatMap { it.allConditions() }
+        val keywords = conditions()
             .filter { it.trigger == ContextTrigger.CALENDAR_KEYWORD }
             .mapNotNull { it.keyword?.trim()?.takeIf(String::isNotEmpty) }
             .toSet()
@@ -191,23 +174,20 @@ class ContextualDockMonitor(
                 calendarReadAt = SystemClock.elapsedRealtime()
                 if (running && hits != calendarHits) {
                     calendarHits = hits
-                    evaluate()
+                    evaluate("calendar")
                 }
             }
         }
     }
 
     private fun startMedia() {
-        val wanted = rules.any { r -> r.allConditions().any { it.trigger == ContextTrigger.MEDIA_PLAYING } } &&
-            SupernovaNotificationListener.isEnabled(app)
-        val manager = app.getSystemService(MediaSessionManager::class.java)
-        if (!wanted || manager == null) return
+        if (SupernovaNotificationListener.isEnabled(app).not()) return
+        val manager = app.getSystemService(MediaSessionManager::class.java) ?: return
         try {
             manager.addOnActiveSessionsChangedListener(sessionsChanged, listenerName, handler)
             mediaManager = manager
             attachControllers(manager.getActiveSessions(listenerName).orEmpty().filterNotNull())
         } catch (_: SecurityException) {
-            // Access was revoked since the check: the trigger simply stays off.
             stopMedia()
         }
     }
@@ -226,7 +206,7 @@ class ContextualDockMonitor(
 
     private fun isoDay(now: Calendar): Int {
         val day = now.get(Calendar.DAY_OF_WEEK)
-        return if (day == Calendar.SUNDAY) ContextMatcher.DAYS_IN_WEEK else day - 1
+        return if (day == Calendar.SUNDAY) 7 else day - 1
     }
 
     private companion object {

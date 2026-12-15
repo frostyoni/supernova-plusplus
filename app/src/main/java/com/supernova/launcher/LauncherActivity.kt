@@ -499,14 +499,172 @@ class LauncherActivity :
 
     private var appliedAccent: AccentColor = AccentColor.BLUE
     private var lastRenderedState: LauncherUiState? = null
-    private val sceneScheduler by lazy { com.supernova.launcher.ui.SceneScheduler(this, viewModel) }
+    private val automationHub
+        get() = (application as com.supernova.launcher.SupernovaApp).automation
 
     // Contextual dock: the context whose trigger holds now, and whether the
     // user swiped off its page during this episode (held until it ends).
     private var contextRule: com.supernova.launcher.data.ContextRule? = null
     private var contextHeldOff = false
     private val contextual by lazy {
-        com.supernova.launcher.ui.ContextualDockMonitor(this) { onContextChanged(it) }
+        com.supernova.launcher.ui.ContextualDockMonitor(
+            this,
+            conditions = { automationHub.conditionSources() }
+        ) { facts, source -> automationHub.onFacts(facts, source) }
+    }
+    private val automationHost = object : com.supernova.launcher.automation.AutomationHost {
+        override fun isUiReady(): Boolean =
+            viewModel.state.value.loaded && viewModel.state.value.iconsReady &&
+                !isFinishing && !isDestroyed
+
+        override fun currentScenes(): List<com.supernova.launcher.data.Scene> = viewModel.scenes.value
+
+        override fun applyAutomationScene(sceneId: String, onDone: (Boolean) -> Unit) {
+            viewModel.applyScene(
+                sceneId,
+                snapshotFirst = false,
+                source = com.supernova.launcher.automation.SceneApplySource.AUTOMATION,
+                onDone = onDone
+            )
+        }
+
+        override fun applyAutomationBaseline(snapshotJson: String, onDone: (Boolean) -> Unit) {
+            viewModel.applyBaselineSnapshot(snapshotJson, onDone)
+        }
+
+        override fun onAutomationContextRule(rule: com.supernova.launcher.data.ContextRule?) {
+            onContextChanged(rule)
+        }
+
+        override fun onAutomationChanged() = Unit
+
+        override fun onAutomationEffectiveChanged(sceneKey: String) {
+            if (::widgets.isInitialized) widgets.refreshNativeWidgetsOnSceneChange()
+            if (::feed.isInitialized && feed.isOpen) feed.refreshSources()
+        }
+
+        override fun runAutomationMacro(macroId: String, origin: com.supernova.launcher.automation.SceneApplySource) {
+            runAutomationMacroById(macroId, origin)
+        }
+    }
+    private val macroHost = object : com.supernova.launcher.automation.MacroHost {
+        override fun applyMacroScene(
+            target: String,
+            origin: com.supernova.launcher.automation.SceneApplySource,
+            onDone: (Boolean) -> Unit
+        ) {
+            val scene = viewModel.scenes.value.firstOrNull {
+                it.id == target || it.name.equals(target, ignoreCase = true)
+            }
+            if (scene == null) {
+                automationHub.logEvent(
+                    com.supernova.launcher.automation.AutomationEventType.FAILED,
+                    com.supernova.launcher.automation.AutomationEventSource.MACRO,
+                    "Apply scene", "Scene not found: $target"
+                )
+                onDone(false)
+                return
+            }
+            viewModel.applyScene(
+                scene.id,
+                snapshotFirst = origin != com.supernova.launcher.automation.SceneApplySource.AUTOMATION,
+                source = origin,
+                onDone = onDone
+            )
+        }
+
+        override fun releaseManualOverride() {
+            automationHub.releaseManualOverride()
+        }
+
+        override fun launchMacroApp(target: String): Boolean {
+            val parts = target.split('/', limit = 2)
+            val intent = if (parts.size == 2 && parts[1].isNotBlank()) {
+                val cls = if (parts[1].startsWith(".")) parts[0] + parts[1] else parts[1]
+                Intent().setComponent(android.content.ComponentName(parts[0], cls))
+            } else {
+                packageManager.getLaunchIntentForPackage(parts[0])
+            } ?: return false
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return runCatching { startActivity(intent) }.isSuccess
+        }
+
+        override fun showMacroPopupWidget(target: String): Boolean {
+            val item = viewModel.state.value.model.items.firstOrNull {
+                it.id == target || it.label.equals(target, ignoreCase = true)
+            } ?: return false
+            if (item.popupWidget == null) return false
+            if (isFinishing || isDestroyed) return false
+            showPopupWidget(item, null)
+            return true
+        }
+
+        override fun selectMacroStackMember(target: String, number: Int?): Boolean {
+            val item = viewModel.state.value.model.items.firstOrNull {
+                it.id == target || it.label.equals(target, ignoreCase = true)
+            } ?: return false
+            if (item.widgetStack.isEmpty()) return false
+            val count = com.supernova.launcher.data.WidgetStacks.order(item).size
+            val index = number ?: return false
+            if (index !in 0 until count) return false
+            viewModel.setWidgetStackFront(item.id, index)
+            automationHub.logEvent(
+                com.supernova.launcher.automation.AutomationEventType.APPLIED,
+                com.supernova.launcher.automation.AutomationEventSource.WIDGET,
+                item.label.ifBlank { "Widget stack" },
+                "Stack member ${index + 1} brought to front"
+            )
+            return true
+        }
+
+        override fun navigateMacroPage(number: Int?): Boolean {
+            val wanted = number ?: return false
+            val pages = viewModel.state.value.model.pageCount.coerceAtLeast(1)
+            if (wanted !in 1..pages) return false
+            landOnPage(wanted - 1, allowHidden = true)
+            return true
+        }
+
+        override fun navigateMacroWidget(target: String): Boolean {
+            val matches = viewModel.state.value.model.items.filter {
+                it.itemType == com.supernova.launcher.data.ItemType.WIDGET &&
+                    it.container == com.supernova.launcher.data.ContainerType.WORKSPACE &&
+                    (it.id == target || it.label.equals(target, ignoreCase = true))
+            }
+            if (matches.size != 1) return false
+            val item = matches.single()
+            landOnPage(item.page.coerceIn(0, (viewModel.state.value.model.pageCount - 1).coerceAtLeast(0)), allowHidden = true)
+            return true
+        }
+
+        override fun openMacroFolder(target: String): Boolean {
+            val folder = viewModel.state.value.model.items.firstOrNull {
+                it.itemType == com.supernova.launcher.data.ItemType.FOLDER &&
+                    (it.id == target || it.label.equals(target, ignoreCase = true))
+            } ?: return false
+            showFolderPopup(binding.root, folder)
+            return true
+        }
+
+        override suspend fun macroFacts(): com.supernova.launcher.automation.AutomationFacts? =
+            automationHub.latestFacts()
+
+        override suspend fun sceneActive(target: String): Boolean {
+            val scene = viewModel.scenes.value.firstOrNull {
+                it.id == target || it.name.equals(target, ignoreCase = true)
+            } ?: return false
+            return automationHub.automationState().effectiveSceneKey == scene.id
+        }
+
+        override fun manualOverrideActive(): Boolean = automationHub.automationState().manualOverride
+
+        override fun logMacro(
+            type: com.supernova.launcher.automation.AutomationEventType,
+            title: String,
+            detail: String
+        ) {
+            automationHub.logEvent(type, com.supernova.launcher.automation.AutomationEventSource.MACRO, title, detail)
+        }
     }
     private val contextCue by lazy {
         val cue = com.supernova.launcher.ui.ContextualDockCue(resources.displayMetrics.density, dockAccent())
@@ -880,6 +1038,11 @@ class LauncherActivity :
         setupEditMode()
         installSceneApplyMotion()
         observeState()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { viewModel.scenes.collect { automationHub.setScenes(it) } }
+            }
+        }
         maybeShowOnboarding()
         widgets.adoptRestoredIdsAndSweep()
         observeBadges()
@@ -1302,8 +1465,8 @@ class LauncherActivity :
     }
 
     override fun onStart() {
-        sceneScheduler.start()
-        startContextualDock()
+        automationHub.attachHost(automationHost)
+        startAutomationMonitor()
         // The hour may have moved on since the stacks were last read.
         widgets.refreshStackFronts()
         super.onStart()
@@ -1332,8 +1495,8 @@ class LauncherActivity :
     }
 
     override fun onStop() {
-        sceneScheduler.stop()
         contextual.stop()
+        automationHub.detachHost(automationHost)
         moveMode.cancel(silently = true)
         // The launched app covers the launcher now: its circle can go, and
         // the lifted icon comes back.
@@ -1562,7 +1725,9 @@ class LauncherActivity :
 
     override fun onPostResume() {
         super.onPostResume()
-        Log.i("Supernova", "startup_ms=${SystemClock.elapsedRealtime() - launchStartMs}")
+        val startupMs = SystemClock.elapsedRealtime() - launchStartMs
+        Log.i("Supernova", "startup_ms=$startupMs")
+        com.supernova.launcher.automation.PerformanceHistory.record(this, startupMs)
     }
 
     // Every press, before it finds its view.
@@ -2255,7 +2420,8 @@ class LauncherActivity :
             onBangPage = { page ->
                 if (page == null) desktopPreviews.show() else landOnPage(page, allowHidden = true)
             },
-            onBangWidget = ::bangLandOnWidget
+            onBangWidget = ::bangLandOnWidget,
+            onRunMacro = ::runUserMacro
         )
         search.appActions = { drawerAppActions(it) }
         // The drawer search is the search window: the drawer's field feeds
@@ -2542,15 +2708,10 @@ class LauncherActivity :
         return if (!contextHeldOff && page < pages && autoTurn) page else 0
     }
 
-    // Contexts run for widgets even with a single dock page; dock cues still
-    // need pages > 1 and a page binding on the active context.
-    private fun startContextualDock() {
-        if (com.supernova.launcher.data.ContextualDockStore.isEnabled(this)) {
-            contextual.start(viewModel.state.value.prefs.dockPages)
-        } else {
-            contextual.stop()
-            onContextChanged(null)
-        }
+    // The monitor feeds facts for both scenes and contexts; it runs while the
+    // launcher is started (background wakeups go through AutomationReceiver).
+    private fun startAutomationMonitor() {
+        contextual.start(viewModel.state.value.prefs.dockPages)
     }
 
     // Context Test: force the rule, turn the dock, post Revert/Keep.
@@ -2567,7 +2728,7 @@ class LauncherActivity :
         )
         com.supernova.launcher.data.TrialStore.write(this, active)
         com.supernova.launcher.notification.TrialNotification.post(this, active)
-        contextual.setPreview(rule)
+        automationHub.setContextPreview(rule)
         rule.page?.takeIf { contextPageUsable(rule, viewModel.state.value.prefs) }?.let {
             showDockPage(it, animate = true)
         }
@@ -2575,7 +2736,7 @@ class LauncherActivity :
     }
 
     fun onTrialKept() {
-        contextual.clearPreview()
+        automationHub.clearContextPreview()
         viewModel.keepTrial()
     }
 
@@ -2584,7 +2745,7 @@ class LauncherActivity :
         when (active?.kind) {
             com.supernova.launcher.data.TrialStore.Kind.CONTEXT -> {
                 val page = active.baselineDockPage
-                contextual.clearPreview()
+                automationHub.clearContextPreview()
                 viewModel.keepTrial()
                 showDockPage(page.coerceAtLeast(0), animate = true)
                 Toast.makeText(
@@ -2603,7 +2764,7 @@ class LauncherActivity :
                 }
             }
             null -> {
-                contextual.clearPreview()
+                automationHub.clearContextPreview()
                 viewModel.keepTrial()
             }
         }
@@ -2614,13 +2775,50 @@ class LauncherActivity :
     // the same context changes nothing.
     private fun onContextChanged(rule: com.supernova.launcher.data.ContextRule?) {
         if (rule?.id == contextRule?.id) return
+        val previous = contextRule
         contextRule = rule
         widgets.setSurfaceRule(rule?.id)
         contextHeldOff = false
         val prefs = viewModel.state.value.prefs
-        autoTurnTarget(rule, prefs)?.let { showDockPage(it, animate = true) }
+        val label = rule?.name?.trim()?.ifEmpty { null } ?: rule?.id?.take(8).orEmpty()
+        val previousLabel = previous?.name?.trim()?.ifEmpty { null } ?: previous?.id?.take(8).orEmpty()
+        if (rule != null) {
+            automationHub.logEvent(
+                com.supernova.launcher.automation.AutomationEventType.APPLIED,
+                com.supernova.launcher.automation.AutomationEventSource.CONTEXT,
+                label,
+                "Context active"
+            )
+        } else if (previous != null) {
+            automationHub.logEvent(
+                com.supernova.launcher.automation.AutomationEventType.EVALUATED,
+                com.supernova.launcher.automation.AutomationEventSource.CONTEXT,
+                previousLabel,
+                "Context ended"
+            )
+        }
+        autoTurnTarget(rule, prefs)?.let { target ->
+            showDockPage(target, animate = true)
+            automationHub.logEvent(
+                com.supernova.launcher.automation.AutomationEventType.APPLIED,
+                com.supernova.launcher.automation.AutomationEventSource.DOCK,
+                label,
+                "Dock turned to page ${target + 1}"
+            )
+        }
         refreshContextCue(pulse = rule != null)
     }
+
+    private fun runAutomationMacroById(macroId: String, origin: com.supernova.launcher.automation.SceneApplySource) {
+        com.supernova.launcher.automation.MacroRuntime.runById(this, macroId, origin, macroHost)
+    }
+
+    // Run a user-typed macro (search bang) with manual origin; true when a
+    // macro matched, so search knows not to treat the text as a query.
+    fun runUserMacro(query: String): Boolean =
+        com.supernova.launcher.automation.MacroRuntime.runByToken(
+            this, query, com.supernova.launcher.automation.SceneApplySource.MANUAL, macroHost
+        )
 
     // The page a context turns the dock to now, or null when it should not:
     // the dock can't show it, it is already there, or auto-turn is off.
@@ -2739,6 +2937,7 @@ class LauncherActivity :
                         val page = state.currentPage
                         viewModel.warmNeighborPages(page)
                         widgets.setVisiblePages(page - 1, page + 1)
+                        automationHub.onHostStateChanged()
                     }
                     drawer.onState(state)
                     // Search lists what the apps, the hidden set, app edits

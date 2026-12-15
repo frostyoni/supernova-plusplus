@@ -63,8 +63,15 @@ class DeviceStatusView(
         }
     }
     private val batteryReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) = sample()
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (com.supernova.launcher.automation.AutomationStore.widgetRefreshPolicy(context ?: this@DeviceStatusView.context)
+                    .refreshOnSystemEvents
+            ) {
+                sample()
+            }
+        }
     }
+    private val sceneRefresh = Runnable { sample() }
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             screenOn = intent?.action == Intent.ACTION_SCREEN_ON
@@ -393,14 +400,30 @@ class DeviceStatusView(
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE && isShown && screenOn) sample()
+        if (visibility == VISIBLE && isShown && screenOn &&
+            com.supernova.launcher.automation.AutomationStore.widgetRefreshPolicy(context).refreshOnVisibility
+        ) {
+            sample()
+        }
         schedule()
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == VISIBLE && isShown && screenOn) sample()
+        if (visibility == VISIBLE && isShown && screenOn &&
+            com.supernova.launcher.automation.AutomationStore.widgetRefreshPolicy(context).refreshOnVisibility
+        ) {
+            sample()
+        }
         schedule()
+    }
+
+    // Native widget refresh policy: coalesce a scene-change refresh to one
+    // frame and skip when the policy says scene changes don't trigger it.
+    fun refreshForSceneChange() {
+        if (!com.supernova.launcher.automation.AutomationStore.widgetRefreshPolicy(context).refreshOnSceneChange) return
+        handler.removeCallbacks(sceneRefresh)
+        handler.post(sceneRefresh)
     }
 
     private fun handleTap(x: Float, y: Float) {
