@@ -87,32 +87,34 @@ object AutomationHistory {
         }
 
     fun append(context: Context, event: AutomationEvent, nowMs: Long = System.currentTimeMillis()) {
-        val snapshot: List<AutomationEvent>
+        val app = context.applicationContext
         synchronized(lock) {
-            val list = load(context)
+            val list = load(app)
             list += event
             val trimmed = HistoryRetention.trim(list, nowMs)
             list.clear()
             list += trimmed
-            snapshot = trimmed.toList()
-        }
-        val app = context.applicationContext
-        writer.execute {
-            runCatching {
-                val target = file(app)
-                val partial = File(target.parentFile, "$FILE.part")
-                partial.writeText(json.encodeToString(serializer, snapshot))
-                if (!partial.renameTo(target)) {
-                    target.writeText(json.encodeToString(serializer, snapshot))
-                    partial.delete()
+            val snapshot = trimmed.toList()
+            writer.execute {
+                runCatching {
+                    val target = file(app)
+                    val partial = File(target.parentFile, "$FILE.part")
+                    partial.writeText(json.encodeToString(serializer, snapshot))
+                    if (!partial.renameTo(target)) {
+                        target.writeText(json.encodeToString(serializer, snapshot))
+                        partial.delete()
+                    }
                 }
             }
         }
     }
 
     fun clear(context: Context) {
-        synchronized(lock) { cache = mutableListOf() }
-        writer.execute { runCatching { file(context).delete() } }
+        val app = context.applicationContext
+        synchronized(lock) {
+            cache = mutableListOf()
+            writer.execute { runCatching { file(app).delete() } }
+        }
     }
 
     fun exportText(context: Context): String {

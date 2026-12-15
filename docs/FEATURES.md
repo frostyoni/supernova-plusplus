@@ -7,6 +7,19 @@ edges known · **dropped** = considered and deliberately not done.
 
 ---
 
+## Automation, diagnostics and macros
+
+- **Scene arbitration** — *new*. Scenes have an explicit numeric priority, optional extra activation conditions (shared with Contexts: Bluetooth/device by MAC or name, wired, media, charging any/full/cable/wireless/fast/slow/not charging, calendar keyword, time window), deactivation conditions, expiry and minimum hold, and activate/deactivate macros. Scenes and Contexts share one deterministic evaluator and keep independent winners per channel. Timed scenes latch until exit/expiry or a newer scheduled occurrence; ties prefer more conditions, then the most recently fired schedule, then list order.
+- **Manual baseline** — *new*. A user-applied scene is a manual override that automatic scenes cannot steal. Releasing it resumes automatic arbitration; if no manual scene exists, the layout before the first automatic scene is captured as an implicit baseline and restored when automation ends. Automatic Contexts keep dock/widget behaviour.
+- **Condition hysteresis** — *new*. Entry and exit delays are configurable per condition with global defaults for Bluetooth, charging and other (all 0 by default), persisted across process death; time-window boundaries and pending turns arm best-effort inexact alarms. Background evaluation also listens to power, Bluetooth profile, date and time broadcasts; no foreground service or continuous polling.
+- **Why is this scene active?** — *new*. Scenes and Settings → Automation show active/suppressed/inactive reasons, condition ✓/✗/waiting states, suppression causes, expiry and next evaluation. Conflict visualizer lists overlapping scenes/contexts.
+- **Event history** — *new*. Local 500-event / 7-day ring buffer (not backed up) records trigger, evaluation, qualification, selection, application, failure and suppression with source and reason; Settings → Automation can view, clear or share it.
+- **Multi-action macros** — *new*. Settings → Automation (and the Search settings entry) has a structured builder with token, name, steps and per-step optional condition. Actions: Apply scene, Release manual override, Launch app, Show popup widget, Select widget-stack member, Navigate to page/widget, Open folder, Wait, Run another macro. Existing single-line scene/folder bang macros migrate automatically. Execution is bounded (60 s, 64 steps, 5-minute cooldown/loop guard) in an application-scoped coroutine; automation-run macros cannot override arbitration with Apply scene.
+- **Settings search by value** — *new*. `!settings <query>` understands setting names, synonyms, categories and known values; a unique visible match jumps directly to the row, multiple matches open the results list. Value terms need a setting-name anchor, so a bare `on` does not list every enabled switch.
+- **Observability extras** — *new*. Settings → Automation adds permission health, native widget refresh policy (visibility/scene/system events; third-party widgets stay provider-driven), widget lifecycle monitor, feature dependency map, local bounded performance history (PSS/startup) and backup compatibility inspection on import (unknown sections/settings are named before restoring).
+
+---
+
 ## Folders
 
 - **Folder item swipes** — *stable*. A folder icon's own Swipe up / Swipe down

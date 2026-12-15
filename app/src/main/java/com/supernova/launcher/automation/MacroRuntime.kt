@@ -6,6 +6,7 @@ import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -102,7 +103,7 @@ object MacroRuntime {
             return
         }
         lastStartedAt[key] = now
-        val job = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             val ok = withTimeoutOrNull(MAX_TOTAL_MS) {
                 execute(context, macro, origin, host)
             } ?: false
@@ -115,6 +116,7 @@ object MacroRuntime {
             onDone?.invoke(ok)
         }
         running[key] = job
+        job.start()
     }
 
     private fun macroLabel(macro: AutomationMacro): String =
