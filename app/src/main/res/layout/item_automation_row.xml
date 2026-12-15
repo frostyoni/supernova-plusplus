@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One row inside the shared automation sheet: leading status/feature icon,
+     title + optional subtitle, optional value pill and chevron. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="56dp"
+    android:orientation="horizontal"
+    android:paddingHorizontal="@dimen/space_ml"
+    android:paddingVertical="@dimen/space_ms">
+
+    <ImageView
+        android:id="@+id/autoRowIcon"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginEnd="@dimen/space_md"
+        android:importantForAccessibility="no"
+        android:visibility="gone"
+        app:tint="?attr/colorAccentOnRaised" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/autoRowTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/textPrimary"
+            android:textSize="@dimen/text_body" />
+
+        <TextView
+            android:id="@+id/autoRowSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/textSecondary"
+            android:textSize="@dimen/text_secondary"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/autoRowValue"
+        style="@style/SheetRowValue"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/autoRowEnd"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginStart="@dimen/space_sm"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_settings_chevron"
+        android:visibility="gone"
+        app:tint="@color/textSecondary" />
+</LinearLayout>

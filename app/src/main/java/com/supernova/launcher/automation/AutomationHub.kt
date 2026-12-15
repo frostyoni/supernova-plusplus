@@ -87,11 +87,13 @@ class AutomationHub(private val app: SupernovaApp) {
         } else {
             emptyList()
         }
-        val sceneConditions = cachedScenes.filter { it.triggerMinute != null || it.conditions.isNotEmpty() }
-            .flatMap { scene ->
-                val rule = SceneRule.fromScene(scene, 0)
-                rule.activation + rule.deactivation
-            }
+        // Map every scene through the same rule builder so legacy charging
+        // and calendar fields count as conditions too; otherwise calendar
+        // keywords/background wakeups would miss older scenes.
+        val sceneConditions = cachedScenes.flatMap { scene ->
+            val rule = SceneRule.fromScene(scene, 0)
+            rule.activation + rule.deactivation
+        }
         return contextConditions + sceneConditions
     }
 
@@ -138,6 +140,7 @@ class AutomationHub(private val app: SupernovaApp) {
             minute = facts.minute,
             day = facts.day,
             dateKey = facts.dateKey,
+            launchCounts = facts.launchCounts,
             nowMs = now
         )
         evaluateWith(automationFacts, source)
@@ -160,11 +163,12 @@ class AutomationHub(private val app: SupernovaApp) {
         lastFacts = facts
         lastSceneDecision = sceneEval.decision
         lastContextDecision = contextEval.decision
-        if (source != "tick" && source != "start") {
-            logEvent(
-                AutomationEventType.TRIGGERED, AutomationEventSource.SYSTEM,
-                "Event", source
-            )
+        // Only meaningful background wakeups are logged as triggers; routine
+        // foreground sensor refreshes (tick, battery, audio, media, calendar,
+        // scenes reload) would otherwise flood the 500-event history. Their
+        // actual scene/context transitions are logged below.
+        if (source in BACKGROUND_TRIGGER_SOURCES) {
+            logEvent(AutomationEventType.TRIGGERED, AutomationEventSource.SYSTEM, source)
         }
         logSceneChanges(previousScene, sceneEval.decision)
         logContextChanges(previousContext, contextEval.decision)
@@ -349,8 +353,15 @@ class AutomationHub(private val app: SupernovaApp) {
         val name = sceneName(sceneId)
         logEvent(AutomationEventType.APPLIED, AutomationEventSource.SCENE, name, "Manual scene applied (override active)")
         host?.onAutomationEffectiveChanged(sceneId)
-        host?.onAutomationChanged()
-        notifyContext(force = false)
+        // Refresh the decision objects immediately so diagnostics/Why read
+        // the manual override instead of the previous automatic winner.
+        val facts = lastFacts
+        if (facts != null) {
+            evaluateWith(facts, "manual-apply")
+        } else {
+            host?.onAutomationChanged()
+            notifyContext(force = false)
+        }
     }
 
     fun releaseManualOverride() {
@@ -362,7 +373,9 @@ class AutomationHub(private val app: SupernovaApp) {
         if (facts != null) {
             evaluateWith(facts, "manual-release")
         } else {
-            applyEffective()
+            // Settings can release the override before the launcher has
+            // evaluated in this process: take one background snapshot.
+            onAlarmOrBroadcast("manual-release")
         }
         host?.onAutomationChanged()
     }
@@ -443,5 +456,15 @@ class AutomationHub(private val app: SupernovaApp) {
 
     private companion object {
         const val REQ_WAKE = 0x71B1
+        val BACKGROUND_TRIGGER_SOURCES = setOf(
+            "timer",
+            "power connected",
+            "power disconnected",
+            "time changed",
+            "timezone changed",
+            "date changed",
+            "Bluetooth audio changed",
+            "Bluetooth headset changed"
+        )
     }
 }

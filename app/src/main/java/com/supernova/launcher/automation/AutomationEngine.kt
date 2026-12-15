@@ -38,8 +38,8 @@ data class AutomationFacts(
     // Local calendar date key (yyyyMMdd); 0 lets tests fall back to [day].
     val dateKey: Int = 0,
     val nowMs: Long = 0L,
-    // Local launcher launch counts for the current hour band, by package.
-    // Kept for the hourly-usage condition; never Android Usage Access.
+    // Launcher-originated launches during the current clock hour, by app.
+    // Used by the HOURLY_USAGE condition; never Android Usage Access.
     val launchCounts: Map<String, Int> = emptyMap()
 ) {
     fun toContextFacts(): ContextFacts = ContextFacts(
@@ -50,7 +50,8 @@ data class AutomationFacts(
         minute = minute,
         day = day,
         charging = charging,
-        dateKey = dateKey
+        dateKey = dateKey,
+        launchCounts = launchCounts
     )
 }
 
@@ -365,7 +366,7 @@ object AutomationEngine {
             activation.mapNotNullTo(pending) { it.pendingUntilMs }
             deactivation.mapNotNullTo(pending) { it.pendingUntilMs }
             (rule.activation + rule.deactivation).forEach { cond ->
-                nextTimeWindowWake(cond, facts)?.let { if (it > now) pending += it }
+                nextConditionBoundaryWake(cond, facts)?.let { if (it > now) pending += it }
             }
             val allActive = activation.all { it.stable }
             val anyExit = deactivation.any { it.stable }
@@ -586,7 +587,7 @@ object AutomationEngine {
             }
             conditions.mapNotNullTo(pending) { it.pendingUntilMs }
             rule.allConditions().forEach { cond ->
-                nextTimeWindowWake(cond, facts)?.let { if (it > facts.nowMs) pending += it }
+                nextConditionBoundaryWake(cond, facts)?.let { if (it > facts.nowMs) pending += it }
             }
             statuses += ContextStatus(
                 ruleId = rule.id,
@@ -641,10 +642,15 @@ object AutomationEngine {
         val activatedAtMs: Long
     )
 
-    // Next boundary of a time-window condition (its From or Until time on a
-    // selected day), so an inexact background alarm can evaluate it even when
-    // the launcher UI is not drawing a tick.
-    private fun nextTimeWindowWake(condition: ContextCondition, facts: AutomationFacts): Long? {
+    // Next boundary of a condition whose truth changes with the clock: a
+    // time window's From/Until or the next clock hour for HOURLY_USAGE, so an
+    // inexact background alarm can evaluate it without continuous polling.
+    private fun nextConditionBoundaryWake(condition: ContextCondition, facts: AutomationFacts): Long? {
+        if (condition.trigger == ContextTrigger.HOURLY_USAGE) {
+            val minuteOfDay = facts.minute.coerceIn(0, DAY_MINUTES - 1)
+            val minutesToNextHour = (60 - (minuteOfDay % 60)).coerceAtLeast(1)
+            return facts.nowMs + minutesToNextHour * MINUTE_MS
+        }
         if (condition.trigger != ContextTrigger.TIME_WINDOW) return null
         val from = condition.fromMinute.coerceIn(0, DAY_MINUTES - 1)
         val until = condition.toMinute.coerceIn(0, DAY_MINUTES - 1)

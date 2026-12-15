@@ -1636,7 +1636,12 @@ class LauncherRepository(private val context: Context) {
                 com.supernova.launcher.automation.AutomationMacros.restore(context, raw)
             }
             payload.automation?.let { raw ->
-                com.supernova.launcher.automation.AutomationStore.restoreBackup(context, raw)
+                if (com.supernova.launcher.automation.AutomationStore.restoreBackup(context, raw)) {
+                    // The running hub caches hysteresis defaults; pick up
+                    // the restored configuration without waiting for restart.
+                    (context.applicationContext as? com.supernova.launcher.SupernovaApp)
+                        ?.automation?.reloadConfig()
+                }
             }
             payload.contextualDock?.let { raw ->
                 ContextualDockStore.restore(context, raw)

@@ -1905,6 +1905,7 @@ class LauncherViewModel(
 
     fun noteLaunch(app: LaunchableApp) {
         com.supernova.launcher.data.AutoSurfaceStore.recordOpen(getApplication(), app.packageName)
+        com.supernova.launcher.data.LocalLaunchUsage.record(getApplication(), app.packageName)
         persist { preferences.recordLaunch(hiddenKey(app)) }
     }
 

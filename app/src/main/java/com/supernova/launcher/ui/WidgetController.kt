@@ -140,6 +140,11 @@ class WidgetController(
             popupHostViews.remove(id)
         }
         stackContainers.remove(item.id)?.clearStack()
+        logWidget(
+            com.supernova.launcher.automation.AutomationEventType.APPLIED,
+            "Widget removed",
+            item.label.ifBlank { activity.getString(R.string.widget) }
+        )
     }
 
     fun releaseWidgetId(widgetId: Int) {
@@ -1178,11 +1183,6 @@ class WidgetController(
             )
             return null
         }
-        logWidget(
-            com.supernova.launcher.automation.AutomationEventType.APPLIED,
-            "Widget hosted",
-            "${info.loadLabel(activity.packageManager)} (#$widgetId)"
-        )
         // Each update's layout inflates off the main thread and is then
         // applied on it, as Launcher3 hosts them. Without an executor every
         // update inflated on the main thread, and the updates queued while
@@ -1604,13 +1604,22 @@ class WidgetController(
         val info = appWidgetManager.getAppWidgetInfo(pending.widgetId)
         if (info == null) {
             WidgetAddTrail.fail("provider gone before placing", launcherState())
+            logWidget(
+                com.supernova.launcher.automation.AutomationEventType.FAILED,
+                "Widget add",
+                "Provider unavailable before placing"
+            )
             abortPendingWidget()
             Toast.makeText(activity, R.string.widget_provider_missing, Toast.LENGTH_SHORT).show()
             return
         }
         WidgetAddTrail.step("placed")
+        val addedLabel = info.loadLabel(activity.packageManager)?.toString()?.ifBlank { null }
+            ?: activity.getString(R.string.widget)
+        var addedDetail = "Home"
         when (val target = pending.target) {
             is Target.Workspace -> {
+                addedDetail = "Home page ${target.page + 1}"
                 val prefs = viewModel.state.value.prefs
                 val (cellWidth, cellHeight) = host.currentCellSizePx()
                 val spans = WidgetSizing.defaultSpans(activity, info, cellWidth, cellHeight, prefs.gridCols, prefs.gridRows)
@@ -1627,13 +1636,18 @@ class WidgetController(
                     userSerial = serialOf(info.profile)
                 )
             }
-            is Target.Restored -> viewModel.setWidgetId(target.itemId, pending.widgetId)
+            is Target.Restored -> {
+                addedDetail = "Restored widget"
+                viewModel.setWidgetId(target.itemId, pending.widgetId)
+            }
             is Target.Card -> {
+                addedDetail = "Feed card"
                 viewModel.setCardWidget(
                     target.cardId, pending.widgetId, info.provider?.flattenToString().orEmpty()
                 )
             }
             Target.SearchBar -> {
+                addedDetail = "Search bar"
                 // The old stand-in is dropped only once the new one is bound,
                 // so a cancelled pick leaves the bar as it was.
                 val previous = viewModel.state.value.prefs.searchBarWidgetId
@@ -1648,10 +1662,16 @@ class WidgetController(
                 val stackItem = viewModel.state.value.model.items.firstOrNull { it.id == target.itemId }
                 if (stackItem == null || !canAddToStack(stackItem)) {
                     WidgetAddTrail.fail("stack full or gone before placing", launcherState())
+                    logWidget(
+                        com.supernova.launcher.automation.AutomationEventType.FAILED,
+                        "Widget add",
+                        "$addedLabel: stack unavailable"
+                    )
                     abortPendingWidget()
                     Toast.makeText(activity, R.string.widget_bind_failed, Toast.LENGTH_SHORT).show()
                     return
                 }
+                addedDetail = "Widget stack"
                 viewModel.addWidgetToStack(
                     target.itemId,
                     pending.widgetId,
@@ -1663,11 +1683,17 @@ class WidgetController(
                 val popupItem = viewModel.state.value.model.items.firstOrNull { it.id == target.itemId }
                 if (popupItem == null) {
                     WidgetAddTrail.fail("icon gone before pop-up widget placed", launcherState())
+                    logWidget(
+                        com.supernova.launcher.automation.AutomationEventType.FAILED,
+                        "Widget add",
+                        "$addedLabel: icon unavailable for popup"
+                    )
                     abortPendingWidget()
                     pendingPopupBound = null
                     Toast.makeText(activity, R.string.widget_bind_failed, Toast.LENGTH_SHORT).show()
                     return
                 }
+                addedDetail = "Popup widget"
                 val previous = popupItem.popupWidget?.appWidgetId
                 viewModel.setPopupWidget(
                     target.itemId,
@@ -1694,6 +1720,11 @@ class WidgetController(
         }
         reboundIds += pending.widgetId
         pendingWidget = null
+        logWidget(
+            com.supernova.launcher.automation.AutomationEventType.APPLIED,
+            "Widget added",
+            "$addedLabel · $addedDetail"
+        )
     }
 
     private fun abortPendingWidget() {

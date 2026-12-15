@@ -23,6 +23,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.R
 import com.supernova.launcher.data.Scene
 import com.supernova.launcher.data.SetupConflicts
+import com.supernova.launcher.ui.DialogField
 import com.supernova.launcher.ui.LauncherViewModel
 import com.supernova.launcher.ui.dp
 
@@ -103,40 +104,53 @@ object SceneSettings {
     }
 
     private fun showSceneMenu(context: Context, viewModel: LauncherViewModel, scene: Scene) {
-        val entries = mutableListOf<Pair<String, () -> Unit>>()
-        entries += context.getString(R.string.scene_apply) to { confirmApply(context, viewModel, scene) }
-        entries += context.getString(R.string.scene_test) to { startSceneTrial(context, viewModel, scene) }
-        entries += context.getString(R.string.scene_update) to {
+        val sheet = AutomationUi.sheetText(context, scene.name)
+        fun item(label: Int, action: () -> Unit) {
+            sheet.row(
+                title = context.getString(label),
+                end = null,
+                onClick = {
+                    sheet.dialog.dismiss()
+                    action()
+                }
+            )
+        }
+        item(R.string.scene_apply) { confirmApply(context, viewModel, scene) }
+        item(R.string.scene_test) { startSceneTrial(context, viewModel, scene) }
+        item(R.string.scene_update) {
             viewModel.updateScene(scene.id)
             Toast.makeText(context, context.getString(R.string.scene_updated, scene.name), Toast.LENGTH_SHORT).show()
         }
-        entries += context.getString(R.string.scene_duplicate) to { duplicateScene(context, viewModel, scene) }
-        entries += context.getString(R.string.scene_rename) to { renameScene(context, viewModel, scene) }
-        entries += context.getString(R.string.scene_schedule) to { scheduleScene(context, viewModel, scene) }
-        entries += context.getString(R.string.scene_conditions) to { configureConditions(context, viewModel, scene) }
-        entries += context.getString(R.string.scene_priority) to { editPriority(context, viewModel, scene) }
-        entries += context.getString(R.string.scene_activation_conditions) to {
+        item(R.string.scene_duplicate) { duplicateScene(context, viewModel, scene) }
+        item(R.string.scene_rename) { renameScene(context, viewModel, scene) }
+        item(R.string.scene_schedule) { scheduleScene(context, viewModel, scene) }
+        item(R.string.scene_conditions) { configureConditions(context, viewModel, scene) }
+        item(R.string.scene_priority) { editPriority(context, viewModel, scene) }
+        item(R.string.scene_activation_conditions) {
             editConditionList(context, viewModel, scene, deactivate = false)
         }
-        entries += context.getString(R.string.scene_deactivation_conditions) to {
+        item(R.string.scene_deactivation_conditions) {
             editConditionList(context, viewModel, scene, deactivate = true)
         }
-        entries += context.getString(R.string.scene_expiry_min_duration) to {
-            editAutomationTiming(context, viewModel, scene)
-        }
-        entries += context.getString(R.string.scene_macros) to { pickSceneMacros(context, viewModel, scene) }
-        entries += context.getString(R.string.scene_why) to { showWhyScene(context, scene) }
-        entries += (if (scene.transition.isNullOrBlank()) {
-            context.getString(R.string.scene_pin_transition)
-        } else {
-            context.getString(R.string.scene_clear_transition)
-        }) to { toggleTransitionPin(context, viewModel, scene) }
-        entries += context.getString(R.string.scene_pick_theme) to { pickSceneTheme(context, viewModel, scene) }
-        entries += context.getString(R.string.scene_delete) to { deleteScene(context, viewModel, scene) }
-        MaterialAlertDialogBuilder(context)
-            .setTitle(scene.name)
-            .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
-            .show()
+        item(R.string.scene_expiry_min_duration) { editAutomationTiming(context, viewModel, scene) }
+        item(R.string.scene_macros) { pickSceneMacros(context, viewModel, scene) }
+        item(R.string.scene_why) { AutomationDiagnostics.show(context, viewModel, scene.id) }
+        item(
+            if (scene.transition.isNullOrBlank()) R.string.scene_pin_transition
+            else R.string.scene_clear_transition
+        ) { toggleTransitionPin(context, viewModel, scene) }
+        item(R.string.scene_pick_theme) { pickSceneTheme(context, viewModel, scene) }
+        sheet.row(
+            title = context.getString(R.string.scene_delete),
+            icon = R.drawable.ic_menu_remove,
+            iconColor = AutomationUi.warnColor(context),
+            end = null,
+            onClick = {
+                sheet.dialog.dismiss()
+                deleteScene(context, viewModel, scene)
+            }
+        )
+        sheet.show()
     }
 
     private fun startSceneTrial(context: Context, viewModel: LauncherViewModel, scene: Scene) {
@@ -460,7 +474,7 @@ object SceneSettings {
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.scene_priority)
             .setMessage(R.string.scene_priority_message)
-            .setView(input)
+            .setView(DialogField.wrap(input))
             .setPositiveButton(R.string.save) { _, _ ->
                 val priority = input.text?.toString()?.trim()?.toIntOrNull() ?: 0
                 save(
@@ -480,59 +494,86 @@ object SceneSettings {
         scene: Scene,
         deactivate: Boolean
     ) {
-        val conditions = if (deactivate) scene.deactivateOn else scene.conditions
-        val entries = mutableListOf<Pair<String, () -> Unit>>()
-        conditions.forEachIndexed { index, condition ->
-            entries += context.getString(
-                R.string.scene_condition_n, index + 1, ContextualDockSettings.conditionLabel(context, condition)
-            ) to {
-                ContextualDockSettings.pickCondition(
-                    context,
-                    current = condition,
-                    allowRemove = true,
-                    onRemove = {
-                        val next = conditions.filterIndexed { i, _ -> i != index }
-                        updateConditionList(context, viewModel, scene, deactivate, next)
+        var current = scene
+        var allScenes = viewModel.scenes.value
+        val sheet = AutomationUi.sheet(
+            context,
+            if (deactivate) R.string.scene_deactivation_conditions else R.string.scene_activation_conditions,
+            context.getString(
+                if (deactivate) R.string.scene_deactivation_conditions_help
+                else R.string.scene_activation_conditions_help
+            )
+        )
+        fun conditions(): List<com.supernova.launcher.data.ContextCondition> =
+            if (deactivate) current.deactivateOn else current.conditions
+        var refresh: () -> Unit = {}
+
+        fun persist(updated: Scene) {
+            current = updated
+            allScenes = if (allScenes.any { it.id == updated.id }) {
+                allScenes.map { if (it.id == updated.id) updated else it }
+            } else {
+                allScenes + updated
+            }
+            save(viewModel, allScenes)
+            refresh()
+        }
+
+        fun replaceConditions(next: List<com.supernova.launcher.data.ContextCondition>) {
+            persist(
+                if (deactivate) current.copy(deactivateOn = next, updatedAt = System.currentTimeMillis())
+                else current.copy(conditions = next, updatedAt = System.currentTimeMillis())
+            )
+        }
+
+        refresh = {
+            sheet.clear()
+            val list = conditions()
+            if (list.isEmpty()) {
+                sheet.note(
+                    context.getString(
+                        if (deactivate) R.string.scene_deactivation_none
+                        else R.string.scene_activation_none
+                    )
+                )
+            }
+            list.forEachIndexed { index, condition ->
+                sheet.conditionRow(
+                    title = context.getString(
+                        R.string.scene_condition_n,
+                        index + 1,
+                        ContextualDockSettings.conditionLabel(context, condition)
+                    ),
+                    delay = ContextualDockSettings.conditionDelaySummary(context, condition),
+                    onEdit = {
+                        ContextualDockSettings.pickCondition(
+                            context,
+                            current = condition,
+                            allowRemove = true,
+                            onRemove = {
+                                replaceConditions(conditions().filterIndexed { i, _ -> i != index })
+                            }
+                        ) { updated ->
+                            replaceConditions(conditions().mapIndexed { i, c -> if (i == index) updated else c })
+                        }
+                    },
+                    onDelays = {
+                        ContextualDockSettings.askDelays(context, condition) { delayed ->
+                            replaceConditions(conditions().mapIndexed { i, c -> if (i == index) delayed else c })
+                        }
                     }
-                ) { updated ->
-                    val next = conditions.mapIndexed { i, c -> if (i == index) updated else c }
-                    updateConditionList(context, viewModel, scene, deactivate, next)
+                )
+            }
+            sheet.addRowButton(context.getString(R.string.scene_add_condition)) {
+                ContextualDockSettings.pickCondition(context, current = null, allowRemove = false) { added ->
+                    replaceConditions(conditions() + added)
                 }
             }
+            sheet.refit()
         }
-        entries += context.getString(R.string.scene_add_condition) to {
-            ContextualDockSettings.pickCondition(
-                context, current = null, allowRemove = false
-            ) { added ->
-                updateConditionList(context, viewModel, scene, deactivate, conditions + added)
-            }
-        }
-        MaterialAlertDialogBuilder(context)
-            .setTitle(
-                if (deactivate) R.string.scene_deactivation_conditions else R.string.scene_activation_conditions
-            )
-            .setMessage(
-                if (deactivate) R.string.scene_deactivation_conditions_help else R.string.scene_activation_conditions_help
-            )
-            .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
-            .setPositiveButton(R.string.ok, null)
-            .show()
-    }
-
-    private fun updateConditionList(
-        context: Context,
-        viewModel: LauncherViewModel,
-        scene: Scene,
-        deactivate: Boolean,
-        conditions: List<com.supernova.launcher.data.ContextCondition>
-    ) {
-        val updated = if (deactivate) {
-            scene.copy(deactivateOn = conditions, updatedAt = System.currentTimeMillis())
-        } else {
-            scene.copy(conditions = conditions, updatedAt = System.currentTimeMillis())
-        }
-        save(viewModel, viewModel.scenes.value.map { if (it.id == scene.id) updated else it })
-        editConditionList(context, viewModel, updated, deactivate)
+        refresh()
+        sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
+        sheet.show()
     }
 
     private fun editAutomationTiming(context: Context, viewModel: LauncherViewModel, scene: Scene) {
@@ -540,30 +581,24 @@ object SceneSettings {
             setSingleLine()
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setText(scene.expiresAfterMinutes?.toString().orEmpty())
-            hint = context.getString(R.string.scene_minutes_none)
+            hint = context.getString(R.string.scene_expires_after)
         }
         val minDuration = EditText(context).apply {
             setSingleLine()
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setText(scene.minDurationMinutes?.toString().orEmpty())
-            hint = context.getString(R.string.scene_minutes_none)
+            hint = context.getString(R.string.scene_min_duration)
         }
-        fun row(label: Int, field: EditText): LinearLayout = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(24), context.dp(6), context.dp(24), 0)
-            addView(TextView(context).apply { setText(label) })
-            addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val help = TextView(context).apply {
+            setText(R.string.scene_timing_help)
+            textSize = 12f
+            setPadding(context.dp(24), context.dp(8), context.dp(24), 0)
         }
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, context.dp(4), 0, 0)
-            addView(row(R.string.scene_expires_after, expiry))
-            addView(row(R.string.scene_min_duration, minDuration))
-            addView(TextView(context).apply {
-                setText(R.string.scene_timing_help)
-                textSize = 12f
-                setPadding(context.dp(24), context.dp(8), context.dp(24), 0)
-            })
+            addView(DialogField.wrap(expiry))
+            addView(DialogField.wrap(minDuration))
+            addView(help)
         }
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.scene_expiry_min_duration)
@@ -587,128 +622,55 @@ object SceneSettings {
     }
 
     private fun pickSceneMacros(context: Context, viewModel: LauncherViewModel, scene: Scene) {
-        val macros = com.supernova.launcher.automation.AutomationMacros.list(context)
-        fun pick(currentId: String?, then: (String?) -> Unit) {
+        fun choose(currentId: String, then: (String?) -> Unit) {
+            val macros = com.supernova.launcher.automation.AutomationMacros.list(context)
             val labels = listOf(context.getString(R.string.scene_macro_none)) +
-                macros.map { "!${it.token} — ${it.name.ifBlank { it.token }}" }
-            val selected = currentId?.let { id -> macros.indexOfFirst { it.id == id } + 1 }?.coerceAtLeast(0) ?: 0
+                macros.map { "!${it.token} — ${it.name.ifBlank { it.token }}" } +
+                context.getString(R.string.macro_manage)
+            val selected = currentId.takeIf { it.isNotBlank() }
+                ?.let { id -> macros.indexOfFirst { it.id == id } + 1 }?.coerceAtLeast(0) ?: 0
             MaterialAlertDialogBuilder(context)
                 .setTitle(R.string.scene_macros)
                 .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, which ->
                     dialog.dismiss()
-                    then(if (which == 0) null else macros[which - 1].id)
+                    when {
+                        which == 0 -> then(null)
+                        which <= macros.size -> then(macros[which - 1].id)
+                        else -> MacroSettings.show(context, viewModel)
+                    }
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
         }
+        fun macroLabel(id: String?): String {
+            if (id.isNullOrBlank()) return context.getString(R.string.scene_macro_none)
+            val macro = com.supernova.launcher.automation.AutomationMacros.list(context).firstOrNull { it.id == id }
+            return macro?.let { "!${it.token} — ${it.name.ifBlank { it.token }}" }
+                ?: context.getString(R.string.scene_macro_missing)
+        }
+        fun saveChoice(activate: Boolean, id: String?) {
+            save(
+                viewModel,
+                viewModel.scenes.value.map {
+                    if (it.id == scene.id) {
+                        (if (activate) it.copy(activateMacroId = id) else it.copy(deactivateMacroId = id))
+                            .copy(updatedAt = System.currentTimeMillis())
+                    } else it
+                }
+            )
+        }
         val entries = listOf<Pair<String, () -> Unit>>(
-            context.getString(R.string.scene_macro_on_activate) to {
-                pick(scene.activateMacroId) { id ->
-                    save(
-                        viewModel,
-                        viewModel.scenes.value.map {
-                            if (it.id == scene.id) it.copy(activateMacroId = id, updatedAt = System.currentTimeMillis()) else it
-                        }
-                    )
-                }
+            context.getString(R.string.scene_macro_on_activate_value, macroLabel(scene.activateMacroId)) to {
+                choose(scene.activateMacroId.orEmpty()) { id -> saveChoice(activate = true, id = id) }
             },
-            context.getString(R.string.scene_macro_on_deactivate) to {
-                pick(scene.deactivateMacroId) { id ->
-                    save(
-                        viewModel,
-                        viewModel.scenes.value.map {
-                            if (it.id == scene.id) it.copy(deactivateMacroId = id, updatedAt = System.currentTimeMillis()) else it
-                        }
-                    )
-                }
+            context.getString(R.string.scene_macro_on_deactivate_value, macroLabel(scene.deactivateMacroId)) to {
+                choose(scene.deactivateMacroId.orEmpty()) { id -> saveChoice(activate = false, id = id) }
             }
         )
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.scene_macros)
             .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
             .setNegativeButton(R.string.ok, null)
-            .show()
-    }
-
-    private fun showWhyScene(context: Context, scene: Scene) {
-        val hub = (context.applicationContext as? com.supernova.launcher.SupernovaApp)?.automation
-        val decision = hub?.latestSceneDecision()
-        val state = hub?.automationState()
-        val status = decision?.scenes?.firstOrNull { it.sceneId == scene.id }
-        val timeFormat = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-        val text = buildString {
-            append(scene.name).append(" · ")
-            append(context.getString(com.supernova.launcher.R.string.automation_priority_short, scene.priority)).append("\n\n")
-            if (decision == null || status == null) {
-                append(context.getString(R.string.scene_why_not_evaluated))
-            } else {
-                val stateLabel = when {
-                    !status.enabled -> context.getString(R.string.automation_state_disabled)
-                    status.qualified && status.suppressedBy == null -> context.getString(R.string.automation_state_active)
-                    status.qualified -> context.getString(R.string.automation_state_suppressed)
-                    else -> status.inactiveReason?.name?.lowercase()?.replace('_', ' ')
-                        ?: context.getString(R.string.automation_state_inactive)
-                }
-                append(stateLabel)
-                if (status.suppressedBy != null) {
-                    val by = decision.scenes.firstOrNull { it.sceneId == status.suppressedBy }?.name ?: status.suppressedBy
-                    append(" — ").append(context.getString(R.string.automation_suppressed_by, by))
-                    status.suppressionReason?.let { reason ->
-                        append(" (").append(reason.name.lowercase().replace('_', ' ')).append(")")
-                    }
-                }
-                append("\n")
-                if (status.activation.isNotEmpty()) {
-                    append("\n").append(context.getString(R.string.automation_active_because)).append("\n")
-                    for (cond in status.activation) {
-                        val mark = when {
-                            cond.stable -> "✓"
-                            cond.raw -> "…"
-                            else -> "✗"
-                        }
-                        append("  ").append(mark).append(" ")
-                        append(ContextualDockSettings.conditionLabel(context, cond.condition))
-                        if (!cond.stable && cond.pendingUntilMs != null) {
-                            append(" (").append(context.getString(R.string.automation_waiting)).append(")")
-                        }
-                        append("\n")
-                    }
-                }
-                if (status.scheduled) {
-                    append("\n").append(
-                        context.getString(
-                            if (status.scheduledFired) R.string.automation_schedule_fired
-                            else R.string.automation_schedule_pending
-                        )
-                    ).append("\n")
-                }
-                if (status.deactivation.isNotEmpty()) {
-                    append("\n").append(context.getString(R.string.automation_exit_conditions)).append("\n")
-                    for (cond in status.deactivation) {
-                        append("  ").append(if (cond.stable) "✓" else "✗").append(" ")
-                        append(ContextualDockSettings.conditionLabel(context, cond.condition)).append("\n")
-                    }
-                }
-                status.expiredAtMs?.let { expires ->
-                    append("\n").append(context.getString(
-                        R.string.automation_expires_at, timeFormat.format(java.util.Date(expires))
-                    )).append("\n")
-                }
-                if (status.suppressedBy == null) {
-                    append("\n").append(context.getString(R.string.scene_why_next)).append(": ")
-                    val next = listOfNotNull(status.nextEvaluationMs, decision.nextEvaluationMs).minOrNull()
-                    append(next?.let { timeFormat.format(java.util.Date(it)) }
-                        ?: context.getString(R.string.automation_next_on_event))
-                }
-                if (state?.manualOverride == true) {
-                    append("\n").append(context.getString(R.string.scene_why_manual_override))
-                }
-            }
-        }
-        MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.scene_why)
-            .setMessage(text)
-            .setPositiveButton(R.string.ok, null)
             .show()
     }
 

@@ -1,6 +1,6 @@
 @file:Suppress(
     "LongMethod", "ReturnCount", "MagicNumber", "MaxLineLength", "TooManyFunctions",
-    "LargeClass", "UnusedPrivateMember"
+    "LargeClass", "UnusedPrivateMember", "CyclomaticComplexMethod"
 )
 
 package com.supernova.launcher.ui.settings
@@ -37,6 +37,7 @@ import com.supernova.launcher.data.ContextTrigger
 import com.supernova.launcher.data.ContextualDockStore
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.SetupConflicts
+import com.supernova.launcher.ui.DialogField
 import com.supernova.launcher.ui.LauncherViewModel
 import com.supernova.launcher.ui.dp
 import java.util.Calendar
@@ -260,7 +261,25 @@ object ContextualDockSettings {
             clock(context, condition.fromMinute),
             clock(context, condition.toMinute)
         )
+        ContextTrigger.HOURLY_USAGE -> context.getString(
+            R.string.contextual_dock_trigger_hourly_usage_named,
+            condition.minLaunches.coerceAtLeast(1)
+        )
         else -> context.getString(triggerName(condition.trigger))
+    }
+
+    // Human summary of the entry/exit delays a condition actually uses,
+    // resolving blank per-condition values against the global defaults.
+    fun conditionDelaySummary(context: Context, condition: ContextCondition): String {
+        val defaults = com.supernova.launcher.automation.AutomationStore.hysteresis(context)
+            .forTrigger(condition.trigger)
+        val entry = condition.entryDelayMs ?: defaults.entryMs
+        val exit = condition.exitDelayMs ?: defaults.exitMs
+        if (entry <= 0L && exit <= 0L) return context.getString(R.string.context_delay_summary_none)
+        fun seconds(ms: Long): String = context.getString(
+            R.string.automation_seconds_value, (ms / 1000L).toString()
+        )
+        return context.getString(R.string.context_delay_summary, seconds(entry), seconds(exit))
     }
 
     @StringRes
@@ -278,6 +297,7 @@ object ContextualDockSettings {
         ContextTrigger.NOT_CHARGING -> R.string.contextual_dock_trigger_not_charging
         ContextTrigger.CALENDAR_KEYWORD -> R.string.contextual_dock_trigger_calendar
         ContextTrigger.TIME_WINDOW -> R.string.contextual_dock_trigger_time
+        ContextTrigger.HOURLY_USAGE -> R.string.contextual_dock_trigger_hourly_usage
     }
 
     private fun daysLabel(context: Context, days: Set<Int>): String =
@@ -475,6 +495,14 @@ object ContextualDockSettings {
                 }
             }
         }
+        entries += context.getString(R.string.contextual_dock_condition_delays) to {
+            pickConditionDelay(context, conditions) { idx, delayed ->
+                val nextList = conditions.mapIndexed { i, c -> if (i == idx) delayed else c }
+                val updated = rule.withConditions(nextList)
+                save(context, updated)
+                showRuleSummary(context, viewModel, updated)
+            }
+        }
         entries += "+ " + context.getString(R.string.contextual_dock_add_condition) to {
             pickCondition(context, current = null, allowRemove = false) { extra ->
                 val updated = rule.withConditions(conditions + extra)
@@ -519,19 +547,38 @@ object ContextualDockSettings {
         onRemove: (() -> Unit)? = null,
         then: (ContextCondition) -> Unit
     ) {
-        val triggers = ContextTrigger.entries
-        val labels = triggers.map { context.getString(triggerName(it)) }.toTypedArray()
-        val dialog = MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.contextual_dock_step_trigger)
-            .setSingleChoiceItems(labels, current?.trigger?.let { triggers.indexOf(it) } ?: -1) { picked, which ->
-                picked.dismiss()
-                configureCondition(context, current, triggers[which], then)
-            }
-            .setNegativeButton(R.string.cancel, null)
-        if (allowRemove && onRemove != null) {
-            dialog.setNeutralButton(R.string.contextual_dock_remove_condition) { _, _ -> onRemove() }
+        // Scrollable bottom sheet instead of a fixed list dialog: with all
+        // trigger types the list is taller than a phone dialog and the last
+        // rows (hourly usage, time window) were getting clipped.
+        val sheet = AutomationUi.sheet(
+            context,
+            R.string.contextual_dock_step_trigger,
+            context.getString(
+                if (current == null) R.string.contextual_dock_step_trigger_add
+                else R.string.contextual_dock_step_trigger_edit
+            )
+        )
+        ContextTrigger.entries.forEach { trigger ->
+            val selected = current?.trigger == trigger
+            sheet.row(
+                title = context.getString(triggerName(trigger)),
+                icon = if (selected) R.drawable.ic_check else null,
+                iconColor = if (selected) AutomationUi.okColor(context) else null,
+                value = if (selected) context.getString(R.string.context_menu_current) else null,
+                onClick = {
+                    sheet.dialog.dismiss()
+                    configureCondition(context, current, trigger, then)
+                }
+            )
         }
-        dialog.show()
+        if (allowRemove && onRemove != null) {
+            sheet.secondaryButton(R.string.contextual_dock_remove_condition) {
+                sheet.dialog.dismiss()
+                onRemove()
+            }
+        }
+        sheet.primaryButton(R.string.cancel) { sheet.dialog.dismiss() }
+        sheet.show()
     }
 
     private fun configureCondition(
@@ -550,22 +597,84 @@ object ContextualDockSettings {
             fromMinute = keep?.fromMinute ?: 0,
             toMinute = keep?.toMinute ?: 0,
             entryDelayMs = keep?.entryDelayMs,
-            exitDelayMs = keep?.exitDelayMs
+            exitDelayMs = keep?.exitDelayMs,
+            minLaunches = keep?.minLaunches ?: 1
         )
+        // Existing condition flows stay the same; delays are edited from the
+        // condition list / "Condition delays" entry instead of adding a step
+        // to every condition creation.
         val finish: (ContextCondition) -> Unit = { cond ->
-            askDelays(context, cond) { delayed ->
-                askPermission(context, delayed.trigger) { then(delayed) }
-            }
+            askPermission(context, cond.trigger) { then(cond) }
         }
         when (trigger) {
             ContextTrigger.AUDIO_DEVICE -> pickDevice(context, draft, finish)
             ContextTrigger.CALENDAR_KEYWORD -> askKeyword(context, draft, finish)
             ContextTrigger.TIME_WINDOW -> askDays(context, draft, finish)
+            ContextTrigger.HOURLY_USAGE -> askLaunchThreshold(context, draft, finish)
             ContextTrigger.CHARGING_FAST, ContextTrigger.CHARGING_SLOW -> warnWatts(context) {
                 finish(draft)
             }
             else -> finish(draft)
         }
+    }
+
+    private fun pickConditionDelay(
+        context: Context,
+        conditions: List<ContextCondition>,
+        then: (Int, ContextCondition) -> Unit
+    ) {
+        fun edit(index: Int) {
+            askDelays(context, conditions[index]) { delayed -> then(index, delayed) }
+        }
+        if (conditions.size == 1) {
+            edit(0)
+            return
+        }
+        val labels = conditions.mapIndexed { i, c ->
+            context.getString(
+                R.string.context_condition_n_label,
+                i + 1,
+                conditionLabel(context, c),
+                conditionDelaySummary(context, c)
+            )
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.contextual_dock_condition_delays)
+            .setItems(labels) { _, which -> edit(which) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun askLaunchThreshold(
+        context: Context,
+        draft: ContextCondition,
+        then: (ContextCondition) -> Unit
+    ) {
+        val input = EditText(context).apply {
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(draft.minLaunches.coerceAtLeast(1).toString())
+            hint = context.getString(R.string.contextual_dock_hourly_usage_hint)
+        }
+        val help = TextView(context).apply {
+            setText(R.string.contextual_dock_hourly_usage_help)
+            textSize = 12f
+            setPadding(context.dp(24), context.dp(8), context.dp(24), 0)
+        }
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(DialogField.wrap(input))
+            addView(help)
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.contextual_dock_trigger_hourly_usage)
+            .setView(column)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val count = (input.text?.toString()?.trim()?.toIntOrNull() ?: 1).coerceIn(1, 999)
+                then(draft.copy(minLaunches = count))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     // Fast/slow need the battery wattage extras; many phones never send them.
@@ -587,7 +696,7 @@ object ContextualDockSettings {
     // Per-condition hysteresis: blank means use the trigger's global default;
     // 0 means explicitly no delay; otherwise seconds. Entry and exit are
     // independent.
-    private fun askDelays(context: Context, condition: ContextCondition, then: (ContextCondition) -> Unit) {
+    fun askDelays(context: Context, condition: ContextCondition, then: (ContextCondition) -> Unit) {
         val defaults = com.supernova.launcher.automation.AutomationStore.hysteresis(context)
             .forTrigger(condition.trigger)
         fun secondsText(ms: Long?): String = ms?.let { (it / 1000L).toString() }.orEmpty()
@@ -607,17 +716,11 @@ object ContextualDockSettings {
                 R.string.context_delay_default_hint, (defaults.exitMs / 1000L).toString()
             )
         }
-        fun row(label: Int, field: EditText): LinearLayout = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(24), context.dp(6), context.dp(24), 0)
-            addView(TextView(context).apply { setText(label) })
-            addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, context.dp(4), 0, 0)
-            addView(row(R.string.context_delay_entry, entry))
-            addView(row(R.string.context_delay_exit, exit))
+            addView(DialogField.wrap(entry))
+            addView(DialogField.wrap(exit))
             addView(TextView(context).apply {
                 setText(R.string.context_delay_help)
                 textSize = 12f
@@ -626,6 +729,7 @@ object ContextualDockSettings {
         }
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.context_delays_title)
+            .setMessage(context.getString(R.string.context_delays_for, conditionLabel(context, condition)))
             .setView(column)
             .setPositiveButton(R.string.save) { _, _ ->
                 fun parse(field: EditText): Long? {
@@ -647,7 +751,7 @@ object ContextualDockSettings {
             emptyList()
         }
         val labels = buildList {
-            devices.forEach { device -> add("${device.name}\n${device.address}") }
+            devices.forEach { device -> add("${device.name} · ${device.address}") }
             add(context.getString(R.string.contextual_dock_device_manual_mac))
             add(context.getString(R.string.contextual_dock_device_manual_name))
         }.toTypedArray()

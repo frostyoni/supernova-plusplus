@@ -27,7 +27,8 @@ enum class ContextTrigger {
     CHARGING_FULL,
     NOT_CHARGING,
     CALENDAR_KEYWORD,
-    TIME_WINDOW;
+    TIME_WINDOW,
+    HOURLY_USAGE;
 
     // Picking a specific device lists paired devices by name. From Android 12
     // that is a runtime permission; before it, the install-time one covers it.
@@ -58,7 +59,10 @@ data class ContextCondition(
     // Per-condition hysteresis in ms; null uses the global defaults for the
     // trigger's group. Zero means no delay.
     val entryDelayMs: Long? = null,
-    val exitDelayMs: Long? = null
+    val exitDelayMs: Long? = null,
+    // HOURLY_USAGE: minimum launcher-originated launches counted in the
+    // current clock hour. Never reads Android Usage Access.
+    val minLaunches: Int = 1
 )
 
 // One context: conditions that make it active. List order is priority (first
@@ -83,11 +87,27 @@ data class ContextRule(
     val days: Set<Int> = emptySet(),
     val fromMinute: Int = 0,
     val toMinute: Int = 0,
+    // Primary condition hysteresis and hourly-usage threshold, kept beside
+    // the legacy primary fields so existing backups decode unchanged.
+    val entryDelayMs: Long? = null,
+    val exitDelayMs: Long? = null,
+    val minLaunches: Int = 1,
     // Additional conditions that must also hold at the same time (AND).
     val extraConditions: List<ContextCondition> = emptyList()
 ) {
     fun primaryCondition(): ContextCondition =
-        ContextCondition(trigger, deviceAddress, deviceName, keyword, days, fromMinute, toMinute)
+        ContextCondition(
+            trigger = trigger,
+            deviceAddress = deviceAddress,
+            deviceName = deviceName,
+            keyword = keyword,
+            days = days,
+            fromMinute = fromMinute,
+            toMinute = toMinute,
+            entryDelayMs = entryDelayMs,
+            exitDelayMs = exitDelayMs,
+            minLaunches = minLaunches
+        )
 
     fun allConditions(): List<ContextCondition> = listOf(primaryCondition()) + extraConditions
 
@@ -101,6 +121,9 @@ data class ContextRule(
             days = first.days,
             fromMinute = first.fromMinute,
             toMinute = first.toMinute,
+            entryDelayMs = first.entryDelayMs,
+            exitDelayMs = first.exitDelayMs,
+            minLaunches = first.minLaunches,
             extraConditions = conditions.drop(1)
         )
     }
@@ -175,7 +198,9 @@ data class ContextFacts(
     val charging: ChargingCondition? = null,
     // Local calendar date key (yyyyMMdd); daily occurrence identity for
     // scheduled scenes. 0 lets callers fall back to day-of-week.
-    val dateKey: Int = 0
+    val dateKey: Int = 0,
+    // Launcher-originated launches during the current clock hour, by app.
+    val launchCounts: Map<String, Int> = emptyMap()
 )
 
 object ContextMatcher {
@@ -209,6 +234,8 @@ object ContextMatcher {
         ContextTrigger.CHARGING_ANY -> facts.charging == ChargingCondition.CHARGING
         ContextTrigger.CHARGING_FULL -> facts.charging == ChargingCondition.FULL
         ContextTrigger.NOT_CHARGING -> facts.charging == ChargingCondition.NOT_CHARGING
+        ContextTrigger.HOURLY_USAGE ->
+            facts.launchCounts.values.sum() >= condition.minLaunches.coerceAtLeast(1)
     }
 
     private fun chargerMatches(trigger: ContextTrigger, charger: ChargerFacts?): Boolean {

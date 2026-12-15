@@ -1,0 +1,271 @@
+@file:Suppress("LongMethod", "MagicNumber", "MaxLineLength", "CyclomaticComplexMethod")
+
+package com.supernova.launcher.ui.settings
+
+import android.content.Context
+import com.supernova.launcher.R
+import com.supernova.launcher.SupernovaApp
+import com.supernova.launcher.automation.BASELINE_KEY
+import com.supernova.launcher.automation.ConditionResult
+import com.supernova.launcher.automation.ContextDecision
+import com.supernova.launcher.automation.ContextStatus
+import com.supernova.launcher.automation.SceneDecision
+import com.supernova.launcher.automation.SceneInactiveReason
+import com.supernova.launcher.automation.SceneStatus
+import com.supernova.launcher.automation.SuppressionReason
+import com.supernova.launcher.ui.LauncherViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+// One place that turns the evaluator's structured SceneDecision /
+// ContextDecision into the user-facing explanations. Both Settings →
+// Automation and each scene's "Why is this scene active?" read the same
+// decision objects and wording, never re-evaluating or reconstructing state.
+object AutomationDiagnostics {
+
+    fun hub(context: Context) =
+        (context.applicationContext as? SupernovaApp)?.automation
+
+    fun show(context: Context, viewModel: LauncherViewModel, focusSceneId: String? = null) {
+        val hub = hub(context)
+        val decision = hub?.latestSceneDecision()
+        val contextDecision = hub?.latestContextDecision()
+        val state = hub?.automationState()
+        val sheet = AutomationUi.sheet(
+            context,
+            if (focusSceneId != null) R.string.scene_why else R.string.automation_diagnostics
+        )
+        if (focusSceneId != null) {
+            val name = decision?.scenes?.firstOrNull { it.sceneId == focusSceneId }?.name
+                ?: viewModel.scenes.value.firstOrNull { it.id == focusSceneId }?.name
+                ?: hub?.sceneName(focusSceneId).orEmpty()
+            if (name.isNotBlank()) sheet.setSubtitle(name)
+        }
+        if (state == null || decision == null) {
+            sheet.note(context.getString(R.string.automation_not_evaluated))
+            sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
+            sheet.show()
+            return
+        }
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val next = decision.nextEvaluationMs
+        sheet.setSubtitle(
+            next?.let { context.getString(R.string.automation_next_evaluation, timeFormat.format(Date(it))) }
+                ?: context.getString(R.string.automation_next_evaluation_event, context.getString(R.string.automation_next_on_event))
+        )
+
+        sheet.section(R.string.automation_section_now)
+        val effectiveKey = state.effectiveSceneKey
+        val effectiveName = if (effectiveKey == BASELINE_KEY) {
+            context.getString(R.string.automation_baseline_snapshot)
+        } else {
+            decision.scenes.firstOrNull { it.sceneId == effectiveKey }?.name ?: effectiveKey
+        }
+        val effectiveSubtitle = when {
+            state.manualOverride -> context.getString(R.string.automation_effective_override_body)
+            decision.automaticWinnerId == decision.effectiveKey && decision.effectiveKey != BASELINE_KEY ->
+                context.getString(R.string.automation_effective_auto_body)
+            else -> context.getString(R.string.automation_effective_baseline_body)
+        }
+        sheet.row(
+            title = effectiveName,
+            subtitle = effectiveSubtitle,
+            icon = R.drawable.ic_settings_scenes,
+            iconColor = AutomationUi.okColor(context),
+            value = context.getString(R.string.automation_effective_label),
+            valueColor = if (state.manualOverride) AutomationUi.warnColor(context) else AutomationUi.okColor(context),
+            end = null
+        )
+        val activeContext = contextDecision?.statuses?.firstOrNull { it.ruleId == contextDecision.activeRuleId }
+        if (contextDecision != null) {
+            sheet.row(
+                title = activeContext?.name?.ifBlank { activeContext.ruleId.take(8) }
+                    ?: context.getString(R.string.automation_context_none),
+                subtitle = if (activeContext != null) {
+                    context.getString(R.string.automation_context_dock_effect)
+                } else {
+                    context.getString(R.string.automation_context_none_body)
+                },
+                icon = R.drawable.ic_settings_contexts,
+                iconColor = if (activeContext != null) AutomationUi.okColor(context) else AutomationUi.mutedColor(context),
+                value = context.getString(R.string.automation_context_value),
+                end = null
+            )
+        }
+
+        if (focusSceneId != null) {
+            val focus = decision.scenes.firstOrNull { it.sceneId == focusSceneId }
+            sheet.sectionText(
+                focus?.name ?: viewModel.scenes.value.firstOrNull { it.id == focusSceneId }?.name
+                    ?: context.getString(R.string.automation_scenes_header)
+            )
+            if (focus == null) {
+                sheet.note(context.getString(R.string.automation_scene_missing))
+            } else {
+                addScene(sheet, context, focus, decision)
+            }
+        } else {
+            sheet.section(R.string.automation_scenes_header)
+            if (decision.scenes.isEmpty()) {
+                sheet.note(context.getString(R.string.automation_scenes_none))
+            } else {
+                decision.scenes.forEach { addScene(sheet, context, it, decision) }
+            }
+        }
+
+        if (contextDecision != null && contextDecision.statuses.isNotEmpty()) {
+            sheet.section(R.string.automation_contexts_header)
+            contextDecision.statuses.forEach { addContext(sheet, context, it, contextDecision) }
+        }
+        sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
+        sheet.show()
+    }
+
+    private fun addScene(
+        sheet: AutomationUi.Sheet,
+        context: Context,
+        status: SceneStatus,
+        decision: SceneDecision
+    ) {
+        val active = status.qualified && status.suppressedBy == null
+        val icon = when {
+            active -> R.drawable.ic_check
+            status.qualified -> R.drawable.ic_settings_warn
+            else -> R.drawable.ic_menu_info
+        }
+        val iconColor = when {
+            active -> AutomationUi.okColor(context)
+            status.qualified -> AutomationUi.warnColor(context)
+            else -> AutomationUi.mutedColor(context)
+        }
+        sheet.row(
+            title = context.getString(R.string.automation_scene_title, status.name, status.priority),
+            subtitle = sceneSubtitle(context, status, decision),
+            icon = icon,
+            iconColor = iconColor,
+            value = sceneStateLabel(context, status),
+            valueColor = if (active) AutomationUi.okColor(context)
+            else if (status.qualified) AutomationUi.warnColor(context) else AutomationUi.mutedColor(context),
+            end = null
+        )
+    }
+
+    private fun addContext(
+        sheet: AutomationUi.Sheet,
+        context: Context,
+        status: ContextStatus,
+        decision: ContextDecision
+    ) {
+        val active = status.qualified && status.suppressedByRuleId == null
+        val stateLabel = contextLabel(context, status)
+        val lines = mutableListOf<String>()
+        lines += stateLabel
+        status.suppressedByRuleId?.let { by ->
+            val winner = decision.statuses.firstOrNull { it.ruleId == by }
+            lines += context.getString(
+                R.string.automation_suppressed_by,
+                winner?.name?.ifBlank { winner.ruleId.take(8) } ?: by
+            )
+        }
+        status.conditions.forEach { cond -> lines += conditionLine(context, cond) }
+        sheet.row(
+            title = status.name.ifBlank { status.ruleId.take(8) },
+            subtitle = lines.joinToString("\n"),
+            icon = if (active) R.drawable.ic_check else R.drawable.ic_settings_contexts,
+            iconColor = if (active) AutomationUi.okColor(context) else AutomationUi.mutedColor(context),
+            value = context.getString(
+                when {
+                    !status.enabled -> R.string.automation_state_disabled
+                    active -> R.string.automation_state_active
+                    status.qualified -> R.string.automation_state_suppressed
+                    else -> R.string.automation_state_inactive
+                }
+            ),
+            valueColor = if (active) AutomationUi.okColor(context) else AutomationUi.mutedColor(context),
+            end = null
+        )
+    }
+
+    private fun sceneStateLabel(context: Context, status: SceneStatus): String = context.getString(
+        when {
+            !status.enabled -> R.string.automation_state_disabled
+            status.qualified && status.suppressedBy == null -> R.string.automation_state_active
+            status.qualified -> R.string.automation_state_suppressed
+            else -> R.string.automation_state_inactive
+        }
+    )
+
+    private fun sceneSubtitle(context: Context, status: SceneStatus, decision: SceneDecision): String {
+        val lines = mutableListOf<String>()
+        val stateLabel = when {
+            !status.enabled -> context.getString(R.string.automation_state_disabled)
+            status.qualified && status.suppressedBy == null -> context.getString(R.string.automation_state_active)
+            status.qualified -> context.getString(R.string.automation_state_suppressed)
+            else -> status.inactiveReason?.let { reasonLabel(context, it) }
+                ?: context.getString(R.string.automation_state_inactive)
+        }
+        lines += stateLabel
+        if (status.qualified && status.suppressedBy != null) {
+            val by = decision.scenes.firstOrNull { it.sceneId == status.suppressedBy }?.name ?: status.suppressedBy
+            val reason = when (status.suppressionReason) {
+                SuppressionReason.MANUAL_OVERRIDE -> context.getString(R.string.automation_reason_manual)
+                SuppressionReason.MIN_DURATION -> context.getString(R.string.automation_reason_min_duration)
+                else -> context.getString(R.string.automation_reason_priority)
+            }
+            lines += context.getString(R.string.automation_suppressed_by_reason, by, reason)
+        }
+        status.activation.forEach { cond -> lines += conditionLine(context, cond) }
+        if (status.scheduled) {
+            lines += context.getString(
+                if (status.scheduledFired) R.string.automation_schedule_fired
+                else R.string.automation_schedule_pending
+            )
+        }
+        if (status.deactivation.isNotEmpty()) {
+            lines += context.getString(R.string.automation_exit_conditions)
+            status.deactivation.forEach { cond ->
+                val mark = if (cond.stable) context.getString(R.string.automation_check)
+                else context.getString(R.string.automation_cross)
+                lines += "  $mark ${ContextualDockSettings.conditionLabel(context, cond.condition)}"
+            }
+        }
+        status.expiredAtMs?.let { expires ->
+            lines += context.getString(
+                R.string.automation_expires_at,
+                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(expires))
+            )
+        }
+        return lines.joinToString("\n")
+    }
+
+    private fun conditionLine(context: Context, cond: ConditionResult): String {
+        val mark = when {
+            cond.stable -> context.getString(R.string.automation_check)
+            cond.raw -> context.getString(R.string.automation_pending)
+            else -> context.getString(R.string.automation_cross)
+        }
+        val delay = if (!cond.stable && cond.pendingUntilMs != null) {
+            " (" + context.getString(R.string.automation_waiting) + ")"
+        } else ""
+        return "$mark ${ContextualDockSettings.conditionLabel(context, cond.condition)}$delay"
+    }
+
+    private fun contextLabel(context: Context, status: ContextStatus): String = when {
+        !status.enabled -> context.getString(R.string.automation_state_disabled)
+        status.qualified && status.suppressedByRuleId == null -> context.getString(R.string.automation_state_active)
+        status.qualified -> context.getString(R.string.automation_state_suppressed)
+        else -> context.getString(R.string.automation_reason_conditions)
+    }
+
+    private fun reasonLabel(context: Context, reason: SceneInactiveReason): String = context.getString(
+        when (reason) {
+            SceneInactiveReason.DISABLED -> R.string.automation_state_disabled
+            SceneInactiveReason.CONDITIONS_NOT_MET -> R.string.automation_reason_conditions
+            SceneInactiveReason.DEACTIVATED -> R.string.automation_reason_deactivated
+            SceneInactiveReason.EXPIRED -> R.string.automation_state_expired
+            SceneInactiveReason.SCHEDULE_NOT_REACHED -> R.string.automation_reason_schedule_pending
+            SceneInactiveReason.SCHEDULE_DISMISSED -> R.string.automation_reason_schedule_dismissed
+        }
+    )
+}

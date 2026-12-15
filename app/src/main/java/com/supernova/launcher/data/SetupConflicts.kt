@@ -60,22 +60,44 @@ object SetupConflicts {
         val aTimed = a.triggerMinute != null
         val bTimed = b.triggerMinute != null
         if (aTimed && bTimed && a.triggerMinute == b.triggerMinute && daysOverlap(a.days, b.days)) {
-            val sameCharge = a.charging == b.charging
-            val sameCal = norm(a.calendarKeyword) == norm(b.calendarKeyword)
-            return if (sameCharge && sameCal) {
-                "Same time and days; both can be due. The later-listed timed scene with that minute wins among due scenes."
+            val sameConditions = activationOf(a) == activationOf(b)
+            return if (sameConditions) {
+                "Same time, days and conditions; both can qualify. Priority, then more conditions, newest schedule and list order decide."
             } else {
-                "Same schedule time on overlapping days. If both conditions match, one apply wins."
+                "Same schedule time on overlapping days. If both qualify, priority decides; ties prefer more conditions, then newest schedule and list order."
             }
         }
         if (!aTimed && !bTimed) {
-            val aHas = a.charging != null || !norm(a.calendarKeyword).isNullOrEmpty()
-            val bHas = b.charging != null || !norm(b.calendarKeyword).isNullOrEmpty()
-            if (aHas && bHas && a.charging == b.charging && norm(a.calendarKeyword) == norm(b.calendarKeyword)) {
-                return "Same condition-only triggers. Whichever is due first that day applies; the other waits."
+            val aConds = activationOf(a)
+            val bConds = activationOf(b)
+            if (aConds.isNotEmpty() && aConds == bConds) {
+                return "Same activation conditions. Priority, then more conditions and list order decide."
+            }
+            if (aConds.isNotEmpty() && bConds.isNotEmpty() && aConds.any { it in bConds }) {
+                return "Overlapping activation conditions. When both qualify, priority decides."
             }
         }
         return null
+    }
+
+    // Legacy charging/calendar fields plus the new extra activation list,
+    // mapped the same way the automation evaluator maps them.
+    private fun activationOf(scene: Scene): List<ContextCondition> = buildList {
+        scene.charging?.let {
+            add(
+                ContextCondition(
+                    trigger = when (it) {
+                        ChargingCondition.CHARGING -> ContextTrigger.CHARGING_ANY
+                        ChargingCondition.FULL -> ContextTrigger.CHARGING_FULL
+                        ChargingCondition.NOT_CHARGING -> ContextTrigger.NOT_CHARGING
+                    }
+                )
+            )
+        }
+        scene.calendarKeyword?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            add(ContextCondition(ContextTrigger.CALENDAR_KEYWORD, keyword = it))
+        }
+        addAll(scene.conditions)
     }
 
     private fun overlapContexts(higher: ContextRule, lower: ContextRule): String? {

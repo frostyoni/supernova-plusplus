@@ -338,6 +338,7 @@ class LauncherActivity :
     }
 
     private val launchStartMs = SystemClock.elapsedRealtime()
+    private var reportedStartupSample = false
 
     private lateinit var editMode: com.supernova.launcher.ui.HomeEditController
 
@@ -547,6 +548,7 @@ class LauncherActivity :
             runAutomationMacroById(macroId, origin)
         }
     }
+    @Suppress("TooManyFunctions", "ReturnCount")
     private val macroHost = object : com.supernova.launcher.automation.MacroHost {
         override fun applyMacroScene(
             target: String,
@@ -597,7 +599,11 @@ class LauncherActivity :
                 packageManager.getLaunchIntentForPackage(parts[0])
             } ?: return false
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return runCatching { startActivity(intent) }.isSuccess
+            return runCatching { startActivity(intent) }
+                .onSuccess {
+                    com.supernova.launcher.data.LocalLaunchUsage.record(this@LauncherActivity, parts[0])
+                }
+                .isSuccess
         }
 
         override fun showMacroPopupWidget(target: String): Boolean {
@@ -644,7 +650,8 @@ class LauncherActivity :
             }
             if (matches.size != 1) return false
             val item = matches.single()
-            landOnPage(item.page.coerceIn(0, (viewModel.state.value.model.pageCount - 1).coerceAtLeast(0)), allowHidden = true)
+            val lastPage = (viewModel.state.value.model.pageCount - 1).coerceAtLeast(0)
+            landOnPage(item.page.coerceIn(0, lastPage), allowHidden = true)
             return true
         }
 
@@ -1736,8 +1743,12 @@ class LauncherActivity :
 
     override fun onPostResume() {
         super.onPostResume()
-        val startupMs = SystemClock.elapsedRealtime() - launchStartMs
-        Log.i("Supernova", "startup_ms=$startupMs")
+        val firstResume = !reportedStartupSample
+        val startupMs = (SystemClock.elapsedRealtime() - launchStartMs).takeIf { firstResume }
+        reportedStartupSample = true
+        Log.i("Supernova", "startup_ms=${startupMs ?: 0L}")
+        // Only the first resume of this activity instance is a startup
+        // measurement; later resumes record memory without a bogus startup.
         com.supernova.launcher.automation.PerformanceHistory.record(this, startupMs)
     }
 

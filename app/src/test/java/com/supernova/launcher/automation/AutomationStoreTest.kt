@@ -9,6 +9,25 @@ import org.junit.Test
 
 class AutomationStoreTest {
 
+    @Test
+    fun performanceStatsSummarizeBoundedSamples() {
+        val samples = listOf(
+            PerformanceSample(1_000, 100_000, 420),
+            PerformanceSample(2_000, 140_000, null),
+            PerformanceSample(3_000, 120_000, 380)
+        )
+        val stats = PerformanceHistory.stats(samples)!!
+        assertEquals(3, stats.count)
+        assertEquals(120_000, stats.latestPssKb)
+        assertEquals(120_000, stats.avgPssKb)
+        assertEquals(100_000, stats.minPssKb)
+        assertEquals(140_000, stats.maxPssKb)
+        assertEquals(380L, stats.latestStartupMs)
+        assertEquals(null, PerformanceHistory.validStartupMs(494_885L))
+        assertEquals(420L, PerformanceHistory.validStartupMs(420L))
+        assertEquals(null, PerformanceHistory.stats(emptyList()))
+    }
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     @Test

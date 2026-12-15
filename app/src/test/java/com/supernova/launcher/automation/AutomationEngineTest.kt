@@ -30,7 +30,8 @@ class AutomationEngineTest {
         media: Boolean = false,
         charger: ChargerFacts? = null,
         charging: ChargingCondition? = null,
-        keywords: Set<String> = emptySet()
+        keywords: Set<String> = emptySet(),
+        launchCounts: Map<String, Int> = emptyMap()
     ) = AutomationFacts(
         outputs = outputs,
         mediaPlaying = media,
@@ -40,7 +41,8 @@ class AutomationEngineTest {
         minute = minute,
         day = day,
         dateKey = dateKey,
-        nowMs = nowMs
+        nowMs = nowMs,
+        launchCounts = launchCounts
     )
 
     private fun rule(
@@ -333,6 +335,20 @@ class AutomationEngineTest {
         assertTrue(active.decision.changed)
         val again = AutomationEngine.evaluateContexts(rules, at, defaults, active.state)
         assertFalse(again.decision.changed)
+    }
+
+    @Test
+    fun hourlyUsageConditionSchedulesNextClockHourAndMatchesThreshold() {
+        val rule = rule(
+            "busy", activation = listOf(ContextCondition(ContextTrigger.HOURLY_USAGE, minLaunches = 3))
+        )
+        val before = facts(nowMs = 1_000, minute = 10 * 60 + 25, launchCounts = mapOf("a" to 2))
+        val first = evaluate(listOf(rule), before)
+        assertEquals(BASELINE_KEY, first.decision.effectiveKey)
+        assertEquals(1_000L + 35 * 60_000L, first.decision.nextEvaluationMs)
+        val enough = facts(nowMs = 2_000, minute = 10 * 60 + 30, launchCounts = mapOf("a" to 2, "b" to 1))
+        val second = evaluate(listOf(rule), enough, first.state)
+        assertEquals("busy", second.decision.effectiveKey)
     }
 
     @Test

@@ -189,6 +189,9 @@ class SettingsActivity : AppCompatActivity() {
 
     // null = the section list; non-null = inside that section.
     private var currentSection: SettingsSection? = null
+    // The actions handed to the catalogue, reused when a dialog asks the
+    // current section to rebuild its dynamic row subtitles.
+    private var catalogueActions: SettingsCatalogue.Actions? = null
     private lateinit var previews: PreviewController
     // The one view living in previewPane; created on first use.
     private var paneView: com.supernova.launcher.ui.settings.preview.SettingsPreviewView? = null
@@ -722,8 +725,10 @@ class SettingsActivity : AppCompatActivity() {
                     requestContacts = ::requestFeedContactsIfNeeded
                 )
             },
-            openSection = { title -> navigateTo(title, 0) }
+            openSection = { title -> navigateTo(title, 0) },
+            refreshSettings = { rebuildCatalogue() }
         )
+        catalogueActions = actions
         sections = SettingsCatalogue.sections(context = this, viewModel = viewModel, actions = actions)
         styleSection = SettingsCatalogue.styleSection(context = this, viewModel = viewModel, actions = actions)
         renderedFeedCards = viewModel.state.value.model.feedCards
@@ -875,6 +880,15 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun rebuildCatalogue() {
+        val actions = catalogueActions ?: return
+        val shownTitle = currentSection?.title
+        sections = SettingsCatalogue.sections(context = this, viewModel = viewModel, actions = actions)
+        styleSection = SettingsCatalogue.styleSection(context = this, viewModel = viewModel, actions = actions)
+        if (shownTitle != null) currentSection = sections.firstOrNull { it.title == shownTitle }
+        render()
     }
 
     private fun recreateForAccent(prefs: LauncherPrefs) {
@@ -1511,6 +1525,7 @@ class SettingsActivity : AppCompatActivity() {
 
     // Deep link from the global search overlay: land on the section and flash
     // the matched row; or run a settings query (!settings animation speed).
+    @Suppress("ReturnCount")
     private fun handleDeepLink(intent: Intent) {
         if (intent.getBooleanExtra(EXTRA_OPEN_SEARCH_BAR, false)) {
             navigateTo(R.string.desktop_search_bar, 0)
@@ -3132,7 +3147,9 @@ class SettingsActivity : AppCompatActivity() {
             R.string.settings_section_folders to (R.drawable.ic_settings_folders to R.string.section_folders_subtitle),
             R.string.settings_section_scenes to (R.drawable.ic_settings_scenes to R.string.section_scenes_subtitle),
             R.string.settings_section_contexts to (R.drawable.ic_settings_contexts to R.string.section_contexts_subtitle),
-            R.string.settings_section_automation to (R.drawable.ic_settings_labs to R.string.section_automation_subtitle),
+            R.string.settings_section_automation to (
+                R.drawable.ic_settings_labs to R.string.section_automation_subtitle
+                ),
             R.string.settings_section_icons to (R.drawable.ic_settings_icons to R.string.section_icons_subtitle),
             R.string.gestures to (R.drawable.ic_settings_gestures to R.string.section_gestures_subtitle),
             R.string.settings_section_backup to (R.drawable.ic_settings_backup to R.string.section_backup_subtitle),

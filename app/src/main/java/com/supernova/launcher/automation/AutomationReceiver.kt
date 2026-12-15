@@ -72,7 +72,8 @@ object BackgroundFacts {
             day = isoDay(now),
             charging = ChargerProbe.chargingState(context),
             dateKey = now.get(Calendar.YEAR) * 10000 + (now.get(Calendar.MONTH) + 1) * 100 +
-                now.get(Calendar.DAY_OF_MONTH)
+                now.get(Calendar.DAY_OF_MONTH),
+            launchCounts = com.supernova.launcher.data.LocalLaunchUsage.counts(context)
         )
     }
 

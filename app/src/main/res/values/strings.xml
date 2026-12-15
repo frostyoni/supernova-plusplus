@@ -1247,7 +1247,7 @@
     <string name="scene_calendar_keyword_hint">e.g. Birthday, Christmas, Work</string>
     <string name="scene_calendar_permission">Calendar permission is needed for this condition. Allow it in Settings → Feed → Calendar.</string>
     <string name="scene_calendar_match">Calendar: %1$s</string>
-    <string name="scene_conditions_help">All selected conditions must match. Calendar titles are read on this device; calendar access is optional. With no time, a condition-only scene can apply once per day when it matches.</string>
+    <string name="scene_conditions_help">All selected charging and calendar conditions must match. Extra activation conditions from the scene menu are combined with these (AND). Calendar titles are read on this device; calendar access is optional.</string>
     <string name="scene_days">Days</string>
     <string name="scene_schedule_off">Turn schedule off</string>
     <string name="scene_schedule_daily">Daily · %1$s</string>
@@ -1789,7 +1789,10 @@
     <string name="contextual_dock_rule_title">%1$s · %2$s</string>
     <string name="contextual_dock_waiting">Waiting for %1$s</string>
     <string name="contextual_dock_ready">Ready</string>
+    <string name="context_menu_current">Current</string>
     <string name="contextual_dock_step_trigger">When</string>
+    <string name="contextual_dock_step_trigger_add">Pick one condition type to add. You can add more conditions; they are combined with AND.</string>
+    <string name="contextual_dock_step_trigger_edit">Pick the condition type to replace this condition.</string>
     <string name="contextual_dock_step_page">Turn to</string>
     <string name="contextual_dock_delete">Delete</string>
     <string name="contextual_dock_trigger_wired">Wired headphones connect</string>
@@ -1862,7 +1865,19 @@
     <string name="automation_effective_label">Effective scene</string>
     <string name="automation_next_evaluation">Next evaluation: %1$s</string>
     <string name="automation_next_on_event">on the next event or launcher resume</string>
+    <string name="automation_section_now">Right now</string>
+    <string name="automation_effective_override_body">Manual override is protecting this layout from automatic scenes.</string>
+    <string name="automation_effective_auto_body">Automatic arbitration picked the highest qualifying priority.</string>
+    <string name="automation_effective_baseline_body">No automatic scene qualifies right now.</string>
+    <string name="automation_context_none">No context active</string>
+    <string name="automation_context_none_body">Dock and widget contexts are idle.</string>
+    <string name="automation_context_dock_effect">Controls the dock page and widget auto-surface.</string>
+    <string name="automation_scene_missing">This scene is no longer available.</string>
+    <string name="automation_scenes_none">No scenes configured yet.</string>
+    <string name="automation_scene_title">%1$s · P%2$d</string>
+    <string name="automation_next_evaluation_event">Next evaluation: %1$s</string>
     <string name="automation_scenes_header">Scenes</string>
+    <string name="automation_context_value">Context</string>
     <string name="automation_contexts_header">Contexts</string>
     <string name="automation_state_active">active</string>
     <string name="automation_state_suppressed">suppressed</string>
@@ -1894,6 +1909,26 @@
     <string name="automation_history_empty">No automation events yet.</string>
     <string name="automation_history_clear">Clear</string>
     <string name="automation_history_cleared">History cleared</string>
+    <string name="automation_group_now">Active now</string>
+    <string name="automation_group_rules">Rules and actions</string>
+    <string name="automation_group_diagnostics">Diagnostics and access</string>
+    <string name="automation_event_triggered">Triggered</string>
+    <string name="automation_event_evaluated">Evaluated</string>
+    <string name="automation_event_qualified">Qualified</string>
+    <string name="automation_event_selected">Selected</string>
+    <string name="automation_event_applied">Applied</string>
+    <string name="automation_event_failed">Failed</string>
+    <string name="automation_event_suppressed">Suppressed</string>
+    <string name="automation_event_source_scene">Scene</string>
+    <string name="automation_event_source_context">Context</string>
+    <string name="automation_event_source_dock">Dock</string>
+    <string name="automation_event_source_widget">Widget</string>
+    <string name="automation_event_source_macro">Macro</string>
+    <string name="automation_event_source_system">System</string>
+    <string name="automation_history_events">Recent events</string>
+    <string name="macro_list_section">Your macros</string>
+    <string name="automation_history_recent">Newest first</string>
+    <string name="automation_history_retention">Kept only on this phone: up to 500 events for 7 days. Never included in backups.</string>
     <string name="automation_history_export">Export</string>
     <string name="automation_hysteresis_defaults">Delay defaults</string>
     <string name="automation_hysteresis_defaults_summary">Global entry and exit delays for Bluetooth, charging and other conditions</string>
@@ -1902,12 +1937,31 @@
     <string name="automation_hysteresis_bluetooth">Bluetooth</string>
     <string name="automation_hysteresis_charging">Charging</string>
     <string name="automation_hysteresis_other">Other</string>
+    <string name="automation_hysteresis_summary_all_off">All delays off</string>
+    <string name="automation_hysteresis_summary_values">BT %1$s/%2$s · Charging %3$s/%4$s · Other %5$s/%6$s</string>
+    <string name="automation_hysteresis_presets">Suggested presets</string>
+    <string name="automation_entry_short">Entry delay (seconds)</string>
+    <string name="automation_exit_short">Exit delay (seconds)</string>
+    <string name="automation_hysteresis_presets_filled">Suggested delays filled — tap Save to apply.</string>
     <string name="automation_hysteresis_saved">Delay defaults saved</string>
     <string name="automation_seconds">s</string>
     <string name="automation_macros">Macros</string>
     <string name="automation_macros_summary">Multi-step actions run by a !bang: scenes, apps, widgets, pages and waits</string>
     <string name="automation_permission_health">Permission health</string>
+    <string name="automation_permission_granted">Granted</string>
+    <string name="automation_permission_needed">Allow</string>
+    <string name="automation_permission_health_note">Every permission is optional until you use its feature. Tap a row to allow it or open the system screen.</string>
     <string name="automation_permission_all_good">All applicable permissions are granted</string>
+    <string name="contextual_dock_trigger_hourly_usage">Launcher launches this hour</string>
+    <string name="contextual_dock_trigger_hourly_usage_named">At least %1$d launcher launches this hour</string>
+    <string name="contextual_dock_hourly_usage_hint">Minimum launches</string>
+    <string name="contextual_dock_hourly_usage_help">Counts apps opened from this launcher during the current clock hour. It never uses Android Usage Access and does not count apps opened elsewhere.</string>
+    <string name="contextual_dock_condition_delays">Condition delays…</string>
+    <string name="context_condition_n_label">%1$d. %2$s · %3$s</string>
+    <string name="context_delays_for">%1$s</string>
+    <string name="context_delay_summary_none">No delay</string>
+    <string name="context_delay_summary">Entry %1$s · exit %2$s</string>
+    <string name="automation_seconds_value">%1$s s</string>
     <string name="context_delays_title">Condition delays</string>
     <string name="context_delay_entry">Entry delay (seconds)</string>
     <string name="context_delay_exit">Exit delay (seconds)</string>
@@ -1928,7 +1982,7 @@
     <string name="scene_activation_conditions_help">All of these must hold (AND) together with the schedule and legacy conditions.</string>
     <string name="scene_deactivation_conditions">Deactivation conditions</string>
     <string name="scene_deactivation_conditions_help">Any of these ending the scene ends it; scheduled scenes do not re-fire until their next scheduled day.</string>
-    <string name="scene_add_condition">+ Add condition</string>
+    <string name="scene_add_condition">Add condition</string>
     <string name="scene_condition_n">%1$d. %2$s</string>
     <string name="scene_expiry_min_duration">Expiry and minimum duration</string>
     <string name="scene_expires_after">Expires after (minutes, blank = never)</string>
@@ -1938,6 +1992,12 @@
     <string name="scene_macros">Scene macros</string>
     <string name="scene_macro_on_activate">Run macro on activation</string>
     <string name="scene_macro_on_deactivate">Run macro on deactivation</string>
+    <string name="scene_activation_none">No extra activation conditions. The scene uses its schedule and Conditions above.</string>
+    <string name="scene_deactivation_none">No deactivation conditions. The scene stays until expiry, dismissal or a higher-priority scene.</string>
+    <string name="scene_macro_on_activate_value">Run macro on activation: %1$s</string>
+    <string name="scene_macro_on_deactivate_value">Run macro on deactivation: %1$s</string>
+    <string name="scene_macro_missing">Missing macro</string>
+    <string name="macro_manage">Manage macros…</string>
     <string name="scene_macro_none">None</string>
     <string name="scene_why">Why is this scene active?</string>
     <string name="scene_why_not_evaluated">Not evaluated yet. Open the home screen or wait for the next automation event.</string>
@@ -2007,17 +2067,43 @@
     <string name="widget_lifecycle_events">Recent widget events</string>
     <string name="automation_feature_map">Feature dependency map</string>
     <string name="automation_feature_map_summary">What each feature needs to work on this phone</string>
-    <string name="feature_dependency_map_text">Scenes and automation
-• File/layout access needs no permission; scheduled/condition scenes work while the launcher runs and on best-effort background wakeups.
-• Bluetooth contexts need Nearby devices (Android 12+); media contexts need Notification access; calendar contexts need Calendar; charging needs no permission.
-Contexts and dock
-• Bluetooth/headphones: Nearby devices (12+) for device names; media: Notification access; calendar: Calendar.
-Search and feed
-• Contact search and contacts card: Contacts. Calendar card/scenes: Calendar. Badges, media and notification glance: Notification access. Test badge: Notifications (13+).
-Gestures and lock
-• Gestures: Accessibility. Lock: Accessibility, Device admin, or Root. Private space: Android 15+, default-home role.
-Macros, widgets and backups
-• Built-in widgets and macros need no extra permission. Tasker/KWGT action shortcuts need none. Backup import/export uses the system file picker.</string>
+    <string name="feature_dependency_map_text">Feature dependencies are listed live in the feature dependency map.</string>
+    <string name="feature_group_automation">Scenes and automation</string>
+    <string name="feature_group_contexts">Contexts and dock</string>
+    <string name="feature_group_search_feed">Search and feed</string>
+    <string name="feature_group_controls">Gestures, lock and private space</string>
+    <string name="feature_group_extras">Macros, widgets and backups</string>
+    <string name="feature_scene_layouts_title">Scenes and schedules</string>
+    <string name="feature_scene_layouts_detail">Layout captures, schedules and expiry need no permission. Background wakeups are best-effort while Android keeps the process alive or delivers broadcasts and alarms.</string>
+    <string name="feature_bt_conditions_title">Bluetooth and device conditions</string>
+    <string name="feature_bt_conditions_detail">Names paired audio devices. On Android 12+ this needs Nearby devices; matching by MAC address also works without listing devices.</string>
+    <string name="feature_media_condition_title">Media playback condition</string>
+    <string name="feature_media_condition_detail">Detects active media sessions and needs Notification access.</string>
+    <string name="feature_calendar_condition_title">Calendar keyword condition</string>
+    <string name="feature_calendar_condition_detail">Reads today\'s event titles on this phone and needs Calendar access.</string>
+    <string name="feature_usage_condition_title">Launcher usage condition</string>
+    <string name="feature_usage_condition_detail">Counts apps opened from this launcher during the current clock hour. It never requests Android Usage Access and is not general device usage.</string>
+    <string name="feature_contexts_title">Contexts and dock</string>
+    <string name="feature_contexts_detail">Contexts share the condition permissions above and add an optional dock page binding.</string>
+    <string name="feature_search_contacts_title">Contact search and card</string>
+    <string name="feature_search_contacts_detail">Searches contacts and shows the contacts feed card; needs Contacts.</string>
+    <string name="feature_media_glance_title">Notification glance, badges and media card</string>
+    <string name="feature_media_glance_detail">Reads notifications and media sessions; needs Notification access.</string>
+    <string name="feature_badge_test_title">Test notification</string>
+    <string name="feature_badge_test_detail">Posts one test notification on Android 13+; needs Notifications.</string>
+    <string name="feature_gestures_title">Gestures</string>
+    <string name="feature_gestures_detail">Swipe and tap gestures need the Accessibility service.</string>
+    <string name="feature_lock_title">Lock screen methods</string>
+    <string name="feature_lock_detail">Locking uses Accessibility, Device admin or Root depending on the method picked.</string>
+    <string name="feature_private_space_title">Private space</string>
+    <string name="feature_private_space_detail">Needs Android 15+ and Supernova++ as the default home app.</string>
+    <string name="feature_macros_title">Macros, widgets and backups</string>
+    <string name="feature_macros_detail">Built-in widgets, structured macros, widget refresh policies and backup files need no extra permission. Third-party widgets update on their provider\'s schedule.</string>
+    <string name="feature_perm_ready">Ready</string>
+    <string name="feature_perm_needs">Needs %1$s</string>
+    <string name="feature_perm_requires_android">Requires Android %1$s</string>
+    <string name="feature_perm_needs_default_home">Needs default home app</string>
+    <string name="feature_dependency_note">Tap a permission row to allow it or open the system screen. Every permission is optional until you use that feature.</string>
     <string name="automation_perf_history">Performance history</string>
     <string name="automation_perf_empty">No samples yet. Resume the launcher for a few minutes.</string>
     <plurals name="automation_perf_samples">
@@ -2032,6 +2118,63 @@ Macros, widgets and backups
     <string name="widget_refresh_visibility">Refresh native widgets when visible</string>
     <string name="widget_refresh_scene">Refresh native widgets on scene changes</string>
     <string name="widget_refresh_system">Refresh native widgets on battery/system events</string>
+    <string name="widget_refresh_visibility_short">visibility</string>
+    <string name="widget_refresh_scene_short">scene changes</string>
+    <string name="widget_refresh_system_short">system events</string>
+    <string name="widget_refresh_summary_on">Native widgets refresh on %1$s. Third-party widgets stay provider-driven.</string>
+    <string name="widget_refresh_summary_off">Native widgets use their normal schedule. Third-party widgets stay provider-driven.</string>
+    <string name="widget_kind_native">Built-in</string>
+    <string name="widget_kind_app">App widget</string>
+    <string name="widget_kind_stack">Stack · %1$d</string>
+    <string name="widget_kind_popup">Popup</string>
+    <string name="widget_kind_feed">Feed card</string>
+    <string name="widget_kind_search_bar">Search bar</string>
+    <string name="widget_kind_placeholder">Unbound</string>
+    <string name="widget_lifecycle_native_detail">Built-in %1$s widget</string>
+    <string name="widget_lifecycle_missing_provider">Provider unavailable for %1$d of %2$d</string>
+    <string name="widget_lifecycle_unbound_detail">No widget is bound — touch the placeholder on Home to choose one.</string>
+    <string name="widget_lifecycle_unbound_feed_detail">No widget is bound — edit this feed card to choose one.</string>
+    <string name="widget_lifecycle_popup_detail">Popup on an icon · %1$s</string>
+    <string name="widget_lifecycle_feed_detail">Feed card · %1$s</string>
+    <string name="widget_lifecycle_events_empty">No widget lifecycle events yet. Widgets added, hosted or failing will appear here.</string>
+    <plurals name="widget_lifecycle_attention_count">
+        <item quantity="one">%d needs attention</item>
+        <item quantity="other">%d need attention</item>
+    </plurals>
+    <plurals name="widget_lifecycle_count">
+        <item quantity="one">%d widget</item>
+        <item quantity="other">%d widgets</item>
+    </plurals>
+    <string name="automation_perf_section_summary">Summary</string>
+    <string name="automation_perf_sample_startup">Startup %1$d ms</string>
+    <string name="automation_perf_summary">Recent samples</string>
+    <string name="automation_perf_range">Range %1$s – %2$s</string>
+    <string name="automation_perf_latest">Latest memory</string>
+    <string name="automation_perf_average">Average / range</string>
+    <string name="automation_perf_none_recorded">No sample yet</string>
+    <string name="automation_perf_value_range">%1$s avg · %2$s – %3$s</string>
+    <string name="automation_perf_startup_latest">Latest startup</string>
+    <string name="automation_perf_startup_value">%1$d ms</string>
+    <string name="automation_perf_sample_detail">%1$s PSS%2$s</string>
+    <string name="automation_perf_cleared">Performance history cleared</string>
+    <string name="automation_perf_latest_startup_detail">Measured when the launcher last resumed</string>
+    <string name="automation_perf_clear_confirm">Clear performance history? This only removes the local PSS/startup samples.</string>
+    <string name="automation_macros_count">%1$d macros · structured steps</string>
+    <string name="macro_detail_title">!%1$s%2$s</string>
+    <plurals name="macro_steps_count">
+        <item quantity="one">%d step</item>
+        <item quantity="other">%d steps</item>
+    </plurals>
+    <string name="macro_detail_steps">%1$d steps</string>
+    <string name="macro_detail_empty">No steps yet. Add the actions this macro should run.</string>
+    <string name="macro_run_hint">Type !%1$s in search to run this macro.</string>
+    <string name="macro_edit_step">Edit step</string>
+    <string name="macro_condition_label">Only if: %1$s</string>
+    <string name="macro_always">Always</string>
+    <string name="automation_clear_history_confirm">Clear automation history? Local event history will be removed.</string>
+    <string name="automation_clear_history_title">Clear automation history</string>
+    <string name="automation_widget_events_clear">Clear widget events</string>
+    <string name="automation_no_scenes">No scenes yet</string>
 
     <plurals name="automation_conflicts_count">
         <item quantity="one">%d conflict</item>

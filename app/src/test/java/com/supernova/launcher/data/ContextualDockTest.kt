@@ -33,8 +33,9 @@ class ContextualDockTest {
         keywords: Set<String> = emptySet(),
         minute: Int = 12 * 60,
         day: Int = 1,
-        charging: ChargingCondition? = null
-    ) = ContextFacts(outputs, media, charger, keywords, minute, day, charging)
+        charging: ChargingCondition? = null,
+        launchCounts: Map<String, Int> = emptyMap()
+    ) = ContextFacts(outputs, media, charger, keywords, minute, day, charging, launchCounts = launchCounts)
 
     private val wired = AudioOutput(OutputKind.WIRED, "", "Wired")
     private val buds = AudioOutput(OutputKind.BLUETOOTH, "AA:BB:CC:DD:EE:01", "Buds")
@@ -101,6 +102,32 @@ class ContextualDockTest {
         val gym = rule("g", ContextTrigger.CALENDAR_KEYWORD, keyword = " Gym ")
         assertTrue(ContextMatcher.matches(gym, facts(keywords = setOf("Gym"))))
         assertFalse(ContextMatcher.matches(gym, facts(keywords = setOf("Dentist"))))
+    }
+
+    @Test
+    fun hourlyUsageCountsOnlyLauncherLaunchesAndHonoursThreshold() {
+        val two = ContextCondition(ContextTrigger.HOURLY_USAGE, minLaunches = 2)
+        val rule = rule("u", ContextTrigger.HOURLY_USAGE).copy(minLaunches = 2)
+        assertTrue(ContextMatcher.matches(rule, facts(launchCounts = mapOf("a" to 1, "b" to 1))))
+        assertFalse(ContextMatcher.matches(rule, facts(launchCounts = mapOf("a" to 1))))
+        assertTrue(ContextMatcher.matchesCondition(two, facts(launchCounts = mapOf("a" to 3))))
+        assertEquals(ContextNeed.NONE, ContextTrigger.HOURLY_USAGE.need(36))
+    }
+
+    @Test
+    fun primaryConditionDelaysAndThresholdSurviveWithConditions() {
+        val primary = ContextCondition(
+            ContextTrigger.HOURLY_USAGE,
+            entryDelayMs = 5_000,
+            exitDelayMs = 15_000,
+            minLaunches = 4
+        )
+        val extra = ContextCondition(ContextTrigger.CHARGING_ANY, entryDelayMs = 2_000)
+        val saved = rule("h", ContextTrigger.WIRED_HEADPHONES, page = 1)
+            .withConditions(listOf(primary, extra))
+        assertEquals(primary, saved.primaryCondition())
+        assertEquals(listOf(primary, extra), saved.allConditions())
+        assertEquals(saved, ContextRules.parse(ContextRules.encode(listOf(saved))).single())
     }
 
     @Test

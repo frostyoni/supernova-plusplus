@@ -1,13 +1,12 @@
 @file:Suppress(
     "LongMethod", "MagicNumber", "MaxLineLength", "ReturnCount",
-    "CyclomaticComplexMethod", "TooManyFunctions"
+    "CyclomaticComplexMethod", "TooManyFunctions", "NestedBlockDepth"
 )
 
 package com.supernova.launcher.ui.settings
 
 import android.content.Context
 import android.text.InputType
-import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -24,12 +23,12 @@ import com.supernova.launcher.automation.MacroStep
 import com.supernova.launcher.data.ContainerType
 import com.supernova.launcher.data.ItemType
 import com.supernova.launcher.data.WidgetStacks
+import com.supernova.launcher.ui.DialogField
 import com.supernova.launcher.ui.LauncherViewModel
 import com.supernova.launcher.ui.dp
 
-// Structured macro builder. No free-form scripting: every step is one of the
-// bounded actions and optional one-condition gate; targets are chosen from
-// real scenes, apps, folders and widgets.
+// Structured macro builder: token list as a sheet, macro editor as a sheet,
+// and bounded action/target/condition pickers. No free-form scripting.
 object MacroSettings {
 
     private val RESERVED = setOf(
@@ -40,96 +39,161 @@ object MacroSettings {
 
     fun show(context: Context, viewModel: LauncherViewModel) {
         val macros = AutomationMacros.list(context)
+        val sheet = AutomationUi.sheet(
+            context,
+            R.string.automation_macros,
+            context.getString(R.string.automation_macros_summary)
+        )
         if (macros.isEmpty()) {
-            MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.automation_macros)
-                .setMessage(R.string.macro_none)
-                .setPositiveButton(R.string.macro_new) { _, _ ->
-                    askTokenAndName(context, null) { created ->
-                        save(context, macros + created)
-                        editMacro(context, viewModel, created)
-                    }
+            sheet.note(context.getString(R.string.macro_none))
+        } else {
+            sheet.section(R.string.macro_list_section)
+            macros.forEach { macro ->
+                val title = buildString {
+                    append('!').append(macro.token)
+                    if (macro.name.isNotBlank()) append(" — ").append(macro.name)
                 }
-                .setNegativeButton(R.string.cancel, null)
-                .show()
-            return
-        }
-        val labels = macros.map { "!${it.token} — ${it.name.ifBlank { it.token }}" }.toMutableList()
-        labels += context.getString(R.string.macro_new)
-        MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.automation_macros)
-            .setItems(labels.toTypedArray()) { _, which ->
-                if (which == macros.size) {
-                    askTokenAndName(context, null) { created ->
-                        save(context, macros + created)
-                        editMacro(context, viewModel, created)
-                    }
+                val subtitle = if (macro.steps.isEmpty()) {
+                    context.getString(R.string.macro_detail_empty)
                 } else {
-                    editMacro(context, viewModel, macros[which])
+                    val shown = macro.steps.take(3).joinToString(" → ") { stepLabel(context, viewModel, it) }
+                    if (macro.steps.size > 3) "$shown → …" else shown
                 }
+                sheet.row(
+                    title = title,
+                    subtitle = subtitle,
+                    icon = R.drawable.ic_menu_edit,
+                    iconColor = AutomationUi.mutedColor(context),
+                    value = context.resources.getQuantityString(
+                        R.plurals.macro_steps_count, macro.steps.size, macro.steps.size
+                    ),
+                    onClick = {
+                        sheet.dialog.dismiss()
+                        editMacro(context, viewModel, macro)
+                    }
+                )
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
+        sheet.addRowButton(context.getString(R.string.macro_new)) {
+            sheet.dialog.dismiss()
+            askTokenAndName(context, null) { created ->
+                save(context, macros + created)
+                editMacro(context, viewModel, created)
+            }
+        }
+        sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
+        sheet.show()
     }
 
     private fun editMacro(context: Context, viewModel: LauncherViewModel, macro: AutomationMacro) {
-        val current = AutomationMacros.list(context).firstOrNull { it.id == macro.id } ?: macro
-        val entries = mutableListOf<Pair<String, () -> Unit>>()
-        entries += context.getString(R.string.macro_rename) + ": !${current.token}" to {
-            askTokenAndName(context, current) { updated ->
-                save(context, AutomationMacros.list(context).map { if (it.id == current.id) updated else it })
-                editMacro(context, viewModel, updated)
-            }
-        }
-        entries += context.getString(R.string.macro_add_step) to {
-            addStep(context, viewModel, current) { step ->
-                val updated = current.copy(steps = current.steps + step)
-                replace(context, updated)
-                editMacro(context, viewModel, updated)
-            }
-        }
-        current.steps.forEachIndexed { index, step ->
-            entries += "${index + 1}. ${stepLabel(context, viewModel, step)}" to {
-                val stepEntries = listOf<Pair<String, () -> Unit>>(
-                    context.getString(R.string.macro_replace_step) to {
-                        addStep(context, viewModel, current) { replacement ->
-                            val steps = current.steps.toMutableList()
-                            steps[index] = replacement
-                            val updated = current.copy(steps = steps)
-                            replace(context, updated)
-                            editMacro(context, viewModel, updated)
-                        }
-                    },
-                    context.getString(R.string.macro_edit_condition) to {
-                        pickCondition(context, viewModel) { condition ->
-                            val steps = current.steps.toMutableList()
-                            steps[index] = step.copy(onlyIf = condition)
-                            val updated = current.copy(steps = steps)
-                            replace(context, updated)
-                            editMacro(context, viewModel, updated)
-                        }
-                    },
-                    context.getString(R.string.macro_remove_step) to {
-                        val updated = current.copy(steps = current.steps.filterIndexed { i, _ -> i != index })
+        var current = AutomationMacros.list(context).firstOrNull { it.id == macro.id } ?: macro
+        var sheet = AutomationUi.sheetText(
+            context,
+            buildString {
+                append('!').append(current.token)
+                if (current.name.isNotBlank()) append(" — ").append(current.name)
+            },
+            context.getString(R.string.macro_run_hint, current.token)
+        )
+
+        fun render() {
+            sheet.clear()
+            sheet.setTitle(
+                buildString {
+                    append('!').append(current.token)
+                    if (current.name.isNotBlank()) append(" — ").append(current.name)
+                }
+            )
+            sheet.setSubtitle(context.getString(R.string.macro_run_hint, current.token))
+            sheet.row(
+                title = context.getString(R.string.macro_rename),
+                subtitle = "!${current.token}",
+                icon = R.drawable.ic_menu_edit,
+                iconColor = AutomationUi.mutedColor(context),
+                onClick = {
+                    askTokenAndName(context, current) { updated ->
                         replace(context, updated)
-                        editMacro(context, viewModel, updated)
+                        current = updated
+                        render()
                     }
-                )
-                MaterialAlertDialogBuilder(context)
-                    .setTitle(stepLabel(context, viewModel, step))
-                    .setItems(stepEntries.map { it.first }.toTypedArray()) { _, which -> stepEntries[which].second() }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
+                }
+            )
+            sheet.section(R.string.macro_edit_step)
+            if (current.steps.isEmpty()) {
+                sheet.note(context.getString(R.string.macro_detail_empty))
             }
+            current.steps.forEachIndexed { index, step ->
+                val condition = step.onlyIf?.let { cond ->
+                    context.getString(R.string.macro_condition_label, conditionText(context, viewModel, cond))
+                } ?: context.getString(R.string.macro_always)
+                sheet.row(
+                    title = "${index + 1}. ${stepLabel(context, viewModel, step)}",
+                    subtitle = condition,
+                    icon = R.drawable.ic_menu_edit,
+                    iconColor = AutomationUi.mutedColor(context),
+                    onClick = { editStep(context, viewModel, current, index) { updated -> current = updated; render() } }
+                )
+            }
+            sheet.addRowButton(context.getString(R.string.macro_add_step)) {
+                addStep(context, viewModel, current) { step ->
+                    val updated = current.copy(steps = current.steps + step)
+                    replace(context, updated)
+                    current = updated
+                    render()
+                }
+            }
+            sheet.addRowButton(
+                title = context.getString(R.string.macro_delete),
+                icon = R.drawable.ic_menu_remove,
+                onClick = {
+                    AutomationMacros.save(context, AutomationMacros.list(context).filterNot { it.id == current.id })
+                    sheet.dialog.dismiss()
+                    Toast.makeText(context, R.string.macro_deleted, Toast.LENGTH_SHORT).show()
+                }
+            )
         }
-        entries += context.getString(R.string.macro_delete) to {
-            AutomationMacros.save(context, AutomationMacros.list(context).filterNot { it.id == current.id })
-            Toast.makeText(context, R.string.macro_deleted, Toast.LENGTH_SHORT).show()
-        }
+        render()
+        sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
+        sheet.show()
+    }
+
+    private fun editStep(
+        context: Context,
+        viewModel: LauncherViewModel,
+        current: AutomationMacro,
+        index: Int,
+        then: (AutomationMacro) -> Unit
+    ) {
+        val step = current.steps.getOrNull(index) ?: return
+        val entries = listOf<Pair<String, () -> Unit>>(
+            context.getString(R.string.macro_replace_step) to {
+                addStep(context, viewModel, current) { replacement ->
+                    val steps = current.steps.toMutableList()
+                    steps[index] = replacement
+                    val updated = current.copy(steps = steps)
+                    replace(context, updated)
+                    then(updated)
+                }
+            },
+            context.getString(R.string.macro_edit_condition) to {
+                pickCondition(context, viewModel) { condition ->
+                    val steps = current.steps.toMutableList()
+                    steps[index] = step.copy(onlyIf = condition)
+                    val updated = current.copy(steps = steps)
+                    replace(context, updated)
+                    then(updated)
+                }
+            },
+            context.getString(R.string.macro_remove_step) to {
+                val updated = current.copy(steps = current.steps.filterIndexed { i, _ -> i != index })
+                replace(context, updated)
+                then(updated)
+            }
+        )
         MaterialAlertDialogBuilder(context)
-            .setTitle("!${current.token}")
+            .setTitle(stepLabel(context, viewModel, step))
             .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
-            .setNegativeButton(R.string.ok, null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -156,21 +220,27 @@ object MacroSettings {
             setText(existing?.name.orEmpty())
             hint = context.getString(R.string.macro_name_hint)
         }
+        val help = TextView(context).apply {
+            setText(R.string.macro_token_help)
+            textSize = 12f
+            setPadding(context.dp(24), context.dp(6), context.dp(24), 0)
+        }
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(24), context.dp(8), context.dp(24), 0)
-            addView(token, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(TextView(context).apply {
-                setText(R.string.macro_token_help)
-                textSize = 12f
-                setPadding(0, context.dp(6), 0, 0)
-            })
+            addView(DialogField.wrap(token))
+            addView(DialogField.wrap(name))
+            addView(help)
         }
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(if (existing == null) R.string.macro_new else R.string.macro_rename)
             .setView(column)
-            .setPositiveButton(R.string.save) { _, _ ->
+            .setPositiveButton(R.string.save, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        // Validate before dismissing so an invalid/duplicate token keeps the
+        // typed text in place for a quick correction.
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val raw = token.text?.toString().orEmpty().trim().removePrefix("!").lowercase()
                 val valid = raw.matches(Regex("[a-z0-9_-]{1,24}"))
                 val duplicate = AutomationMacros.list(context).any {
@@ -183,12 +253,13 @@ object MacroSettings {
                         val display = name.text?.toString().orEmpty().trim()
                         val next = existing?.copy(token = raw, name = display)
                             ?: AutomationMacros.newMacro(raw, display, emptyList())
+                        dialog.dismiss()
                         then(next)
                     }
                 }
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
+        dialog.show()
     }
 
     private fun addStep(context: Context, viewModel: LauncherViewModel, macro: AutomationMacro, then: (MacroStep) -> Unit) {
@@ -282,10 +353,11 @@ object MacroSettings {
                 val input = EditText(context).apply {
                     inputType = InputType.TYPE_CLASS_NUMBER
                     hint = context.getString(R.string.macro_page_hint, pages)
+                    setSingleLine()
                 }
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_page)
-                    .setView(input)
+                    .setView(DialogField.wrap(input))
                     .setPositiveButton(R.string.save) { _, _ ->
                         val n = input.text?.toString()?.toIntOrNull()
                         if (n != null && n in 1..pages) then("", n) else Toast.makeText(
@@ -323,10 +395,11 @@ object MacroSettings {
                 val input = EditText(context).apply {
                     inputType = InputType.TYPE_CLASS_NUMBER
                     hint = context.getString(R.string.macro_wait_hint)
+                    setSingleLine()
                 }
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_wait)
-                    .setView(input)
+                    .setView(DialogField.wrap(input))
                     .setPositiveButton(R.string.save) { _, _ ->
                         val seconds = (input.text?.toString()?.toIntOrNull() ?: 0).coerceIn(0, 30)
                         then("", seconds)
@@ -368,7 +441,7 @@ object MacroSettings {
                 if (kind == MacroConditionKind.SCENE_ACTIVE) {
                     val scenes = viewModel.scenes.value
                     if (scenes.isEmpty()) {
-                        then(MacroCondition(kind, ""))
+                        Toast.makeText(context, R.string.scene_none, Toast.LENGTH_SHORT).show()
                         return@setItems
                     }
                     MaterialAlertDialogBuilder(context)
@@ -384,6 +457,13 @@ object MacroSettings {
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    private fun conditionText(context: Context, viewModel: LauncherViewModel, cond: MacroCondition): String {
+        val base = context.getString(conditionLabel(cond.kind))
+        if (cond.kind != MacroConditionKind.SCENE_ACTIVE) return base
+        val scene = viewModel.scenes.value.firstOrNull { it.id == cond.value }?.name ?: cond.value
+        return if (scene.isBlank()) base else "$base: $scene"
     }
 
     private fun stepLabel(context: Context, viewModel: LauncherViewModel, step: MacroStep): String {

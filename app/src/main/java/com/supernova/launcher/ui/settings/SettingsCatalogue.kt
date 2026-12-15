@@ -150,7 +150,11 @@ object SettingsCatalogue {
         val openNotificationAccess: () -> Unit = {},
         // Opens a section by title (a built-in card's own settings page,
         // the Desktop search bar page).
-        val openSection: (Int) -> Unit = {}
+        val openSection: (Int) -> Unit = {},
+        // Rebuilds the current settings section so dynamic row subtitles
+        // (history count, override state, permission health, policy summary)
+        // update right after a dialog changes state.
+        val refreshSettings: () -> Unit = {}
     )
 
     // Builds the rows whose tap offers one value out of a list. The pick
@@ -2764,7 +2768,7 @@ object SettingsCatalogue {
         ),
         SettingsSection(
             R.string.settings_section_automation,
-            AutomationSettings.items(context, viewModel)
+            AutomationSettings.items(context, viewModel, actions)
         ),
         // Every access Supernova can ask for, each with its state; a tap
         // grants it or opens the system screen that does.

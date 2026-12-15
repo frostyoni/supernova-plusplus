@@ -20,6 +20,15 @@ data class PerformanceSample(
     val startupMs: Long? = null
 )
 
+data class PerformanceStats(
+    val count: Int,
+    val latestPssKb: Int,
+    val avgPssKb: Int,
+    val minPssKb: Int,
+    val maxPssKb: Int,
+    val latestStartupMs: Long?
+)
+
 // Bounded local history of the launcher process's PSS and last measured
 // startup, sampled at most every five minutes on resume. Kept local, never
 // in backups; the Performance history dialog shows recent samples.
@@ -28,6 +37,10 @@ object PerformanceHistory {
     private const val FILE = "performance_history.json"
     private const val MAX_SAMPLES = 200
     private const val MIN_INTERVAL_MS = 5 * 60_000L
+    // A startup taking longer than a minute is not a startup measurement
+    // (an old build recorded elapsed time since activity creation on later
+    // resumes); drop such values from stats and display.
+    const val MAX_STARTUP_MS = 60_000L
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val serializer = ListSerializer(PerformanceSample.serializer())
     private val lock = Any()
@@ -50,6 +63,22 @@ object PerformanceHistory {
 
     fun samples(context: Context): List<PerformanceSample> = synchronized(lock) { load(context).toList() }
 
+    fun stats(samples: List<PerformanceSample>): PerformanceStats? {
+        if (samples.isEmpty()) return null
+        val pss = samples.map { it.pssKb }
+        return PerformanceStats(
+            count = samples.size,
+            latestPssKb = samples.last().pssKb,
+            avgPssKb = (pss.sum().toLong() / pss.size).toInt(),
+            minPssKb = pss.minOrNull() ?: 0,
+            maxPssKb = pss.maxOrNull() ?: 0,
+            latestStartupMs = samples.lastOrNull { validStartupMs(it.startupMs) != null }
+                ?.startupMs?.let(::validStartupMs)
+        )
+    }
+
+    fun validStartupMs(ms: Long?): Long? = ms?.takeIf { it in 1..MAX_STARTUP_MS }
+
     fun clear(context: Context) {
         synchronized(lock) { cache = mutableListOf() }
         executor.execute { runCatching { file(context).delete() } }
@@ -71,7 +100,7 @@ object PerformanceHistory {
                     list += PerformanceSample(
                         atMs = now,
                         pssKb = info.totalPss,
-                        startupMs = startupMs?.takeIf { it > 0L }
+                        startupMs = validStartupMs(startupMs)
                     )
                     while (list.size > MAX_SAMPLES) list.removeAt(0)
                     val snapshot = list.toList()
