@@ -26,6 +26,14 @@ class SupernovaApp : Application() {
         AppLanguage.install(this)
     }
 
+    // Trim the process-wide icon cache even when no launcher activity is
+    // alive to receive the callback (the notification listener can keep the
+    // process around; the launcher activity itself may have been destroyed).
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        runCatching { graph.catalog.trimMemory(level) }
+    }
+
     // Android 12 and older: the app's strings in the language picked in
     // Settings (AppLanguage), null while it follows the phone's.
     private var languageTags = ""

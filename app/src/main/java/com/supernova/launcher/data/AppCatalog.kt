@@ -139,16 +139,20 @@ class AppCatalog(
     }
 
     fun trimMemory(level: Int) {
+        val targetKb = IconMemoryBudget.targetKb(iconCacheKb, level) ?: return
         synchronized(renderLock) {
-            if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) return
-            dominantColors.clear()
-            if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE) return
-            // Drop drawer-only / far-page icons; keep pinned neighbour keys hot.
+            // Drop the cold tail, oldest first, keeping the pinned neighbour /
+            // dock keys however small the target is. snapshot() preserves the
+            // LRU's access order.
             val snapshot = iconCache.snapshot()
-            snapshot.keys.forEach { key ->
+            for (key in snapshot.keys) {
+                if (iconCache.size() <= targetKb) break
                 if (!isPinnedKey(key)) iconCache.remove(key)
             }
             pinnedIcons.keys.removeAll { !isPinnedKey(it) }
+            // dominantColors is a few ints per app and stays: clearing it here
+            // made retained Dots badges fall back to the default colour until
+            // the icon rendered again.
         }
     }
 
