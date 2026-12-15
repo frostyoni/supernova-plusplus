@@ -147,6 +147,9 @@ object AutomationUi {
             val row = ItemAutomationConditionRowBinding.inflate(inflater, binding.autoContent, false)
             row.autoRowTitle.text = title
             row.autoRowDelay.text = delay
+            row.autoRowDelay.contentDescription = context.getString(
+                R.string.automation_condition_delays_edit, title
+            )
             row.root.setOnClickListener { onEdit() }
             row.autoRowDelay.setOnClickListener { onDelays() }
             binding.autoContent.addView(row.root)

@@ -51,7 +51,13 @@ object ContextualDockStore {
 
     // Everything the backup carries: the switches and the contexts.
     fun raw(context: Context): String =
-        ContextRules.encodeBackup(ContextualDockBackup(isEnabled(context), autoTurn(context), rules(context)))
+        ContextRules.encodeBackup(
+            ContextualDockBackup(
+                enabled = isEnabled(context),
+                autoTurn = autoTurn(context),
+                rules = rules(context)
+            )
+        )
 
     // A backup from before this feature (or unreadable) leaves the settings alone.
     fun restore(context: Context, raw: String) {

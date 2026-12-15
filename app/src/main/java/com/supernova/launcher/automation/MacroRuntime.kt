@@ -55,7 +55,7 @@ object MacroRuntime {
         onDone: ((Boolean) -> Unit)? = null
     ): Boolean {
         val macro = AutomationMacros.match(context, query) ?: return false
-        run(context, macro, origin, host, onDone)
+        runMacro(macro, origin, host, resolveMacro = { findByIdOrToken(context, it) }, onDone = onDone)
         return true
     }
 
@@ -66,28 +66,31 @@ object MacroRuntime {
         host: MacroHost,
         onDone: ((Boolean) -> Unit)? = null
     ) {
-        val macro = AutomationMacros.list(context).firstOrNull {
-            it.id == macroIdOrToken || it.token.equals(macroIdOrToken.removePrefix("!"), ignoreCase = true)
-        }
+        val macro = findByIdOrToken(context, macroIdOrToken)
         if (macro == null) {
             host.logMacro(AutomationEventType.FAILED, macroIdOrToken, "Macro not found")
             onDone?.invoke(false)
             return
         }
-        run(context, macro, origin, host, onDone)
+        runMacro(macro, origin, host, resolveMacro = { findByIdOrToken(context, it) }, onDone = onDone)
     }
+
+    private fun findByIdOrToken(context: Context, target: String): AutomationMacro? =
+        AutomationMacros.list(context).firstOrNull {
+            it.id == target || it.token.equals(target.removePrefix("!"), ignoreCase = true)
+        }
 
     fun cancelAll() {
         running.values.forEach { it.cancel() }
         running.clear()
     }
 
-    private fun run(
-        context: Context,
+    internal fun runMacro(
         macro: AutomationMacro,
         origin: SceneApplySource,
         host: MacroHost,
-        onDone: ((Boolean) -> Unit)?
+        resolveMacro: (String) -> AutomationMacro? = { null },
+        onDone: ((Boolean) -> Unit)? = null
     ) {
         val key = macro.id.ifBlank { macro.token }
         val now = System.currentTimeMillis()
@@ -108,7 +111,7 @@ object MacroRuntime {
             var cancelled = false
             try {
                 ok = withTimeoutOrNull(MAX_TOTAL_MS) {
-                    execute(context, macro, origin, host)
+                    execute(resolveMacro, macro, origin, host)
                 } ?: false
             } catch (cancel: CancellationException) {
                 cancelled = true
@@ -135,7 +138,7 @@ object MacroRuntime {
         macro.name.ifBlank { "!${macro.token}" }
 
     private suspend fun execute(
-        context: Context,
+        resolveMacro: (String) -> AutomationMacro?,
         macro: AutomationMacro,
         origin: SceneApplySource,
         host: MacroHost
@@ -156,7 +159,7 @@ object MacroRuntime {
                 MacroActionKind.NAVIGATE_PAGE -> host.navigateMacroPage(step.number)
                 MacroActionKind.NAVIGATE_WIDGET -> host.navigateMacroWidget(step.target)
                 MacroActionKind.OPEN_FOLDER -> host.openMacroFolder(step.target)
-                MacroActionKind.RUN_MACRO -> runNested(context, host, step.target, origin)
+                MacroActionKind.RUN_MACRO -> runNested(resolveMacro, host, step.target, origin)
                 MacroActionKind.WAIT -> {
                     val seconds = (step.number ?: 0).coerceIn(0, MAX_WAIT_SECONDS)
                     if (seconds > 0) delay(seconds * 1_000L)
@@ -176,16 +179,14 @@ object MacroRuntime {
         }
 
     private suspend fun runNested(
-        context: Context,
+        resolveMacro: (String) -> AutomationMacro?,
         host: MacroHost,
         target: String,
         origin: SceneApplySource
     ): Boolean {
-        val macro = AutomationMacros.list(context).firstOrNull {
-            it.id == target || it.token.equals(target.removePrefix("!"), ignoreCase = true)
-        } ?: return false
+        val macro = resolveMacro(target) ?: return false
         val deferred = CompletableDeferred<Boolean>()
-        run(context, macro, origin, host) { deferred.complete(it) }
+        runMacro(macro, origin, host, resolveMacro) { deferred.complete(it) }
         return deferred.await()
     }
 

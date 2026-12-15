@@ -9,6 +9,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 // Persistent automation configuration and local runtime state.
 //
@@ -104,10 +106,14 @@ object AutomationStore {
         runCatching {
             val partial = File(file.parentFile, "$BASELINE_FILE.part")
             partial.writeText(raw)
-            if (!partial.renameTo(file)) {
-                file.writeText(raw)
-                partial.delete()
-            }
+            runCatching {
+                Files.move(
+                    partial.toPath(), file.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING
+                )
+            }.recoverCatching {
+                Files.move(partial.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }.getOrThrow()
         }
     }
 
@@ -135,14 +141,9 @@ object AutomationStore {
         val version = root["version"]?.jsonPrimitive?.intOrNull ?: BACKUP_VERSION
         if (version !in 1..BACKUP_VERSION) return null
         val decoded = runCatching { json.decodeFromString(Backup.serializer(), raw) }.getOrNull() ?: return null
-        return migrate(decoded, version)
-    }
-
-    private fun migrate(backup: Backup, fromVersion: Int): Backup {
-        var current = backup.copy(version = BACKUP_VERSION)
-        // Future migrations step fromVersion -> BACKUP_VERSION here.
-        if (fromVersion < 1) return backup.copy(version = 1)
-        return current
+        // Version 1 is the current schema; future versions step old data
+        // forward here before returning a current Backup.
+        return decoded.copy(version = BACKUP_VERSION)
     }
 
     // False for unreadable or newer input (leave current configuration alone).

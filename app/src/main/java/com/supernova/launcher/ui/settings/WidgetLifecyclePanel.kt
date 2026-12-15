@@ -160,7 +160,7 @@ object WidgetLifecyclePanel {
                         val stacked = order.size > 1
                         val provider = order.firstOrNull()?.provider ?: item.widgetProvider
                         val detail = if (missing > 0) {
-                            context.getString(R.string.widget_lifecycle_missing_provider, missing, ids.size)
+                            context.getString(R.string.widget_lifecycle_missing_widget, missing, ids.size)
                         } else {
                             providerLabel(provider, ids.firstOrNull())
                         }
@@ -183,7 +183,7 @@ object WidgetLifecyclePanel {
                     detail = if (ok) context.getString(
                         R.string.widget_lifecycle_popup_detail,
                         popupLabel
-                    ) else context.getString(R.string.widget_lifecycle_missing_provider, 1, 1),
+                    ) else context.getString(R.string.widget_lifecycle_missing_widget, 1, 1),
                     value = context.getString(R.string.widget_kind_popup),
                     ok = ok
                 )
@@ -208,7 +208,7 @@ object WidgetLifecyclePanel {
             entries += Entry(
                 title = context.getString(R.string.widget_kind_search_bar),
                 detail = if (ok) providerLabel(null, searchBarWidgetId)
-                else context.getString(R.string.widget_lifecycle_missing_provider, 1, 1),
+                else context.getString(R.string.widget_lifecycle_missing_widget, 1, 1),
                 value = context.getString(R.string.widget_kind_search_bar),
                 ok = ok
             )

@@ -52,7 +52,11 @@ object ContextualDockSettings {
     private data class PairedDevice(val name: String, val address: String)
 
     // Full Contexts page (peer of Scenes).
-    fun items(context: Context, viewModel: LauncherViewModel): List<SettingItem> {
+    fun items(
+        context: Context,
+        viewModel: LauncherViewModel,
+        actions: SettingsCatalogue.Actions = SettingsCatalogue.Actions()
+    ): List<SettingItem> {
         val rules = ContextualDockStore.rules(context)
         val conflicts = SetupConflicts.contexts(rules)
         val dockPages = viewModel.state.value.prefs.dockPages.coerceAtLeast(1)
@@ -78,7 +82,7 @@ object ContextualDockSettings {
                 SettingItem.Row(
                     R.string.guides_context_entry,
                     subtitle = { context.getString(R.string.guides_context_entry_subtitle) },
-                    onClick = { AutomationGuides.showContextWizard(context, viewModel) },
+                    onClick = { AutomationGuides.showContextWizard(context, viewModel, actions = actions) },
                     look = SettingItem.RowLook(icon = R.drawable.ic_settings_labs)
                 )
             )
@@ -532,7 +536,7 @@ object ContextualDockSettings {
             .setTitle(R.string.contextual_dock_edit_title)
             .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
             .setNeutralButton(R.string.contextual_dock_delete) { _, _ ->
-                deleteRule(context, rule.id)
+                confirmDeleteRule(context, rule.id)
             }
             .setPositiveButton(R.string.ok, null)
             .show()
@@ -614,10 +618,15 @@ object ContextualDockSettings {
         val finish: (ContextCondition) -> Unit = { cond ->
             askPermission(context, cond.trigger) { then(cond) }
         }
+        val timeSeed = if (trigger == ContextTrigger.TIME_WINDOW && keep == null) {
+            draft.copy(fromMinute = 9 * 60, toMinute = 17 * 60)
+        } else {
+            draft
+        }
         when (trigger) {
             ContextTrigger.AUDIO_DEVICE -> pickDevice(context, draft, finish)
             ContextTrigger.CALENDAR_KEYWORD -> askKeyword(context, draft, finish)
-            ContextTrigger.TIME_WINDOW -> askDays(context, draft, finish)
+            ContextTrigger.TIME_WINDOW -> askDays(context, timeSeed, finish)
             ContextTrigger.HOURLY_USAGE -> askLaunchThreshold(context, draft, finish)
             ContextTrigger.CHARGING_FAST, ContextTrigger.CHARGING_SLOW -> warnWatts(context) {
                 finish(draft)
@@ -878,8 +887,9 @@ object ContextualDockSettings {
     // From, then Until. The same time for both means all day.
     private fun askTimes(context: Context, draft: ContextCondition, then: (ContextCondition) -> Unit) {
         val is24 = DateFormat.is24HourFormat(context)
-        val fromMinute = if (draft.fromMinute == 0 && draft.toMinute == 0) 9 * 60 else draft.fromMinute
-        val untilMinute = if (draft.fromMinute == 0 && draft.toMinute == 0) 17 * 60 else draft.toMinute
+        // Keep 00:00–00:00 as all day; new windows were seeded to 09:00–17:00.
+        val fromMinute = draft.fromMinute
+        val untilMinute = draft.toMinute
         TimePickerDialog(
             context,
             { _, hour, minute ->
@@ -961,6 +971,15 @@ object ContextualDockSettings {
         if (name.isNotEmpty() && next.count { it.name.trim().equals(name, ignoreCase = true) } > 1) {
             Toast.makeText(context, R.string.contexts_name_duplicate, Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun confirmDeleteRule(context: Context, id: String) {
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.context_delete_confirm_title)
+            .setMessage(R.string.context_delete_confirm_message)
+            .setPositiveButton(R.string.contextual_dock_delete) { _, _ -> deleteRule(context, id) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun deleteRule(context: Context, id: String) {

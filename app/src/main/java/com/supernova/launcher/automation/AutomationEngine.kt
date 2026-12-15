@@ -503,7 +503,10 @@ object AutomationEngine {
 
         val candidates = examined.filter { it.qualified }
         val winner = candidates.sortedWith(SCENE_ORDER).firstOrNull()
-        val manualKey = if (previous.manualOverride) baselineId ?: BASELINE_KEY else null
+        // A deleted manual baseline cannot keep the override stuck on an
+        // empty scene: drop the override and resume automatic arbitration.
+        val overrideActive = previous.manualOverride && baselineId != null
+        val manualKey = if (overrideActive) baselineId else null
         var effectiveKey = manualKey ?: winner?.rule?.id ?: baselineId ?: BASELINE_KEY
         var heldByMin: String? = null
         if (manualKey == null && previous.effectiveSceneKey != BASELINE_KEY &&
@@ -579,7 +582,7 @@ object AutomationEngine {
         val decision = SceneDecision(
             effectiveKey = effectiveKey,
             automaticWinnerId = winner?.rule?.id,
-            manualOverride = previous.manualOverride,
+            manualOverride = overrideActive,
             manualBaselineSceneId = baselineId,
             scenes = statuses,
             nextEvaluationMs = nextEvaluation,
@@ -589,6 +592,7 @@ object AutomationEngine {
             hysteresis = cleanHysteresis,
             scenes = sceneStates.filterKeys { id -> rules.any { it.id == id } },
             manualBaselineSceneId = baselineId,
+            manualOverride = overrideActive,
             effectiveSceneKey = effectiveKey,
             effectiveSinceMs = effectiveSince
         )

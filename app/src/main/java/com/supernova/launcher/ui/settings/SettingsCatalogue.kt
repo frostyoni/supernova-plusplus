@@ -2762,11 +2762,11 @@ object SettingsCatalogue {
         ),
         SettingsSection(
             R.string.settings_section_scenes,
-            SceneSettings.items(context, viewModel)
+            SceneSettings.items(context, viewModel, actions)
         ),
         SettingsSection(
             R.string.settings_section_contexts,
-            ContextualDockSettings.items(context, viewModel)
+            ContextualDockSettings.items(context, viewModel, actions)
         ),
         SettingsSection(
             R.string.settings_section_automation,

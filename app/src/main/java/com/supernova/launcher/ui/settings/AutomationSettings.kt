@@ -26,6 +26,8 @@ import com.supernova.launcher.automation.AutomationStore
 import com.supernova.launcher.automation.HysteresisDefaults
 import com.supernova.launcher.automation.HysteresisDelays
 import com.supernova.launcher.automation.PerformanceHistory
+import com.supernova.launcher.data.ContextCondition
+import com.supernova.launcher.data.ContextTrigger
 import com.supernova.launcher.data.ContextualDockStore
 import com.supernova.launcher.data.SetupConflicts
 import com.supernova.launcher.ui.DialogField
@@ -52,7 +54,7 @@ object AutomationSettings {
             SettingItem.Row(
                 R.string.guides_hub_title,
                 subtitle = { context.getString(R.string.guides_hub_subtitle) },
-                onClick = { AutomationGuides.showHub(context, viewModel, actions.refreshSettings) },
+                onClick = { AutomationGuides.showHub(context, viewModel, actions.refreshSettings, actions) },
                 look = SettingItem.RowLook(icon = R.drawable.ic_settings_labs)
             ).describedBy(R.string.guides_hub_subtitle)
         )
@@ -143,8 +145,8 @@ object AutomationSettings {
         add(
             SettingItem.Row(
                 R.string.automation_permission_health,
-                subtitle = { permissionSummary(context) },
-                onClick = { showPermissionHealth(context, actions) },
+                subtitle = { permissionSummary(context, viewModel) },
+                onClick = { showPermissionHealth(context, viewModel, actions) },
                 look = SettingItem.RowLook(icon = R.drawable.ic_settings_permissions)
             )
         )
@@ -177,7 +179,7 @@ object AutomationSettings {
         )
     }
 
-    private fun manualOverrideAction(
+    internal fun manualOverrideAction(
         context: Context,
         viewModel: LauncherViewModel,
         actions: SettingsCatalogue.Actions
@@ -244,6 +246,7 @@ object AutomationSettings {
         val sheet = AutomationUi.sheet(context, R.string.automation_history)
         fun rebuild() {
             sheet.clear()
+            sheet.clearButtons()
             val all = AutomationHistory.events(context)
             sheet.setSubtitle(
                 if (all.isEmpty()) context.getString(R.string.automation_history_empty)
@@ -257,27 +260,27 @@ object AutomationSettings {
                 events.forEach { event -> addHistoryRow(sheet, context, event) }
                 sheet.note(context.getString(R.string.automation_history_retention))
             }
+            if (events.isNotEmpty()) {
+                sheet.secondaryButton(R.string.automation_history_clear) {
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle(R.string.automation_clear_history_title)
+                        .setMessage(R.string.automation_clear_history_confirm)
+                        .setPositiveButton(R.string.automation_history_clear) { _, _ ->
+                            AutomationHistory.clear(context)
+                            actions.refreshSettings()
+                            Toast.makeText(context, R.string.automation_history_cleared, Toast.LENGTH_SHORT).show()
+                            rebuild()
+                        }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                }
+                sheet.primaryButton(R.string.automation_history_export) { exportHistory(context) }
+            } else {
+                sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
+            }
             sheet.refit()
         }
         rebuild()
-        sheet.secondaryButton(R.string.automation_history_clear) {
-            MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.automation_clear_history_title)
-                .setMessage(R.string.automation_clear_history_confirm)
-                .setPositiveButton(R.string.automation_history_clear) { _, _ ->
-                    AutomationHistory.clear(context)
-                    actions.refreshSettings()
-                    Toast.makeText(context, R.string.automation_history_cleared, Toast.LENGTH_SHORT).show()
-                    rebuild()
-                }
-                .setNegativeButton(R.string.cancel, null)
-                .show()
-        }
-        if (AutomationHistory.events(context).isNotEmpty()) {
-            sheet.primaryButton(R.string.automation_history_export) { exportHistory(context) }
-        } else {
-            sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
-        }
         sheet.show()
     }
 
@@ -320,7 +323,7 @@ object AutomationSettings {
         val chooser = Intent.createChooser(send, context.getString(R.string.automation_history_export))
         if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(chooser) }
-            .onFailure { Toast.makeText(context, R.string.automation_history_empty, Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(context, R.string.automation_history_export_failed, Toast.LENGTH_SHORT).show() }
     }
 
     private fun eventTypeLabel(context: Context, type: AutomationEventType): String = context.getString(
@@ -474,38 +477,85 @@ object AutomationSettings {
 
     // Permissions that actually gate automation conditions. Contacts,
     // accessibility, device admin and notification posting belong to other
-    // launcher features and live in a separate section below.
+    // launcher features and are reachable from Settings → Permissions.
     private fun automationPermissions(): List<LabsPermission> = listOf(
         LabsPermission.NEARBY_DEVICES,
         LabsPermission.CALENDAR,
         LabsPermission.NOTIFICATIONS
     ).filter { it.applies }
 
-    private fun permissionSummary(context: Context): String {
-        val missing = automationPermissions().count { !it.granted(context) }
-        return if (missing == 0) context.getString(R.string.automation_permission_all_good)
-        else context.resources.getQuantityString(R.plurals.automation_permission_missing, missing, missing)
+    private fun requiredAutomationPermissions(
+        context: Context,
+        viewModel: LauncherViewModel
+    ): Set<LabsPermission> {
+        fun permissionFor(condition: ContextCondition): LabsPermission? = when (condition.trigger) {
+            ContextTrigger.AUDIO_DEVICE -> LabsPermission.NEARBY_DEVICES
+            ContextTrigger.CALENDAR_KEYWORD -> LabsPermission.CALENDAR
+            ContextTrigger.MEDIA_PLAYING -> LabsPermission.NOTIFICATIONS
+            else -> null
+        }
+        val needed = mutableSetOf<LabsPermission>()
+        viewModel.scenes.value.forEach { scene ->
+            if (!scene.calendarKeyword.isNullOrBlank()) needed += LabsPermission.CALENDAR
+            (scene.conditions + scene.deactivateOn).forEach { condition ->
+                permissionFor(condition)?.let(needed::add)
+            }
+        }
+        ContextualDockStore.rules(context).forEach { rule ->
+            rule.allConditions().forEach { condition ->
+                permissionFor(condition)?.let(needed::add)
+            }
+        }
+        return needed.filterTo(mutableSetOf()) { it.applies }
     }
 
-    private fun showPermissionHealth(context: Context, actions: SettingsCatalogue.Actions) {
+    private fun permissionSummary(context: Context, viewModel: LauncherViewModel): String {
+        val required = requiredAutomationPermissions(context, viewModel)
+        val missing = required.count { !it.granted(context) }
+        return when {
+            missing > 0 -> context.resources.getQuantityString(
+                R.plurals.automation_permission_missing, missing, missing
+            )
+            required.isEmpty() -> context.getString(R.string.automation_permission_none_needed)
+            else -> context.getString(R.string.automation_permission_all_good)
+        }
+    }
+
+    private fun showPermissionHealth(
+        context: Context,
+        viewModel: LauncherViewModel,
+        actions: SettingsCatalogue.Actions
+    ) {
+        val required = requiredAutomationPermissions(context, viewModel)
         val sheet = AutomationUi.sheet(
             context,
             R.string.automation_permission_health,
-            permissionSummary(context)
+            permissionSummary(context, viewModel)
         )
-        val relevant = automationPermissions()
-        val other = LabsPermission.entries.filter { it.applies && it !in relevant }
         sheet.section(R.string.automation_permission_section_automation)
         sheet.note(context.getString(R.string.automation_permission_why))
-        relevant.sortedBy { it.granted(context) }.forEach { permission ->
-            addPermissionRow(sheet, context, permission, actions)
-        }
-        if (other.isNotEmpty()) {
-            sheet.section(R.string.automation_permission_section_other)
-            other.forEach { permission ->
-                addPermissionRow(sheet, context, permission, actions)
+        automationPermissions().sortedWith(
+            compareBy<LabsPermission> {
+                when {
+                    !it.granted(context) && it in required -> 0
+                    it in required -> 1
+                    !it.granted(context) -> 2
+                    else -> 3
+                }
             }
+        ).forEach { permission ->
+            addPermissionRow(sheet, context, permission, required.contains(permission), actions)
         }
+        sheet.row(
+            title = context.getString(R.string.automation_permission_other_row),
+            subtitle = context.getString(R.string.automation_permission_other_row_subtitle),
+            icon = R.drawable.ic_settings_permissions,
+            iconColor = AutomationUi.mutedColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                actions.openSection(R.string.permissions)
+            }
+        )
         sheet.note(context.getString(R.string.automation_permission_health_note))
         sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
         sheet.show()
@@ -515,23 +565,62 @@ object AutomationSettings {
         sheet: AutomationUi.Sheet,
         context: Context,
         permission: LabsPermission,
+        required: Boolean,
         actions: SettingsCatalogue.Actions
     ) {
         val granted = permission.granted(context)
+        val missingRequired = !granted && required
+        val valueRes = when {
+            granted -> R.string.automation_permission_granted
+            required -> R.string.automation_permission_needed
+            else -> R.string.automation_permission_optional
+        }
+        val valueColor = when {
+            granted -> AutomationUi.okColor(context)
+            missingRequired -> AutomationUi.warnColor(context)
+            else -> AutomationUi.mutedColor(context)
+        }
         sheet.row(
             title = context.getString(permission.title),
-            subtitle = permission.status(context),
-            icon = if (granted) R.drawable.ic_check else R.drawable.ic_settings_warn,
-            iconColor = if (granted) AutomationUi.okColor(context) else AutomationUi.warnColor(context),
-            value = context.getString(
-                if (granted) R.string.automation_permission_granted else R.string.automation_permission_needed
-            ),
-            valueColor = if (granted) AutomationUi.okColor(context) else AutomationUi.warnColor(context),
+            subtitle = automationPermissionStatus(context, permission),
+            icon = when {
+                granted -> R.drawable.ic_check
+                missingRequired -> R.drawable.ic_settings_warn
+                else -> R.drawable.ic_menu_info
+            },
+            iconColor = when {
+                granted -> AutomationUi.okColor(context)
+                missingRequired -> AutomationUi.warnColor(context)
+                else -> AutomationUi.mutedColor(context)
+            },
+            value = context.getString(valueRes),
+            valueColor = valueColor,
             onClick = {
                 sheet.dialog.dismiss()
                 actions.managePermission(permission)
                 actions.refreshSettings()
             }
         )
+    }
+
+    // Permission rows speak about what the permission does for automation,
+    // not the unrelated feed/badge copy from the general Permissions page.
+    private fun automationPermissionStatus(context: Context, permission: LabsPermission): String {
+        val granted = permission.granted(context)
+        val state = when {
+            permission.runtime.isEmpty() ->
+                context.getString(if (granted) R.string.permission_on else R.string.permission_off)
+            granted -> context.getString(R.string.permission_allowed)
+            else -> context.getString(R.string.permission_not_allowed)
+        }
+        val use = context.getString(
+            when (permission) {
+                LabsPermission.NEARBY_DEVICES -> R.string.automation_permission_use_nearby
+                LabsPermission.CALENDAR -> R.string.automation_permission_use_calendar
+                LabsPermission.NOTIFICATIONS -> R.string.automation_permission_use_notifications
+                else -> permission.use
+            }
+        )
+        return context.getString(R.string.permission_status_line, state, use)
     }
 }

@@ -9,7 +9,10 @@ import android.app.TimePickerDialog
 import android.content.Context
 import android.text.format.DateFormat
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.AppFormat
 import com.supernova.launcher.R
@@ -26,6 +29,7 @@ import com.supernova.launcher.data.ItemType
 import com.supernova.launcher.data.Scene
 import com.supernova.launcher.ui.DialogField
 import com.supernova.launcher.ui.LauncherViewModel
+import com.supernova.launcher.ui.dp
 import java.util.Calendar
 import java.util.UUID
 
@@ -34,7 +38,12 @@ import java.util.UUID
 // use; power users can keep editing everything there afterwards.
 object AutomationGuides {
 
-    fun showHub(context: Context, viewModel: LauncherViewModel, onChanged: () -> Unit = {}) {
+    fun showHub(
+        context: Context,
+        viewModel: LauncherViewModel,
+        onChanged: () -> Unit = {},
+        actions: SettingsCatalogue.Actions? = null
+    ) {
         val sheet = AutomationUi.sheet(
             context,
             R.string.guides_title,
@@ -58,7 +67,7 @@ object AutomationGuides {
             iconColor = AutomationUi.mutedColor(context),
             onClick = {
                 sheet.dialog.dismiss()
-                showContextWizard(context, viewModel, onChanged)
+                showContextWizard(context, viewModel, onChanged, actions)
             }
         )
         sheet.row(
@@ -208,6 +217,7 @@ object AutomationGuides {
                 sheet.note(context.getString(R.string.guides_scene_manual_note))
             } else {
                 sheet.note(context.getString(R.string.guides_scene_override_note))
+                sheet.note(context.getString(R.string.guides_background_note_short))
             }
             sheet.secondaryButton(R.string.guides_add_another) {
                 sheet.dialog.dismiss()
@@ -360,14 +370,16 @@ object AutomationGuides {
     fun showContextWizard(
         context: Context,
         viewModel: LauncherViewModel,
-        onChanged: () -> Unit = {}
+        onChanged: () -> Unit = {},
+        actions: SettingsCatalogue.Actions? = null
     ) {
         val sheet = AutomationUi.sheet(context, R.string.guides_context_title)
         var chosenCondition: ContextCondition? = null
         var chosenPage: Int? = null
         var renderTrigger: () -> Unit = {}
         var renderPage: () -> Unit = {}
-        var renderDone: (String, ContextCondition, Int) -> Unit = { _, _, _ -> }
+        var renderSwitch: () -> Unit = {}
+        var renderDone: (String, ContextCondition, Int, Boolean) -> Unit = { _, _, _, _ -> }
 
         fun pickWindowStart() {
             pickTime(context, 9 * 60) { from ->
@@ -392,7 +404,7 @@ object AutomationGuides {
             renderPage()
         }
 
-        fun askName(condition: ContextCondition, page: Int) {
+        fun askName(condition: ContextCondition, page: Int, autoTurn: Boolean) {
             val taken = ContextualDockStore.rules(context).map { it.name.trim().lowercase() }.toSet()
             askText(
                 context = context,
@@ -414,13 +426,13 @@ object AutomationGuides {
                 ).withConditions(listOf(condition))
                 ContextualDockStore.saveRules(context, ContextualDockStore.rules(context) + rule)
                 ContextualDockStore.setEnabled(context, true)
-                ContextualDockStore.setAutoTurn(context, true)
+                ContextualDockStore.setAutoTurn(context, autoTurn)
                 onChanged()
-                renderDone(name, condition, page)
+                renderDone(name, condition, page, autoTurn)
             }
         }
 
-        renderDone = { name, condition, page ->
+        renderDone = { name, condition, page, autoTurn ->
             sheet.clear()
             sheet.clearButtons()
             sheet.setTitle(context.getString(R.string.guides_context_done_title))
@@ -438,10 +450,16 @@ object AutomationGuides {
                 valueColor = AutomationUi.okColor(context),
                 end = null
             )
-            sheet.note(context.getString(R.string.guides_context_auto_turn_note))
+            sheet.note(
+                context.getString(
+                    if (autoTurn) R.string.guides_context_auto_turn_note
+                    else R.string.guides_context_hint_note
+                )
+            )
+            sheet.note(context.getString(R.string.guides_background_note_short))
             sheet.secondaryButton(R.string.guides_add_another) {
                 sheet.dialog.dismiss()
-                showContextWizard(context, viewModel, onChanged)
+                showContextWizard(context, viewModel, onChanged, actions)
             }
             sheet.primaryButton(R.string.guides_done) { sheet.dialog.dismiss() }
             sheet.refit()
@@ -466,14 +484,46 @@ object AutomationGuides {
                     iconColor = AutomationUi.mutedColor(context),
                     onClick = {
                         chosenPage = page
-                        askName(condition, page)
+                        renderSwitch()
                     }
                 )
             }
             if (pages <= 1) {
                 sheet.note(context.getString(R.string.guides_context_one_page_note))
+                if (actions != null) {
+                    sheet.addRowButton(context.getString(R.string.guides_context_open_dock_settings)) {
+                        sheet.dialog.dismiss()
+                        actions.openSection(R.string.settings_section_dock)
+                    }
+                }
             }
             sheet.secondaryButton(R.string.back) { renderTrigger() }
+            sheet.primaryButton(R.string.cancel) { sheet.dialog.dismiss() }
+            sheet.refit()
+        }
+
+        renderSwitch = sw@ {
+            val condition = chosenCondition ?: return@sw
+            val page = chosenPage ?: return@sw
+            sheet.clear()
+            sheet.clearButtons()
+            sheet.setTitle(context.getString(R.string.guides_context_switch_title))
+            sheet.setSubtitle(context.getString(R.string.guides_context_switch_step))
+            sheet.row(
+                title = context.getString(R.string.guides_context_switch_auto),
+                subtitle = context.getString(R.string.guides_context_switch_auto_subtitle),
+                icon = R.drawable.ic_check,
+                iconColor = AutomationUi.okColor(context),
+                onClick = { askName(condition, page, autoTurn = true) }
+            )
+            sheet.row(
+                title = context.getString(R.string.guides_context_switch_manual),
+                subtitle = context.getString(R.string.guides_context_switch_manual_subtitle),
+                icon = R.drawable.ic_menu_info,
+                iconColor = AutomationUi.mutedColor(context),
+                onClick = { askName(condition, page, autoTurn = false) }
+            )
+            sheet.secondaryButton(R.string.back) { renderPage() }
             sheet.primaryButton(R.string.cancel) { sheet.dialog.dismiss() }
             sheet.refit()
         }
@@ -558,17 +608,9 @@ object AutomationGuides {
         var renderDone: (AutomationMacro) -> Unit = { _ -> }
 
         fun openNameDialog() {
-            askText(
-                context = context,
-                titleRes = R.string.guides_macro_name_title,
-                messageRes = R.string.guides_macro_name_message,
-                hintRes = R.string.guides_macro_name_hint,
-                initial = displayName,
-                blankRes = R.string.guides_macro_name_required
-            ) { name ->
-                displayName = name.trim()
-                val taken = AutomationMacros.list(context).map { it.token }.toSet()
-                token = AutomationMacros.uniqueToken(displayName, taken)
+            askMacroName(context, displayName, token) { name, chosenToken ->
+                displayName = name
+                token = chosenToken
                 renderAction()
             }
         }
@@ -584,6 +626,19 @@ object AutomationGuides {
             AutomationMacros.save(context, AutomationMacros.list(context) + macro)
             onChanged()
             renderDone(macro)
+        }
+
+        fun cancelWizard() {
+            if (steps.isEmpty()) {
+                sheet.dialog.dismiss()
+                return
+            }
+            MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.guides_macro_discard_title)
+                .setMessage(R.string.guides_macro_discard_message)
+                .setPositiveButton(R.string.guides_macro_discard) { _, _ -> sheet.dialog.dismiss() }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
         }
 
         renderDone = { macro ->
@@ -659,7 +714,10 @@ object AutomationGuides {
 
         fun pickApp() {
             val apps = viewModel.visibleApps()
-            if (apps.isEmpty()) return
+            if (apps.isEmpty()) {
+                Toast.makeText(context, R.string.guides_no_apps, Toast.LENGTH_SHORT).show()
+                return
+            }
             pickList(context, R.string.macro_target_app, apps.map { it.label }) { which ->
                 val app = apps[which]
                 addStep(
@@ -740,7 +798,7 @@ object AutomationGuides {
             sheet.secondaryButton(R.string.back) {
                 if (steps.isEmpty()) openNameDialog() else renderBuilder()
             }
-            sheet.primaryButton(R.string.cancel) { sheet.dialog.dismiss() }
+            sheet.primaryButton(R.string.cancel) { cancelWizard() }
             sheet.refit()
         }
 
@@ -823,6 +881,70 @@ object AutomationGuides {
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    // Shortcut name dialog with a live, editable !token so the user can see
+    // and change the command they will type in search.
+    private fun askMacroName(
+        context: Context,
+        initialName: String,
+        initialToken: String,
+        onValid: (String, String) -> Unit
+    ) {
+        val taken = AutomationMacros.list(context).map { it.token.lowercase() }.toSet()
+        val name = EditText(context).apply {
+            setSingleLine()
+            setText(initialName)
+            hint = context.getString(R.string.guides_macro_name_hint)
+        }
+        val token = EditText(context).apply {
+            setSingleLine()
+            setText(initialToken)
+            hint = context.getString(R.string.guides_macro_token_hint)
+        }
+        var tokenEdited = initialToken.isNotBlank()
+        name.doAfterTextChanged { text ->
+            if (!tokenEdited) token.setText(AutomationMacros.uniqueToken(text?.toString().orEmpty(), taken))
+        }
+        token.doAfterTextChanged {
+            if (token.hasFocus()) tokenEdited = true
+        }
+        val help = TextView(context).apply {
+            setText(R.string.guides_macro_name_message)
+            textSize = 12f
+            setPadding(context.dp(24), context.dp(6), context.dp(24), 0)
+        }
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(DialogField.wrap(name))
+            addView(DialogField.wrap(token))
+            addView(help)
+        }
+        val dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.guides_macro_name_title)
+            .setView(column)
+            .setPositiveButton(R.string.save, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val typedName = name.text?.toString().orEmpty().trim()
+                val typedToken = token.text?.toString().orEmpty().trim().removePrefix("!").lowercase()
+                when {
+                    typedName.isEmpty() ->
+                        Toast.makeText(context, R.string.guides_macro_name_required, Toast.LENGTH_SHORT).show()
+                    !AutomationMacros.tokenIsValid(typedToken) ->
+                        Toast.makeText(context, R.string.macro_token_invalid, Toast.LENGTH_SHORT).show()
+                    typedToken in taken ->
+                        Toast.makeText(context, R.string.macro_token_duplicate, Toast.LENGTH_SHORT).show()
+                    else -> {
+                        dialog.dismiss()
+                        onValid(typedName, typedToken)
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun askText(

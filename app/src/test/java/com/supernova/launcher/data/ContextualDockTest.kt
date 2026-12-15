@@ -206,6 +206,22 @@ class ContextualDockTest {
     }
 
     @Test
+    fun dockBackupRoundTripsAndRejectsFutureVersions() {
+        val backup = ContextualDockBackup(
+            enabled = true,
+            autoTurn = true,
+            rules = listOf(rule("h", ContextTrigger.AUDIO_DEVICE, deviceAddress = "AA:BB", deviceName = "Buds"))
+        )
+        val raw = ContextRules.encodeBackup(backup)
+        assertEquals(backup, ContextRules.parseBackup(raw))
+        val future = """{"version":2,"enabled":true,"rules":[]}"""
+        assertNull(ContextRules.parseBackup(future))
+        val legacyNoVersion = """{"enabled":true,"autoTurn":false,"rules":[]}"""
+        assertEquals(true, ContextRules.parseBackup(legacyNoVersion)?.enabled)
+        assertEquals(ContextRules.BACKUP_VERSION, ContextRules.parseBackup(legacyNoVersion)?.version)
+    }
+
+    @Test
     fun brokenStorageReadsAsNoRules() {
         assertEquals(emptyList<ContextRule>(), ContextRules.parse("{not json"))
         assertEquals(emptyList<ContextRule>(), ContextRules.parse(null))

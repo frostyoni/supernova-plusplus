@@ -18,6 +18,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.supernova.launcher.AppFormat
+import com.supernova.launcher.SupernovaApp
 import com.supernova.launcher.data.ChargingCondition
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.R
@@ -26,12 +28,37 @@ import com.supernova.launcher.data.SetupConflicts
 import com.supernova.launcher.ui.DialogField
 import com.supernova.launcher.ui.LauncherViewModel
 import com.supernova.launcher.ui.dp
+import java.util.Calendar
 
 object SceneSettings {
-    fun items(context: Context, viewModel: LauncherViewModel): List<SettingItem> {
+    fun items(
+        context: Context,
+        viewModel: LauncherViewModel,
+        actions: SettingsCatalogue.Actions = SettingsCatalogue.Actions()
+    ): List<SettingItem> {
         val scenes = viewModel.scenes.value
         val conflicts = SetupConflicts.scenes(scenes)
+        val hub = (context.applicationContext as? SupernovaApp)?.automation
         return buildList {
+            if (hub?.automationState()?.manualOverride == true) {
+                add(
+                    SettingItem.Row(
+                        R.string.scene_override_banner_title,
+                        subtitle = {
+                            val id = hub.automationState().manualBaselineSceneId
+                            val name = id?.let { sceneId ->
+                                viewModel.scenes.value.firstOrNull { it.id == sceneId }?.name ?: sceneId
+                            } ?: context.getString(R.string.automation_baseline_snapshot)
+                            context.getString(R.string.scene_override_banner_subtitle, name)
+                        },
+                        onClick = { AutomationSettings.manualOverrideAction(context, viewModel, actions) },
+                        look = SettingItem.RowLook(
+                            icon = R.drawable.ic_settings_warn,
+                            warn = true
+                        )
+                    )
+                )
+            }
             add(
                 SettingItem.Row(
                     R.string.scene_about,
@@ -67,14 +94,17 @@ object SceneSettings {
                     0,
                     titleText = scene.name,
                     subtitle = {
-                        val base = scheduleLabel(context, scene)
+                        val base = triggerSummary(context, scene)
                             ?: if (full) {
                                 context.getString(R.string.scene_full_layout)
                             } else {
                                 context.getString(R.string.scene_setting_count, scene.values.size)
                             }
-                        if (mine.isEmpty()) base
-                        else base + "\n" + context.getString(R.string.setup_conflicts_row_hint, mine.size)
+                        val shown = if (hub?.automationState()?.effectiveSceneKey == scene.id) {
+                            context.getString(R.string.scene_in_effect) + " · " + base
+                        } else base
+                        if (mine.isEmpty()) shown
+                        else shown + "\n" + context.getString(R.string.setup_conflicts_row_hint, mine.size)
                     },
                     onClick = { showSceneMenu(context, viewModel, scene) },
                     look = SettingItem.RowLook(
@@ -125,10 +155,7 @@ object SceneSettings {
         }
         item(R.string.scene_apply) { confirmApply(context, viewModel, scene) }
         item(R.string.scene_test) { startSceneTrial(context, viewModel, scene) }
-        item(R.string.scene_update) {
-            viewModel.updateScene(scene.id)
-            Toast.makeText(context, context.getString(R.string.scene_updated, scene.name), Toast.LENGTH_SHORT).show()
-        }
+        item(R.string.scene_update) { confirmUpdateScene(context, viewModel, scene) }
         item(R.string.scene_duplicate) { duplicateScene(context, viewModel, scene) }
         item(R.string.scene_rename) { renameScene(context, viewModel, scene) }
         item(R.string.scene_schedule) { scheduleScene(context, viewModel, scene) }
@@ -214,7 +241,7 @@ object SceneSettings {
                 parts += context.getString(R.string.scene_carries_theme, theme.name)
             }
         }
-        scheduleLabel(context, scene)?.let { parts += it }
+        triggerSummary(context, scene)?.let { parts += it }
         return parts.joinToString("\n")
     }
 
@@ -336,6 +363,18 @@ object SceneSettings {
             .show()
     }
 
+    private fun confirmUpdateScene(context: Context, viewModel: LauncherViewModel, scene: Scene) {
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.scene_update_confirm_title)
+            .setMessage(context.getString(R.string.scene_update_confirm_message, scene.name))
+            .setPositiveButton(R.string.scene_update) { _, _ ->
+                viewModel.updateScene(scene.id)
+                Toast.makeText(context, context.getString(R.string.scene_updated, scene.name), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun scheduleScene(context: Context, viewModel: LauncherViewModel, scene: Scene) {
         val minute = scene.triggerMinute
         TimePickerDialog(
@@ -347,26 +386,30 @@ object SceneSettings {
         ).show()
     }
 
+    private fun weekdayShortNames(context: Context): List<String> = (1..7).map { iso ->
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, iso - 1)
+        }
+        AppFormat.date(context, cal.timeInMillis, AppFormat.WEEKDAY)
+    }
+
     private fun chooseDays(
         context: Context,
         viewModel: LauncherViewModel,
         scene: Scene,
         minute: Int
     ) {
-        val labels = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        val labels = weekdayShortNames(context).toTypedArray()
         val chosen = BooleanArray(7) { scene.days.isEmpty() || (it + 1) in scene.days }
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.scene_days)
             .setMultiChoiceItems(labels, chosen) { _, which, checked -> chosen[which] = checked }
-            .setPositiveButton(R.string.save) { _, _ ->
-                val days = chosen.indices.filter { chosen[it] }.map { it + 1 }.toSet()
-                save(
-                    viewModel,
-                    viewModel.scenes.value.map {
-                        if (it.id == scene.id) it.copy(triggerMinute = minute, days = days) else it
-                    }
-                )
-            }
+            .setPositiveButton(R.string.save, null)
             .setNeutralButton(R.string.scene_schedule_off) { _, _ ->
                 save(
                     viewModel,
@@ -376,19 +419,44 @@ object SceneSettings {
                 )
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val selected = chosen.indices.filter { chosen[it] }.map { it + 1 }.toSet()
+                if (selected.isEmpty()) {
+                    Toast.makeText(context, R.string.scene_days_required, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val days = if (selected.size == 7) emptySet() else selected
+                dialog.dismiss()
+                save(
+                    viewModel,
+                    viewModel.scenes.value.map {
+                        if (it.id == scene.id) it.copy(triggerMinute = minute, days = days) else it
+                    }
+                )
+            }
+        }
+        dialog.show()
     }
 
-    private fun scheduleLabel(context: Context, scene: Scene): String? {
+    private fun triggerSummary(context: Context, scene: Scene): String? {
         val parts = mutableListOf<String>()
         scene.triggerMinute?.let { minute ->
-            val time = String.format(java.util.Locale.ROOT, "%02d:%02d", minute / 60, minute % 60)
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, minute / 60)
+                set(Calendar.MINUTE, minute % 60)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val time = AppFormat.time(context, cal.timeInMillis)
             parts += if (scene.days.isEmpty() || scene.days.size == 7) {
                 context.getString(R.string.scene_schedule_daily, time)
             } else {
-                val names = listOf("M", "T", "W", "T", "F", "S", "S")
-                val days = scene.days.filter { it in 1..7 }.sorted().joinToString("") { names[it - 1] }
-                context.getString(R.string.scene_schedule_value, days, time)
+                val names = weekdayShortNames(context)
+                val initials = scene.days.filter { it in 1..7 }.sorted()
+                    .joinToString("") { names[it - 1].take(1) }
+                context.getString(R.string.scene_schedule_value, initials, time)
             }
         }
         scene.charging?.let {
@@ -402,6 +470,19 @@ object SceneSettings {
         }
         scene.calendarKeyword?.takeIf { it.isNotBlank() }?.let {
             parts += context.getString(R.string.scene_calendar_match, it)
+        }
+        if (scene.conditions.isNotEmpty()) {
+            parts += scene.conditions.joinToString(", ") {
+                ContextualDockSettings.conditionLabel(context, it)
+            }
+        }
+        if (scene.deactivateOn.isNotEmpty()) {
+            parts += context.getString(
+                R.string.scene_subtitle_ends,
+                scene.deactivateOn.joinToString(" / ") {
+                    ContextualDockSettings.conditionLabel(context, it)
+                }
+            )
         }
         return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }

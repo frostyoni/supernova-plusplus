@@ -25,7 +25,10 @@
         style="@style/SheetRowValue"
         android:background="@drawable/bg_value_pill"
         android:clickable="true"
-        android:focusable="true" />
+        android:focusable="true"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:minWidth="48dp" />
 
     <ImageView
         android:id="@+id/autoRowEnd"

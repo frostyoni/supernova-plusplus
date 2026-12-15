@@ -160,10 +160,20 @@ object MacroSettings {
                 title = context.getString(R.string.macro_delete),
                 icon = R.drawable.ic_menu_remove,
                 onClick = {
-                    AutomationMacros.save(context, AutomationMacros.list(context).filterNot { it.id == current.id })
-                    onChanged()
-                    sheet.dialog.dismiss()
-                    Toast.makeText(context, R.string.macro_deleted, Toast.LENGTH_SHORT).show()
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle(R.string.macro_delete_confirm_title)
+                        .setMessage(context.getString(R.string.macro_delete_confirm_message, AutomationGuides.macroTitle(current)))
+                        .setPositiveButton(R.string.macro_delete) { _, _ ->
+                            AutomationMacros.save(
+                                context,
+                                AutomationMacros.list(context).filterNot { it.id == current.id }
+                            )
+                            onChanged()
+                            sheet.dialog.dismiss()
+                            Toast.makeText(context, R.string.macro_deleted, Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
                 }
             )
         }
@@ -317,7 +327,10 @@ object MacroSettings {
             }
             MacroActionKind.LAUNCH_APP -> {
                 val apps = viewModel.visibleApps()
-                if (apps.isEmpty()) return
+                if (apps.isEmpty()) {
+                    Toast.makeText(context, R.string.guides_no_apps, Toast.LENGTH_SHORT).show()
+                    return
+                }
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_app)
                     .setItems(apps.map { it.label }.toTypedArray()) { _, which ->
@@ -370,23 +383,33 @@ object MacroSettings {
                     hint = context.getString(R.string.macro_page_hint, pages)
                     setSingleLine()
                 }
-                MaterialAlertDialogBuilder(context)
+                val dialog = MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_page)
                     .setView(DialogField.wrap(input))
-                    .setPositiveButton(R.string.save) { _, _ ->
-                        val n = input.text?.toString()?.toIntOrNull()
-                        if (n != null && n in 1..pages) then("", n) else Toast.makeText(
-                            context, R.string.macro_page_invalid, Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    .setPositiveButton(R.string.save, null)
                     .setNegativeButton(R.string.cancel, null)
-                    .show()
+                    .create()
+                dialog.setOnShowListener {
+                    dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                        val n = input.text?.toString()?.trim()?.toIntOrNull()
+                        if (n != null && n in 1..pages) {
+                            dialog.dismiss()
+                            then("", n)
+                        } else {
+                            Toast.makeText(context, R.string.macro_page_invalid, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                dialog.show()
             }
             MacroActionKind.NAVIGATE_WIDGET -> {
                 val items = viewModel.state.value.model.items.filter {
                     it.itemType == ItemType.WIDGET && it.container == ContainerType.WORKSPACE
                 }
-                if (items.isEmpty()) return
+                if (items.isEmpty()) {
+                    Toast.makeText(context, R.string.macro_no_widgets, Toast.LENGTH_SHORT).show()
+                    return
+                }
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_widget)
                     .setItems(items.map { it.label.ifBlank { it.id } }.toTypedArray()) { _, which ->
@@ -397,7 +420,10 @@ object MacroSettings {
             }
             MacroActionKind.OPEN_FOLDER -> {
                 val folders = viewModel.state.value.model.items.filter { it.itemType == ItemType.FOLDER }
-                if (folders.isEmpty()) return
+                if (folders.isEmpty()) {
+                    Toast.makeText(context, R.string.guides_no_folders, Toast.LENGTH_SHORT).show()
+                    return
+                }
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_folder)
                     .setItems(folders.map { it.label.ifBlank { it.id } }.toTypedArray()) { _, which ->
@@ -412,15 +438,24 @@ object MacroSettings {
                     hint = context.getString(R.string.macro_wait_hint)
                     setSingleLine()
                 }
-                MaterialAlertDialogBuilder(context)
+                val dialog = MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_wait)
                     .setView(DialogField.wrap(input))
-                    .setPositiveButton(R.string.save) { _, _ ->
-                        val seconds = (input.text?.toString()?.toIntOrNull() ?: 0).coerceIn(0, 30)
-                        then("", seconds)
-                    }
+                    .setPositiveButton(R.string.save, null)
                     .setNegativeButton(R.string.cancel, null)
-                    .show()
+                    .create()
+                dialog.setOnShowListener {
+                    dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                        val seconds = input.text?.toString()?.trim()?.toIntOrNull()
+                        if (seconds != null && seconds in 0..30) {
+                            dialog.dismiss()
+                            then("", seconds)
+                        } else {
+                            Toast.makeText(context, R.string.macro_wait_invalid, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                dialog.show()
             }
             MacroActionKind.RUN_MACRO -> {
                 val others = AutomationMacros.list(context).filter { it.id != macroId }

@@ -7,6 +7,9 @@ import android.os.BatteryManager
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 // The things a context can wait for. Each names the permission it needs, so
 // settings can explain it next to the trigger and the monitor knows when a
@@ -287,6 +290,7 @@ object ContextMatcher {
 // The contextual dock's settings as a backup carries them.
 @Serializable
 data class ContextualDockBackup(
+    val version: Int = ContextRules.BACKUP_VERSION,
     val enabled: Boolean = false,
     val autoTurn: Boolean = false,
     val rules: List<ContextRule> = emptyList()
@@ -294,6 +298,7 @@ data class ContextualDockBackup(
 
 // Rules and backups as they are kept on disk.
 object ContextRules {
+    const val BACKUP_VERSION = 1
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val serializer = ListSerializer(ContextRule.serializer())
 
@@ -305,8 +310,19 @@ object ContextRules {
     fun encode(rules: List<ContextRule>): String = json.encodeToString(serializer, rules)
 
     fun encodeBackup(backup: ContextualDockBackup): String =
-        json.encodeToString(ContextualDockBackup.serializer(), backup)
+        json.encodeToString(
+            ContextualDockBackup.serializer(),
+            backup.copy(version = BACKUP_VERSION)
+        )
 
-    fun parseBackup(raw: String): ContextualDockBackup? =
-        runCatching { json.decodeFromString(ContextualDockBackup.serializer(), raw) }.getOrNull()
+    // Version-gated decode: older/versionless backups migrate from defaults;
+    // newer versions are rejected so a future backup leaves current rules
+    // alone rather than restoring a partial copy.
+    fun parseBackup(raw: String): ContextualDockBackup? {
+        val root = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        val version = root["version"]?.jsonPrimitive?.intOrNull ?: BACKUP_VERSION
+        if (version !in 1..BACKUP_VERSION) return null
+        return runCatching { json.decodeFromString(ContextualDockBackup.serializer(), raw) }
+            .getOrNull()?.copy(version = BACKUP_VERSION)
+    }
 }

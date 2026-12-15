@@ -117,6 +117,29 @@ class AutomationStoreTest {
     }
 
     @Test
+    fun backupConfigurationNeverCarriesRuntimeState() {
+        fun names(descriptor: kotlinx.serialization.descriptors.SerialDescriptor): Set<String> =
+            (0 until descriptor.elementsCount).mapTo(HashSet()) { descriptor.getElementName(it) }
+        val backupNames = names(AutomationStore.Backup.serializer().descriptor)
+        val payloadNames = names(com.supernova.launcher.data.BackupPayload.serializer().descriptor)
+        val forbidden = setOf(
+            "state", "hysteresisState", "history", "events", "manualOverride",
+            "manualBaselineSceneId", "effectiveSceneKey", "appliedSceneKey", "timer", "timers"
+        )
+        assertTrue(backupNames.intersect(forbidden).isEmpty())
+        assertTrue(payloadNames.intersect(forbidden).isEmpty())
+        assertTrue("macros" in payloadNames)
+        assertTrue("automation" in payloadNames)
+    }
+
+    @Test
+    fun decodeBackupRejectsGarbageAndUnknownActionEnum() {
+        assertEquals(null, AutomationStore.decodeBackup("not json"))
+        val unknownAction = """{"version":1,"macros":[{"id":"m","token":"x","steps":[{"action":"SET_VOLUME"}]}]}"""
+        assertEquals(null, AutomationMacros.decodeBackup(unknownAction))
+    }
+
+    @Test
     fun macroBackupRoundTripsStepsAndConditions() {
         val macro = AutomationMacro(
             id = "m1", token = "driving", name = "Driving",

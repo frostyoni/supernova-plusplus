@@ -62,6 +62,13 @@ object AutomationDiagnostics {
         } else {
             decision.scenes.firstOrNull { it.sceneId == effectiveKey }?.name ?: effectiveKey
         }
+        sheet.note(
+            when {
+                state.manualOverride -> context.getString(R.string.automation_summary_manual, effectiveName)
+                effectiveKey == BASELINE_KEY -> context.getString(R.string.automation_summary_baseline)
+                else -> context.getString(R.string.automation_summary_auto, effectiveName)
+            }
+        )
         val effectiveSubtitle = when {
             state.manualOverride -> context.getString(R.string.automation_effective_override_body)
             decision.automaticWinnerId == effectiveKey && effectiveKey != BASELINE_KEY ->
@@ -142,7 +149,7 @@ object AutomationDiagnostics {
             else -> AutomationUi.mutedColor(context)
         }
         sheet.row(
-            title = context.getString(R.string.automation_scene_title, status.name, status.priority),
+            title = status.name,
             subtitle = sceneSubtitle(context, status, decision),
             icon = icon,
             iconColor = iconColor,

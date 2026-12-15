@@ -431,6 +431,142 @@ class AutomationEngineTest {
         assertTrue(ContextConditionMatcher.matches(byName, otherFacts))
     }
 
+    @Test
+    fun winnerDeactivationFallsBackToNextQualifyingSceneThenBaseline() {
+        val car = rule("car", priority = 100, activation = listOf(bt()))
+        val chargingRule = rule("charging", priority = 30, activation = listOf(charging()))
+        val rules = listOf(car, chargingRule)
+        val both = evaluate(rules, facts(nowMs = 1_000, outputs = listOf(buds), charging = ChargingCondition.CHARGING))
+        assertEquals("car", both.decision.effectiveKey)
+        val carEnds = evaluate(
+            rules,
+            facts(nowMs = 2_000, outputs = emptyList(), charging = ChargingCondition.CHARGING),
+            both.state
+        )
+        assertEquals("charging", carEnds.decision.effectiveKey)
+        val chargingEnds = evaluate(
+            rules,
+            facts(nowMs = 3_000, outputs = emptyList(), charging = ChargingCondition.NOT_CHARGING),
+            carEnds.state
+        )
+        assertEquals(BASELINE_KEY, chargingEnds.decision.effectiveKey)
+        assertNull(chargingEnds.decision.automaticWinnerId)
+    }
+
+    @Test
+    fun minDurationDoesNotHoldADeactivatedScene() {
+        val slow = rule("slow", priority = 10, activation = listOf(bt()), minDurationMs = 60_000)
+        val high = rule("high", priority = 50, activation = listOf(charging()))
+        val t0 = evaluate(listOf(slow, high), facts(nowMs = 1_000, outputs = listOf(buds)))
+        assertEquals("slow", t0.decision.effectiveKey)
+        val t1 = evaluate(
+            listOf(slow, high),
+            facts(nowMs = 5_000, outputs = emptyList(), charging = ChargingCondition.CHARGING),
+            t0.state
+        )
+        assertEquals("high", t1.decision.effectiveKey)
+        assertNull(t1.decision.scenes.first { it.sceneId == "slow" }.suppressedBy)
+    }
+
+    @Test
+    fun heldSceneExpiryBeatsMinimumDuration() {
+        val slow = rule(
+            "slow", priority = 10, activation = listOf(bt()),
+            minDurationMs = 600_000, expiresAfterMs = 1_000
+        )
+        val high = rule("high", priority = 50, activation = listOf(charging()))
+        val t0 = evaluate(listOf(slow, high), facts(nowMs = 1_000, outputs = listOf(buds)))
+        assertEquals("slow", t0.decision.effectiveKey)
+        val t1 = evaluate(
+            listOf(slow, high),
+            facts(nowMs = 3_000, outputs = listOf(buds), charging = ChargingCondition.CHARGING),
+            t0.state
+        )
+        assertEquals("high", t1.decision.effectiveKey)
+        assertEquals(SceneInactiveReason.EXPIRED, t1.decision.scenes.first { it.sceneId == "slow" }.inactiveReason)
+    }
+
+    @Test
+    fun deletedManualBaselineReleasesOverrideAndResumesAutomaticArbitration() {
+        val car = rule("car", priority = 50, activation = listOf(bt()))
+        val stale = AutomationState(
+            manualBaselineSceneId = "deleted-scene",
+            manualOverride = true,
+            effectiveSceneKey = "deleted-scene"
+        )
+        val result = evaluate(listOf(car), facts(outputs = listOf(buds)), stale)
+        assertEquals("car", result.decision.effectiveKey)
+        assertFalse(result.decision.manualOverride)
+        assertNull(result.decision.manualBaselineSceneId)
+        assertFalse(result.state.manualOverride)
+    }
+
+    @Test
+    fun hysteresisStateSurvivesInterleavedSceneAndContextEvaluations() {
+        val wired = AudioOutput(OutputKind.WIRED, "", "Wired")
+        val defaults = HysteresisDefaults(bluetooth = HysteresisDelays(entryMs = 5_000))
+        val car = rule("car", activation = listOf(bt()))
+        val ctxRule = ContextRule(id = "ctx", page = 1, trigger = ContextTrigger.WIRED_HEADPHONES)
+        val ctxEval = AutomationEngine.evaluateContexts(
+            listOf(ctxRule), facts(nowMs = 1_000, outputs = listOf(wired)), defaults
+        )
+        val sceneEval = AutomationEngine.evaluateScenes(
+            listOf(car), facts(nowMs = 2_000, outputs = listOf(buds)), defaults, ctxEval.state
+        )
+        val ctxAgain = AutomationEngine.evaluateContexts(
+            listOf(ctxRule), facts(nowMs = 3_000, outputs = listOf(wired)), defaults, sceneEval.state
+        )
+        assertTrue(ctxAgain.state.hysteresis.keys.any { it.startsWith("scene:") })
+        assertTrue(ctxAgain.state.hysteresis.keys.any { it.startsWith("ctx:") })
+    }
+
+    @Test
+    fun overnightWindowSchedulesBothBoundariesAcrossMidnight() {
+        val night = ContextRule(
+            id = "night", page = 1, trigger = ContextTrigger.TIME_WINDOW,
+            days = emptySet(), fromMinute = 22 * 60, toMinute = 6 * 60
+        )
+        val before = AutomationEngine.evaluateContexts(
+            listOf(night), facts(nowMs = 1_000, minute = 21 * 60)
+        )
+        assertNull(before.decision.activeRuleId)
+        assertEquals(1_000L + 60 * 60_000L, before.decision.nextEvaluationMs)
+        val during = AutomationEngine.evaluateContexts(
+            listOf(night), facts(nowMs = 2_000, minute = 23 * 60), previous = before.state
+        )
+        assertEquals("night", during.decision.activeRuleId)
+        // 06:00 is 7 hours after 23:00.
+        assertEquals(2_000L + 7 * 60 * 60_000L, during.decision.nextEvaluationMs)
+    }
+
+    @Test
+    fun hourlyUsageWakeAtExactHourBoundaryAndOneMinuteBefore() {
+        val hourly = rule(
+            "hourly", activation = listOf(ContextCondition(ContextTrigger.HOURLY_USAGE, minLaunches = 1))
+        )
+        val exact = evaluate(listOf(hourly), facts(nowMs = 1_000, minute = 10 * 60, launchCounts = mapOf("a" to 1)))
+        assertEquals(1_000L + 60 * 60_000L, exact.decision.nextEvaluationMs)
+        val almost = evaluate(
+            listOf(hourly),
+            facts(nowMs = 2_000, minute = 10 * 60 + 59, launchCounts = mapOf("a" to 1))
+        )
+        assertEquals(2_000L + 60_000L, almost.decision.nextEvaluationMs)
+    }
+
+    @Test
+    fun scheduledLatchPersistsIntoANonSelectedDayUntilReplacement() {
+        val bed = rule("bed", scheduleMinute = 22 * 60, days = setOf(1))
+        val monday = evaluate(
+            listOf(bed), facts(nowMs = 1_000, day = 1, dateKey = 20261214, minute = 22 * 60)
+        )
+        assertEquals("bed", monday.decision.effectiveKey)
+        val tuesdayEarly = evaluate(
+            listOf(bed), facts(nowMs = 2_000, day = 2, dateKey = 20261215, minute = 30),
+            monday.state
+        )
+        assertEquals("bed", tuesdayEarly.decision.effectiveKey)
+    }
+
     private object ContextConditionMatcher {
         fun matches(condition: ContextCondition, facts: AutomationFacts): Boolean =
             com.supernova.launcher.data.ContextMatcher.matchesCondition(condition, facts.toContextFacts())
