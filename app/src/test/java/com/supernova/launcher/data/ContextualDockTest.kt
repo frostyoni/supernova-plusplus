@@ -81,6 +81,19 @@ class ContextualDockTest {
     }
 
     @Test
+    fun chargingStateTriggersReadTheBatteryState() {
+        val charging = facts(charger = ChargerFacts(false, 25f), charging = ChargingCondition.CHARGING)
+        val full = facts(charger = ChargerFacts(false, 25f), charging = ChargingCondition.FULL)
+        val unplugged = facts(charging = ChargingCondition.NOT_CHARGING)
+        assertTrue(ContextMatcher.matches(rule("a", ContextTrigger.CHARGING_ANY), charging))
+        assertFalse(ContextMatcher.matches(rule("a", ContextTrigger.CHARGING_ANY), full))
+        assertTrue(ContextMatcher.matches(rule("f", ContextTrigger.CHARGING_FULL), full))
+        assertFalse(ContextMatcher.matches(rule("f", ContextTrigger.CHARGING_FULL), charging))
+        assertTrue(ContextMatcher.matches(rule("n", ContextTrigger.NOT_CHARGING), unplugged))
+        assertFalse(ContextMatcher.matches(rule("n", ContextTrigger.NOT_CHARGING), charging))
+    }
+
+    @Test
     fun mediaAndCalendarReadTheirFacts() {
         assertTrue(ContextMatcher.matches(rule("m", ContextTrigger.MEDIA_PLAYING), facts(media = true)))
         assertFalse(ContextMatcher.matches(rule("m", ContextTrigger.MEDIA_PLAYING), facts(media = false)))
@@ -154,7 +167,12 @@ class ContextualDockTest {
     fun rulesSurviveAStoredRoundTrip() {
         val rules = listOf(
             rule("d", ContextTrigger.AUDIO_DEVICE, page = 2, deviceAddress = "AA", deviceName = "Buds"),
-            rule("t", ContextTrigger.TIME_WINDOW, days = setOf(1, 6), from = 540, until = 1020, enabled = false)
+            rule("t", ContextTrigger.TIME_WINDOW, days = setOf(1, 6), from = 540, until = 1020, enabled = false),
+            rule("h", ContextTrigger.BLUETOOTH_AUDIO).copy(
+                extraConditions = listOf(
+                    ContextCondition(ContextTrigger.CHARGING_ANY, entryDelayMs = 5_000, exitDelayMs = 15_000)
+                )
+            )
         )
         assertEquals(rules, ContextRules.parse(ContextRules.encode(rules)))
     }

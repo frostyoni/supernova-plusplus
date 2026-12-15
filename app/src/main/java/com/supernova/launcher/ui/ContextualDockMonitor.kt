@@ -18,6 +18,7 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.supernova.launcher.data.AudioOutput
 import com.supernova.launcher.data.ChargerFacts
+import com.supernova.launcher.data.ChargerProbe
 import com.supernova.launcher.data.ContextFacts
 import com.supernova.launcher.data.ContextMatcher
 import com.supernova.launcher.data.ContextRule
@@ -128,7 +129,8 @@ class ContextualDockMonitor(
             charger = charger(),
             calendarKeywords = calendarHits,
             minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE),
-            day = isoDay(now)
+            day = isoDay(now),
+            charging = ChargerProbe.chargingState(app)
         )
         // Presence for widgets; dock page filtering happens in LauncherActivity.
         onActive(previewRule ?: ContextMatcher.active(rules, facts))

@@ -262,6 +262,9 @@ object ContextualDockSettings {
         ContextTrigger.CHARGING_WIRELESS -> R.string.contextual_dock_trigger_wireless
         ContextTrigger.CHARGING_FAST -> R.string.contextual_dock_trigger_fast
         ContextTrigger.CHARGING_SLOW -> R.string.contextual_dock_trigger_slow
+        ContextTrigger.CHARGING_ANY -> R.string.contextual_dock_trigger_charging_any
+        ContextTrigger.CHARGING_FULL -> R.string.contextual_dock_trigger_charging_full
+        ContextTrigger.NOT_CHARGING -> R.string.contextual_dock_trigger_not_charging
         ContextTrigger.CALENDAR_KEYWORD -> R.string.contextual_dock_trigger_calendar
         ContextTrigger.TIME_WINDOW -> R.string.contextual_dock_trigger_time
     }

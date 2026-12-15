@@ -36,6 +36,17 @@ data class Scene(
     val days: Set<Int> = emptySet(),
     val charging: ChargingCondition? = null,
     val calendarKeyword: String? = null,
+    // Automatic arbitration: explicit priority, extra activation conditions
+    // (AND with the legacy schedule/charging/calendar fields above),
+    // deactivation conditions (any match ends it), expiry / minimum hold in
+    // minutes, and optional macros run on activation/deactivation.
+    val priority: Int = 0,
+    val conditions: List<ContextCondition> = emptyList(),
+    val deactivateOn: List<ContextCondition> = emptyList(),
+    val expiresAfterMinutes: Int? = null,
+    val minDurationMinutes: Int? = null,
+    val activateMacroId: String? = null,
+    val deactivateMacroId: String? = null,
     val updatedAt: Long = 0L
 )
 

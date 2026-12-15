@@ -1804,6 +1804,9 @@
     <string name="contextual_dock_trigger_wireless">Charging wirelessly</string>
     <string name="contextual_dock_trigger_fast">Charging fast (15 W or more)</string>
     <string name="contextual_dock_trigger_slow">Charging slowly (under 15 W)</string>
+    <string name="contextual_dock_trigger_charging_any">Charging (any charger)</string>
+    <string name="contextual_dock_trigger_charging_full">Battery is full</string>
+    <string name="contextual_dock_trigger_not_charging">Not charging</string>
     <string name="contextual_dock_trigger_calendar">A calendar event today has a word</string>
     <string name="contextual_dock_trigger_calendar_named">Calendar: %1$s</string>
     <string name="contextual_dock_keyword_hint">A word from the event title</string>

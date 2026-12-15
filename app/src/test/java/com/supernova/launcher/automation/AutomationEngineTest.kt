@@ -1,0 +1,329 @@
+package com.supernova.launcher.automation
+
+import com.supernova.launcher.data.AudioOutput
+import com.supernova.launcher.data.ChargerFacts
+import com.supernova.launcher.data.ChargingCondition
+import com.supernova.launcher.data.ContextCondition
+import com.supernova.launcher.data.ContextRule
+import com.supernova.launcher.data.ContextTrigger
+import com.supernova.launcher.data.OutputKind
+import com.supernova.launcher.data.Scene
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AutomationEngineTest {
+
+    private val buds = AudioOutput(OutputKind.BLUETOOTH, "AA:BB:CC:DD:EE:01", "Buds")
+    private val wired = AudioOutput(OutputKind.WIRED, "", "Wired")
+
+    private fun facts(
+        nowMs: Long = 0L,
+        minute: Int = 12 * 60,
+        day: Int = 1,
+        outputs: List<AudioOutput> = emptyList(),
+        media: Boolean = false,
+        charger: ChargerFacts? = null,
+        charging: ChargingCondition? = null,
+        keywords: Set<String> = emptySet()
+    ) = AutomationFacts(
+        outputs = outputs,
+        mediaPlaying = media,
+        charger = charger,
+        charging = charging,
+        calendarKeywords = keywords,
+        minute = minute,
+        day = day,
+        nowMs = nowMs
+    )
+
+    private fun rule(
+        id: String,
+        priority: Int = 0,
+        activation: List<ContextCondition> = emptyList(),
+        deactivation: List<ContextCondition> = emptyList(),
+        scheduleMinute: Int? = null,
+        days: Set<Int> = emptySet(),
+        expiresAfterMs: Long? = null,
+        minDurationMs: Long = 0L,
+        order: Int = 0,
+        enabled: Boolean = true
+    ) = SceneRule(
+        id = id,
+        name = id,
+        priority = priority,
+        enabled = enabled,
+        scheduleMinute = scheduleMinute,
+        days = days,
+        activation = activation,
+        deactivation = deactivation,
+        expiresAfterMs = expiresAfterMs,
+        minDurationMs = minDurationMs,
+        orderIndex = order
+    )
+
+    private fun bt() = ContextCondition(ContextTrigger.BLUETOOTH_AUDIO)
+    private fun charging() = ContextCondition(ContextTrigger.CHARGING_ANY)
+
+    private fun evaluate(
+        rules: List<SceneRule>,
+        facts: AutomationFacts,
+        state: AutomationState = AutomationState(),
+        defaults: HysteresisDefaults = HysteresisDefaults()
+    ) = AutomationEngine.evaluateScenes(rules, facts, defaults, state)
+
+    @Test
+    fun higherPriorityWinsAndLowerIsSuppressed() {
+        val high = rule("high", priority = 100, activation = listOf(bt()))
+        val low = rule("low", priority = 10, activation = listOf(charging()))
+        val result = evaluate(listOf(high, low), facts(outputs = listOf(buds), charging = ChargingCondition.CHARGING))
+        assertEquals("high", result.decision.effectiveKey)
+        val lowStatus = result.decision.scenes.first { it.sceneId == "low" }
+        assertEquals("high", lowStatus.suppressedBy)
+        assertEquals(SuppressionReason.LOWER_PRIORITY, lowStatus.suppressionReason)
+        assertNull(result.decision.scenes.first { it.sceneId == "high" }.suppressedBy)
+    }
+
+    @Test
+    fun tieBreakersAreDeterministic() {
+        val first = rule("a", priority = 5, activation = listOf(bt()), order = 0)
+        val second = rule("b", priority = 5, activation = listOf(bt(), charging()), order = 1)
+        val qualified = facts(outputs = listOf(buds), charging = ChargingCondition.CHARGING)
+        // More specific activation conditions beat list order at equal priority.
+        assertEquals("b", evaluate(listOf(first, second), qualified).decision.effectiveKey)
+        // Same specificity falls back to order.
+        val third = rule("c", priority = 5, activation = listOf(bt()), order = 1)
+        assertEquals("a", evaluate(listOf(first, third), qualified).decision.effectiveKey)
+        // Same inputs and state produce the same decision.
+        val state = AutomationState()
+        val one = evaluate(listOf(first, third), qualified, state)
+        assertEquals(one.decision, evaluate(listOf(first, third), qualified, state).decision)
+    }
+
+    @Test
+    fun manualOverrideKeepsBaselineAndReleaseResumesAutomaticWinner() {
+        val car = rule("car", priority = 50, activation = listOf(bt()))
+        val baseline = rule("home", priority = 0)
+        val facts = facts(nowMs = 1_000, outputs = listOf(buds))
+        val state = AutomationState().withManualApply("home", 500)
+        val overridden = AutomationEngine.evaluateScenes(
+            listOf(car, baseline), facts, HysteresisDefaults(), state
+        )
+        assertEquals("home", overridden.decision.effectiveKey)
+        assertTrue(overridden.decision.manualOverride)
+        val carStatus = overridden.decision.scenes.first { it.sceneId == "car" }
+        assertEquals(SuppressionReason.MANUAL_OVERRIDE, carStatus.suppressionReason)
+
+        val released = overridden.state.withManualOverrideReleased()
+        val resumed = AutomationEngine.evaluateScenes(
+            listOf(car, baseline), facts, HysteresisDefaults(), released
+        )
+        assertEquals("car", resumed.decision.effectiveKey)
+        assertFalse(resumed.decision.manualOverride)
+    }
+
+    @Test
+    fun withoutABaselineSceneTheImplicitBaselineIsEffective() {
+        val car = rule("car", priority = 50, activation = listOf(bt()))
+        val result = evaluate(listOf(car), facts(outputs = listOf(buds)))
+        assertEquals("car", result.decision.effectiveKey)
+        val none = evaluate(listOf(car), facts())
+        assertEquals(BASELINE_KEY, none.decision.effectiveKey)
+        assertNull(none.decision.automaticWinnerId)
+    }
+
+    @Test
+    fun hysteresisEntryAndExitHoldTheStableCondition() {
+        val rules = listOf(rule("car", priority = 10, activation = listOf(bt())))
+        val defaults = HysteresisDefaults(bluetooth = HysteresisDelays(entryMs = 5_000, exitMs = 15_000))
+        val t0 = 100_000L
+        val on0 = facts(nowMs = t0, outputs = listOf(buds))
+        val first = AutomationEngine.evaluateScenes(rules, on0, defaults)
+        assertFalse(first.decision.scenes.first().qualified)
+        assertEquals(t0 + 5_000, first.decision.nextEvaluationMs)
+        val on4 = facts(nowMs = t0 + 4_000, outputs = listOf(buds))
+        assertFalse(AutomationEngine.evaluateScenes(rules, on4, defaults, first.state).decision.scenes.first().qualified)
+        val on5 = facts(nowMs = t0 + 5_000, outputs = listOf(buds))
+        val active = AutomationEngine.evaluateScenes(rules, on5, defaults, first.state)
+        assertTrue(active.decision.scenes.first().qualified)
+        assertEquals("car", active.decision.effectiveKey)
+
+        // Unplug: stays stable for the 15 s exit delay.
+        val off10 = facts(nowMs = t0 + 10_000)
+        val still = AutomationEngine.evaluateScenes(rules, off10, defaults, active.state)
+        assertTrue(still.decision.scenes.first().qualified)
+        assertEquals(t0 + 10_000 + 15_000, still.decision.nextEvaluationMs)
+        val off25 = facts(nowMs = t0 + 25_000)
+        val gone = AutomationEngine.evaluateScenes(rules, off25, defaults, still.state)
+        assertFalse(gone.decision.scenes.first().qualified)
+        assertEquals(BASELINE_KEY, gone.decision.effectiveKey)
+    }
+
+    @Test
+    fun perConditionDelaysOverrideGlobalDefaults() {
+        val custom = ContextCondition(ContextTrigger.BLUETOOTH_AUDIO, entryDelayMs = 0L, exitDelayMs = 0L)
+        val rules = listOf(rule("car", priority = 10, activation = listOf(custom)))
+        val defaults = HysteresisDefaults(bluetooth = HysteresisDelays(entryMs = 5_000, exitMs = 15_000))
+        val result = AutomationEngine.evaluateScenes(
+            rules, facts(nowMs = 1_000, outputs = listOf(buds)), defaults
+        )
+        assertTrue(result.decision.scenes.first().qualified)
+        assertEquals("car", result.decision.effectiveKey)
+    }
+
+    @Test
+    fun deactivationConditionEndsAConditionScene() {
+        val rules = listOf(
+            rule("car", priority = 10, activation = listOf(bt()), deactivation = listOf(charging()))
+        )
+        val state = evaluate(rules, facts(nowMs = 1_000, outputs = listOf(buds))).state
+        val exited = evaluate(
+            rules,
+            facts(nowMs = 2_000, outputs = listOf(buds), charging = ChargingCondition.CHARGING),
+            state
+        )
+        assertFalse(exited.decision.scenes.first().qualified)
+        assertEquals(SceneInactiveReason.DEACTIVATED, exited.decision.scenes.first().inactiveReason)
+    }
+
+    @Test
+    fun conditionOnlySceneExpiresAndWaitsForARequalification() {
+        val rules = listOf(rule("car", priority = 10, activation = listOf(bt()), expiresAfterMs = 60_000))
+        val start = evaluate(rules, facts(nowMs = 10_000, outputs = listOf(buds)))
+        assertTrue(start.decision.scenes.first().qualified)
+        val expired = evaluate(rules, facts(nowMs = 70_000, outputs = listOf(buds)), start.state)
+        assertFalse(expired.decision.scenes.first().qualified)
+        assertEquals(SceneInactiveReason.EXPIRED, expired.decision.scenes.first().inactiveReason)
+        // Still matching after expiry stays expired until conditions drop.
+        val still = evaluate(rules, facts(nowMs = 80_000, outputs = listOf(buds)), expired.state)
+        assertFalse(still.decision.scenes.first().qualified)
+        // Drop conditions, then rematch: a fresh activation window starts.
+        val off = evaluate(rules, facts(nowMs = 90_000), still.state)
+        val again = evaluate(rules, facts(nowMs = 100_000, outputs = listOf(buds)), off.state)
+        assertTrue(again.decision.scenes.first().qualified)
+    }
+
+    @Test
+    fun scheduledSceneLatchesAtItsTimeAndIsDismissedAfterExitForThatDay() {
+        val rules = listOf(
+            rule(
+                "bedtime", priority = 50, scheduleMinute = 22 * 60, days = setOf(1, 2, 3, 4, 5, 6, 7),
+                activation = listOf(charging()), deactivation = listOf(bt())
+            )
+        )
+        val before = evaluate(rules, facts(nowMs = 1_000, minute = 21 * 60 + 59, charging = ChargingCondition.CHARGING))
+        assertFalse(before.decision.scenes.first().qualified)
+        assertEquals(SceneInactiveReason.SCHEDULE_NOT_REACHED, before.decision.scenes.first().inactiveReason)
+        assertEquals(1_000L + 60_000L, before.decision.nextEvaluationMs)
+
+        val at = evaluate(rules, facts(nowMs = 2_000, minute = 22 * 60, charging = ChargingCondition.CHARGING), before.state)
+        assertTrue(at.decision.scenes.first().qualified)
+        assertTrue(at.decision.scenes.first().scheduledFired)
+        assertEquals("bedtime", at.decision.effectiveKey)
+
+        // Exit condition ends it and prevents an immediate same-day re-latch.
+        val exited = evaluate(
+            rules,
+            facts(nowMs = 3_000, minute = 22 * 60 + 1, outputs = listOf(buds), charging = ChargingCondition.CHARGING),
+            at.state
+        )
+        assertFalse(exited.decision.scenes.first().qualified)
+        val sameDay = evaluate(
+            rules,
+            facts(nowMs = 4_000, minute = 23 * 60, charging = ChargingCondition.CHARGING),
+            exited.state
+        )
+        assertFalse(sameDay.decision.scenes.first().qualified)
+
+        // Next day it can latch again.
+        val nextDay = evaluate(
+            rules,
+            facts(nowMs = 5_000, day = 2, minute = 22 * 60, charging = ChargingCondition.CHARGING),
+            sameDay.state
+        )
+        assertTrue(nextDay.decision.scenes.first().qualified)
+    }
+
+    @Test
+    fun scheduledSceneExpires() {
+        val rules = listOf(rule("bedtime", scheduleMinute = 22 * 60, expiresAfterMs = 600_000))
+        val at = evaluate(rules, facts(nowMs = 10_000, minute = 22 * 60))
+        assertTrue(at.decision.scenes.first().qualified)
+        val expired = evaluate(rules, facts(nowMs = 610_000, minute = 22 * 10), at.state)
+        assertFalse(expired.decision.scenes.first().qualified)
+        assertEquals(SceneInactiveReason.EXPIRED, expired.decision.scenes.first().inactiveReason)
+    }
+
+    @Test
+    fun minimumDurationHoldsTheCurrentSceneBeforeSwitching() {
+        val low = rule("low", priority = 10, activation = listOf(bt()), minDurationMs = 60_000)
+        val high = rule("high", priority = 50, activation = listOf(charging()))
+        val start = evaluate(listOf(low, high), facts(nowMs = 10_000, outputs = listOf(buds)))
+        assertEquals("low", start.decision.effectiveKey)
+        val both = facts(nowMs = 20_000, outputs = listOf(buds), charging = ChargingCondition.CHARGING)
+        val held = evaluate(listOf(low, high), both, start.state)
+        assertEquals("low", held.decision.effectiveKey)
+        assertEquals(SuppressionReason.MIN_DURATION, held.decision.scenes.first { it.sceneId == "high" }.suppressionReason)
+        assertEquals(10_000L + 60_000L, held.decision.nextEvaluationMs)
+        val after = evaluate(listOf(low, high), both.copy(nowMs = 70_000), held.state)
+        assertEquals("high", after.decision.effectiveKey)
+    }
+
+    @Test
+    fun legacySceneChargingAndCalendarBecomeActivationConditions() {
+        val scene = Scene(
+            id = "work", name = "Work", charging = ChargingCondition.CHARGING,
+            calendarKeyword = "Standup", priority = 20
+        )
+        val rule = SceneRule.fromScene(scene, 0)
+        assertEquals(2, rule.activation.size)
+        assertEquals(ContextTrigger.CHARGING_ANY, rule.activation[0].trigger)
+        assertEquals(ContextTrigger.CALENDAR_KEYWORD, rule.activation[1].trigger)
+        assertEquals(20, rule.priority)
+    }
+
+    @Test
+    fun contextHysteresisAndFirstMatchOrdering() {
+        val rules = listOf(
+            ContextRule(
+                id = "first", page = 1, trigger = ContextTrigger.BLUETOOTH_AUDIO, name = "First"
+            ).copy(extraConditions = listOf(ContextCondition(ContextTrigger.CHARGING_ANY))),
+            ContextRule(id = "second", page = 2, trigger = ContextTrigger.BLUETOOTH_AUDIO, name = "Second")
+        )
+        val defaults = HysteresisDefaults(bluetooth = HysteresisDelays(entryMs = 5_000))
+        val t0 = 1_000L
+        val on = facts(nowMs = t0, outputs = listOf(buds), charging = ChargingCondition.CHARGING)
+        val first = AutomationEngine.evaluateContexts(rules, on, defaults)
+        assertNull(first.decision.activeRuleId)
+        assertEquals(t0 + 5_000, first.decision.nextEvaluationMs)
+        val at = facts(nowMs = t0 + 5_000, outputs = listOf(buds), charging = ChargingCondition.CHARGING)
+        val active = AutomationEngine.evaluateContexts(rules, at, defaults, first.state)
+        assertEquals("first", active.decision.activeRuleId)
+        assertEquals("first", active.decision.statuses.first { it.ruleId == "second" }.suppressedByRuleId)
+        assertTrue(active.decision.changed)
+        val again = AutomationEngine.evaluateContexts(rules, at, defaults, active.state)
+        assertFalse(again.decision.changed)
+    }
+
+    @Test
+    fun specificDeviceCanMatchByMacOrNameAndToleratesSameNames() {
+        val sameNameOtherMac = AudioOutput(OutputKind.BLUETOOTH, "11:22:33:44:55:66", "Buds")
+        val byMac = ContextCondition(
+            ContextTrigger.AUDIO_DEVICE, deviceAddress = "AA:BB:CC:DD:EE:01", deviceName = "Buds"
+        )
+        val byName = ContextCondition(ContextTrigger.AUDIO_DEVICE, deviceName = "Buds")
+        val macFacts = facts(outputs = listOf(buds))
+        val otherFacts = facts(outputs = listOf(sameNameOtherMac))
+        assertTrue(ContextConditionMatcher.matches(byMac, macFacts))
+        assertFalse(ContextConditionMatcher.matches(byMac, otherFacts))
+        assertTrue(ContextConditionMatcher.matches(byName, otherFacts))
+    }
+
+    private object ContextConditionMatcher {
+        fun matches(condition: ContextCondition, facts: AutomationFacts): Boolean =
+            com.supernova.launcher.data.ContextMatcher.matchesCondition(condition, facts.toContextFacts())
+    }
+}

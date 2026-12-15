@@ -23,6 +23,9 @@ enum class ContextTrigger {
     CHARGING_WIRELESS,
     CHARGING_FAST,
     CHARGING_SLOW,
+    CHARGING_ANY,
+    CHARGING_FULL,
+    NOT_CHARGING,
     CALENDAR_KEYWORD,
     TIME_WINDOW;
 
@@ -51,7 +54,11 @@ data class ContextCondition(
     val keyword: String? = null,
     val days: Set<Int> = emptySet(),
     val fromMinute: Int = 0,
-    val toMinute: Int = 0
+    val toMinute: Int = 0,
+    // Per-condition hysteresis in ms; null uses the global defaults for the
+    // trigger's group. Zero means no delay.
+    val entryDelayMs: Long? = null,
+    val exitDelayMs: Long? = null
 )
 
 // One context: conditions that make it active. List order is priority (first
@@ -136,6 +143,22 @@ object ChargerProbe {
 
     fun needsPowerReading(trigger: ContextTrigger): Boolean =
         trigger == ContextTrigger.CHARGING_FAST || trigger == ContextTrigger.CHARGING_SLOW
+
+    // Plugged/charging/full/not-charging, the same split scene conditions use.
+    fun chargingState(context: Context): ChargingCondition? {
+        val status = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+        val plugged = status.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val batteryStatus = status.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val level = status.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = status.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        val percent = if (level >= 0 && scale > 0) level * 100 / scale else -1
+        return when {
+            !plugged -> ChargingCondition.NOT_CHARGING
+            batteryStatus == BatteryManager.BATTERY_STATUS_FULL || percent >= 100 -> ChargingCondition.FULL
+            plugged -> ChargingCondition.CHARGING
+            else -> null
+        }
+    }
 }
 
 // What the phone looks like at one moment, gathered by ContextualDockMonitor.
@@ -146,7 +169,10 @@ data class ContextFacts(
     // The keywords that match a title of today's calendar events.
     val calendarKeywords: Set<String> = emptySet(),
     val minute: Int = 0,
-    val day: Int = 1
+    val day: Int = 1,
+    // Full battery/plugged state for the CHARGING_ANY/FULL/NOT_CHARGING
+    // triggers; null when the caller didn't report it.
+    val charging: ChargingCondition? = null
 )
 
 object ContextMatcher {
@@ -177,6 +203,9 @@ object ContextMatcher {
         ContextTrigger.CHARGING_WIRELESS,
         ContextTrigger.CHARGING_FAST,
         ContextTrigger.CHARGING_SLOW -> chargerMatches(condition.trigger, facts.charger)
+        ContextTrigger.CHARGING_ANY -> facts.charging == ChargingCondition.CHARGING
+        ContextTrigger.CHARGING_FULL -> facts.charging == ChargingCondition.FULL
+        ContextTrigger.NOT_CHARGING -> facts.charging == ChargingCondition.NOT_CHARGING
     }
 
     private fun chargerMatches(trigger: ContextTrigger, charger: ChargerFacts?): Boolean {

@@ -1,0 +1,636 @@
+@file:Suppress("MagicNumber", "MaxLineLength", "ReturnCount", "CyclomaticComplexMethod", "LongMethod")
+
+package com.supernova.launcher.automation
+
+import com.supernova.launcher.data.AudioOutput
+import com.supernova.launcher.data.ChargerFacts
+import com.supernova.launcher.data.ChargingCondition
+import com.supernova.launcher.data.ContextCondition
+import com.supernova.launcher.data.ContextFacts
+import com.supernova.launcher.data.ContextMatcher
+import com.supernova.launcher.data.ContextRule
+import com.supernova.launcher.data.ContextTrigger
+import com.supernova.launcher.data.Scene
+import kotlinx.serialization.Serializable
+
+// A launcher automation decision is made from facts, persisted runtime state
+// and configuration. Nothing in this file touches Android: the same inputs
+// always produce the same decision, which is what makes diagnostics and
+// regression tests possible without real Bluetooth devices or chargers.
+
+const val BASELINE_KEY = "@baseline"
+
+// ---- Runtime facts ---------------------------------------------------------
+
+data class AutomationFacts(
+    val outputs: List<AudioOutput> = emptyList(),
+    val mediaPlaying: Boolean = false,
+    val charger: ChargerFacts? = null,
+    val charging: ChargingCondition? = null,
+    val calendarKeywords: Set<String> = emptySet(),
+    val minute: Int = 0,
+    val day: Int = 1,
+    val nowMs: Long = 0L,
+    // Local launcher launch counts for the current hour band, by package.
+    // Kept for the hourly-usage condition; never Android Usage Access.
+    val launchCounts: Map<String, Int> = emptyMap()
+) {
+    fun toContextFacts(): ContextFacts = ContextFacts(
+        outputs = outputs,
+        mediaPlaying = mediaPlaying,
+        charger = charger,
+        calendarKeywords = calendarKeywords,
+        minute = minute,
+        day = day,
+        charging = charging
+    )
+}
+
+// ---- Hysteresis settings ---------------------------------------------------
+
+enum class HysteresisGroup { BLUETOOTH, CHARGING, OTHER }
+
+@Serializable
+data class HysteresisDelays(
+    val entryMs: Long = 0L,
+    val exitMs: Long = 0L
+)
+
+@Serializable
+data class HysteresisDefaults(
+    val bluetooth: HysteresisDelays = HysteresisDelays(),
+    val charging: HysteresisDelays = HysteresisDelays(),
+    val other: HysteresisDelays = HysteresisDelays()
+) {
+    fun forTrigger(trigger: ContextTrigger): HysteresisDelays = when (trigger) {
+        ContextTrigger.BLUETOOTH_AUDIO, ContextTrigger.AUDIO_DEVICE -> bluetooth
+        ContextTrigger.CHARGING_CABLE, ContextTrigger.CHARGING_WIRELESS,
+        ContextTrigger.CHARGING_FAST, ContextTrigger.CHARGING_SLOW,
+        ContextTrigger.CHARGING_ANY, ContextTrigger.CHARGING_FULL,
+        ContextTrigger.NOT_CHARGING -> charging
+        else -> other
+    }
+
+    fun group(trigger: ContextTrigger): HysteresisGroup = when (trigger) {
+        ContextTrigger.BLUETOOTH_AUDIO, ContextTrigger.AUDIO_DEVICE -> HysteresisGroup.BLUETOOTH
+        ContextTrigger.CHARGING_CABLE, ContextTrigger.CHARGING_WIRELESS,
+        ContextTrigger.CHARGING_FAST, ContextTrigger.CHARGING_SLOW,
+        ContextTrigger.CHARGING_ANY, ContextTrigger.CHARGING_FULL,
+        ContextTrigger.NOT_CHARGING -> HysteresisGroup.CHARGING
+        else -> HysteresisGroup.OTHER
+    }
+}
+
+// ---- Persisted runtime state (local only, never in backups) ----------------
+
+@Serializable
+data class HysteresisState(
+    val raw: Boolean = false,
+    val stable: Boolean = false,
+    val changedAtMs: Long = 0L
+)
+
+@Serializable
+data class SceneRuntimeState(
+    // Iso day (1..7) on which a scheduled scene latched; 0 = not latched.
+    val scheduledDay: Int = 0,
+    val scheduledAtMs: Long = 0L,
+    // Day a scheduled scene was dismissed by exit/expiry, so it does not
+    // immediately re-latch on the next evaluation that same day.
+    val dismissedDay: Int = 0,
+    // Start of the current continuous qualification for a condition-only
+    // scene, used for optional expiration.
+    val qualifyingSinceMs: Long = 0L,
+    val expired: Boolean = false
+)
+
+@Serializable
+data class AutomationState(
+    val hysteresis: Map<String, HysteresisState> = emptyMap(),
+    val scenes: Map<String, SceneRuntimeState> = emptyMap(),
+    val manualBaselineSceneId: String? = null,
+    val manualOverride: Boolean = false,
+    val effectiveSceneKey: String = BASELINE_KEY,
+    val effectiveSinceMs: Long = 0L,
+    val contextWinnerId: String? = null
+) {
+    fun withManualApply(sceneId: String, nowMs: Long): AutomationState = copy(
+        manualBaselineSceneId = sceneId,
+        manualOverride = true,
+        effectiveSceneKey = sceneId,
+        effectiveSinceMs = nowMs
+    )
+
+    fun withManualOverrideReleased(): AutomationState = copy(manualOverride = false)
+}
+
+// ---- Rules -----------------------------------------------------------------
+
+data class SceneRule(
+    val id: String,
+    val name: String,
+    val priority: Int = 0,
+    val enabled: Boolean = true,
+    val scheduleMinute: Int? = null,
+    val days: Set<Int> = emptySet(),
+    val activation: List<ContextCondition> = emptyList(),
+    val deactivation: List<ContextCondition> = emptyList(),
+    val expiresAfterMs: Long? = null,
+    val minDurationMs: Long = 0L,
+    val activateMacroId: String? = null,
+    val deactivateMacroId: String? = null,
+    val orderIndex: Int = 0
+) {
+    companion object {
+        fun fromScene(scene: Scene, orderIndex: Int): SceneRule {
+            val legacy = buildList {
+                scene.charging?.let {
+                    add(
+                        ContextCondition(
+                            trigger = when (it) {
+                                ChargingCondition.CHARGING -> ContextTrigger.CHARGING_ANY
+                                ChargingCondition.FULL -> ContextTrigger.CHARGING_FULL
+                                ChargingCondition.NOT_CHARGING -> ContextTrigger.NOT_CHARGING
+                            }
+                        )
+                    )
+                }
+                scene.calendarKeyword?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    add(ContextCondition(trigger = ContextTrigger.CALENDAR_KEYWORD, keyword = it))
+                }
+            }
+            return SceneRule(
+                id = scene.id,
+                name = scene.name,
+                priority = scene.priority,
+                scheduleMinute = scene.triggerMinute,
+                days = scene.days,
+                activation = legacy + scene.conditions,
+                deactivation = scene.deactivateOn,
+                expiresAfterMs = scene.expiresAfterMinutes?.takeIf { it > 0 }?.times(MINUTE_MS),
+                minDurationMs = scene.minDurationMinutes?.takeIf { it > 0 }?.times(MINUTE_MS) ?: 0L,
+                activateMacroId = scene.activateMacroId?.takeIf { it.isNotBlank() },
+                deactivateMacroId = scene.deactivateMacroId?.takeIf { it.isNotBlank() },
+                orderIndex = orderIndex
+            )
+        }
+
+        private const val MINUTE_MS = 60_000L
+    }
+}
+
+// ---- Decision / explanation shapes -----------------------------------------
+
+data class ConditionResult(
+    val condition: ContextCondition,
+    val raw: Boolean,
+    val stable: Boolean,
+    val entryDelayMs: Long,
+    val exitDelayMs: Long,
+    val pendingUntilMs: Long?
+)
+
+enum class SceneInactiveReason {
+    DISABLED,
+    CONDITIONS_NOT_MET,
+    DEACTIVATED,
+    EXPIRED,
+    SCHEDULE_NOT_REACHED,
+    SCHEDULE_DISMISSED
+}
+
+enum class SuppressionReason {
+    LOWER_PRIORITY,
+    MANUAL_OVERRIDE,
+    MIN_DURATION
+}
+
+data class SceneStatus(
+    val sceneId: String,
+    val name: String,
+    val priority: Int,
+    val enabled: Boolean,
+    val scheduled: Boolean,
+    val scheduledFired: Boolean,
+    val activation: List<ConditionResult>,
+    val deactivation: List<ConditionResult>,
+    val qualified: Boolean,
+    val inactiveReason: SceneInactiveReason? = null,
+    val expiredAtMs: Long? = null,
+    val suppressedBy: String? = null,
+    val suppressionReason: SuppressionReason? = null,
+    val nextEvaluationMs: Long? = null
+)
+
+data class SceneDecision(
+    val effectiveKey: String,
+    val automaticWinnerId: String?,
+    val manualOverride: Boolean,
+    val manualBaselineSceneId: String?,
+    val scenes: List<SceneStatus>,
+    val nextEvaluationMs: Long?,
+    val changed: Boolean
+)
+
+data class SceneEvaluation(
+    val decision: SceneDecision,
+    val state: AutomationState
+)
+
+data class ContextStatus(
+    val ruleId: String,
+    val name: String,
+    val enabled: Boolean,
+    val conditions: List<ConditionResult>,
+    val qualified: Boolean,
+    val suppressedByRuleId: String? = null
+)
+
+data class ContextDecision(
+    val activeRuleId: String?,
+    val statuses: List<ContextStatus>,
+    val nextEvaluationMs: Long?,
+    val changed: Boolean
+)
+
+data class ContextEvaluation(
+    val decision: ContextDecision,
+    val state: AutomationState
+)
+
+// ---- Shared condition evaluator -------------------------------------------
+
+private class ConditionEvaluator(
+    private val facts: AutomationFacts,
+    private val defaults: HysteresisDefaults,
+    private val hysteresis: MutableMap<String, HysteresisState>,
+    private val usedKeys: MutableSet<String>
+) {
+    private val contextFacts = facts.toContextFacts()
+
+    fun evaluate(prefix: String, index: Int, condition: ContextCondition): ConditionResult {
+        val key = "$prefix:$index:${condition.hashCode()}"
+        usedKeys += key
+        val raw = ContextMatcher.matchesCondition(condition, contextFacts)
+        val delays = defaults.forTrigger(condition.trigger)
+        val entry = condition.entryDelayMs ?: delays.entryMs
+        val exit = condition.exitDelayMs ?: delays.exitMs
+        val now = facts.nowMs
+        val previous = hysteresis[key]
+        val next = when {
+            previous == null -> HysteresisState(
+                raw = raw,
+                stable = if (raw) entry <= 0L else false,
+                changedAtMs = now
+            )
+            previous.raw != raw -> HysteresisState(
+                raw = raw,
+                stable = when {
+                    raw && entry <= 0L -> true
+                    !raw && exit <= 0L -> false
+                    else -> previous.stable
+                },
+                changedAtMs = now
+            )
+            previous.stable == raw -> previous
+            else -> {
+                val delay = if (raw) entry else exit
+                val readyAt = previous.changedAtMs + delay
+                if (delay <= 0L || now >= readyAt) previous.copy(stable = raw) else previous
+            }
+        }
+        hysteresis[key] = next
+        val pending = if (next.stable != next.raw) {
+            next.changedAtMs + (if (next.raw) entry else exit)
+        } else {
+            null
+        }
+        return ConditionResult(
+            condition = condition,
+            raw = next.raw,
+            stable = next.stable,
+            entryDelayMs = entry,
+            exitDelayMs = exit,
+            pendingUntilMs = pending?.takeIf { it > now }
+        )
+    }
+}
+
+object AutomationEngine {
+
+    private val SCENE_PREFIX = "scene:"
+    private val CONTEXT_PREFIX = "ctx:"
+    private const val DAY_MINUTES = 24 * 60
+    private const val MINUTE_MS = 60_000L
+
+    fun sceneRules(scenes: List<Scene>): List<SceneRule> =
+        scenes.mapIndexed { index, scene -> SceneRule.fromScene(scene, index) }
+
+    fun evaluateScenes(
+        rules: List<SceneRule>,
+        facts: AutomationFacts,
+        defaults: HysteresisDefaults = HysteresisDefaults(),
+        previous: AutomationState = AutomationState()
+    ): SceneEvaluation {
+        val now = facts.nowMs
+        val hysteresis = previous.hysteresis.toMutableMap()
+        val usedKeys = mutableSetOf<String>()
+        val evaluator = ConditionEvaluator(facts, defaults, hysteresis, usedKeys)
+        val sceneStates = previous.scenes.toMutableMap()
+        val examined = ArrayList<Examined>(rules.size)
+        val pending = ArrayList<Long>()
+
+        // A manual baseline that vanished (scene deleted) is no baseline.
+        val baselineId = previous.manualBaselineSceneId?.takeIf { id -> rules.any { it.id == id } }
+        for (rule in rules) {
+            val activation = rule.activation.mapIndexed { i, c ->
+                evaluator.evaluate("${SCENE_PREFIX}${rule.id}:act", i, c)
+            }
+            val deactivation = rule.deactivation.mapIndexed { i, c ->
+                evaluator.evaluate("${SCENE_PREFIX}${rule.id}:exit", i, c)
+            }
+            activation.mapNotNullTo(pending) { it.pendingUntilMs }
+            deactivation.mapNotNullTo(pending) { it.pendingUntilMs }
+            val allActive = activation.all { it.stable }
+            val anyExit = deactivation.any { it.stable }
+            var rt = sceneStates[rule.id] ?: SceneRuntimeState()
+            var qualified = false
+            var inactive: SceneInactiveReason? = null
+            var expiredAt: Long? = null
+            var scheduledFired = false
+
+            if (!rule.enabled) {
+                inactive = SceneInactiveReason.DISABLED
+            } else if (rule.scheduleMinute != null) {
+                // Scheduled scenes latch at their minute on a selected day,
+                // then stay active until exit, expiry, day rollover or
+                // dismissal; their activation conditions are needed to latch.
+                if (rt.scheduledDay != 0 && rt.scheduledDay != facts.day) {
+                    rt = rt.copy(scheduledDay = 0, scheduledAtMs = 0L)
+                }
+                if (rt.dismissedDay != 0 && rt.dismissedDay != facts.day) {
+                    rt = rt.copy(dismissedDay = 0)
+                }
+                val allowedDay = rule.days.isEmpty() || facts.day in rule.days
+                val reached = allowedDay && facts.minute >= rule.scheduleMinute
+                var latched = rt.scheduledDay == facts.day
+                if (!latched && rt.dismissedDay != facts.day) {
+                    if (reached && allActive) {
+                        rt = rt.copy(
+                            scheduledDay = facts.day,
+                            scheduledAtMs = now,
+                            qualifyingSinceMs = now
+                        )
+                        latched = true
+                    } else if (!reached) {
+                        inactive = SceneInactiveReason.SCHEDULE_NOT_REACHED
+                    } else {
+                        inactive = SceneInactiveReason.CONDITIONS_NOT_MET
+                    }
+                } else if (!latched && rt.dismissedDay == facts.day) {
+                    inactive = SceneInactiveReason.SCHEDULE_DISMISSED
+                }
+                val expiresAt = rule.expiresAfterMs?.takeIf { it > 0L }?.let { rt.scheduledAtMs + it }
+                if (latched) {
+                    scheduledFired = true
+                    when {
+                        anyExit -> {
+                            rt = rt.copy(scheduledDay = 0, scheduledAtMs = 0L, dismissedDay = facts.day)
+                            inactive = SceneInactiveReason.DEACTIVATED
+                        }
+                        expiresAt != null && now >= expiresAt -> {
+                            rt = rt.copy(scheduledDay = 0, scheduledAtMs = 0L, dismissedDay = facts.day)
+                            inactive = SceneInactiveReason.EXPIRED
+                            expiredAt = expiresAt
+                        }
+                        else -> {
+                            qualified = true
+                            if (expiresAt != null) pending += expiresAt
+                        }
+                    }
+                }
+                nextScheduleWake(rule, facts)?.let { if (it > now) pending += it }
+            } else {
+                // Condition-only scenes qualify while every activation
+                // condition is stable true; exit conditions, expiry and
+                // manual override are their exit paths.
+                if (!allActive) {
+                    rt = rt.copy(qualifyingSinceMs = 0L, expired = false)
+                    inactive = SceneInactiveReason.CONDITIONS_NOT_MET
+                } else if (anyExit) {
+                    rt = rt.copy(qualifyingSinceMs = 0L, expired = false)
+                    inactive = SceneInactiveReason.DEACTIVATED
+                } else {
+                    val since = rt.qualifyingSinceMs.takeIf { it > 0L } ?: now
+                    val expiresAt = rule.expiresAfterMs?.takeIf { it > 0L }?.let { since + it }
+                    when {
+                        rt.expired -> {
+                            rt = rt.copy(qualifyingSinceMs = since)
+                            inactive = SceneInactiveReason.EXPIRED
+                            expiredAt = expiresAt
+                        }
+                        expiresAt != null && now >= expiresAt -> {
+                            rt = rt.copy(qualifyingSinceMs = since, expired = true)
+                            inactive = SceneInactiveReason.EXPIRED
+                            expiredAt = expiresAt
+                        }
+                        else -> {
+                            rt = rt.copy(qualifyingSinceMs = since)
+                            qualified = true
+                            if (expiresAt != null) pending += expiresAt
+                        }
+                    }
+                }
+            }
+            sceneStates[rule.id] = rt
+            examined += Examined(
+                rule = rule,
+                activation = activation,
+                deactivation = deactivation,
+                scheduledFired = scheduledFired,
+                qualified = qualified,
+                inactive = inactive,
+                expiredAt = expiredAt
+            )
+        }
+
+        val candidates = examined.filter { it.qualified }
+        val winner = candidates.sortedWith(SCENE_ORDER).firstOrNull()
+        val manualKey = if (previous.manualOverride) baselineId ?: BASELINE_KEY else null
+        var effectiveKey = manualKey ?: winner?.rule?.id ?: baselineId ?: BASELINE_KEY
+        var heldByMin: String? = null
+        if (manualKey == null && previous.effectiveSceneKey != BASELINE_KEY &&
+            previous.effectiveSceneKey != effectiveKey
+        ) {
+            val prevRule = rules.firstOrNull { it.id == previous.effectiveSceneKey }
+            val prevCandidate = candidates.firstOrNull { it.rule.id == previous.effectiveSceneKey }
+            if (prevRule != null && prevCandidate != null &&
+                prevRule.minDurationMs > 0L &&
+                now - previous.effectiveSinceMs < prevRule.minDurationMs
+            ) {
+                effectiveKey = prevRule.id
+                heldByMin = prevRule.id
+                pending += previous.effectiveSinceMs + prevRule.minDurationMs
+            }
+        }
+        if (heldByMin != null) {
+            // The held scene stays effective; its own expiry still applies
+            // next evaluation, while the pending switch waits for the hold.
+        }
+        val statuses = examined.map { item ->
+            val rule = item.rule
+            val suppressedBy: String?
+            val suppression: SuppressionReason?
+            when {
+                !item.qualified -> {
+                    suppressedBy = null
+                    suppression = null
+                }
+                rule.id == effectiveKey -> {
+                    suppressedBy = null
+                    suppression = null
+                }
+                manualKey != null -> {
+                    suppressedBy = effectiveKey
+                    suppression = SuppressionReason.MANUAL_OVERRIDE
+                }
+                heldByMin != null -> {
+                    suppressedBy = effectiveKey
+                    suppression = if (winner?.rule?.id == rule.id) {
+                        SuppressionReason.MIN_DURATION
+                    } else {
+                        SuppressionReason.LOWER_PRIORITY
+                    }
+                }
+                else -> {
+                    suppressedBy = winner?.rule?.id
+                    suppression = SuppressionReason.LOWER_PRIORITY
+                }
+            }
+            SceneStatus(
+                sceneId = rule.id,
+                name = rule.name,
+                priority = rule.priority,
+                enabled = rule.enabled,
+                scheduled = rule.scheduleMinute != null,
+                scheduledFired = item.scheduledFired,
+                activation = item.activation,
+                deactivation = item.deactivation,
+                qualified = item.qualified,
+                inactiveReason = item.inactive,
+                expiredAtMs = item.expiredAt,
+                suppressedBy = suppressedBy,
+                suppressionReason = suppression,
+                nextEvaluationMs = item.activation.mapNotNull { it.pendingUntilMs }.minOrNull()
+                    ?: item.deactivation.mapNotNull { it.pendingUntilMs }.minOrNull()
+            )
+        }
+        val nextEvaluation = pending.filter { it > now }.minOrNull()
+        val changed = effectiveKey != previous.effectiveSceneKey
+        val effectiveSince = if (changed) now else previous.effectiveSinceMs
+        val cleanHysteresis = hysteresis.filterKeys { it in usedKeys || it.startsWith(CONTEXT_PREFIX) }
+        val decision = SceneDecision(
+            effectiveKey = effectiveKey,
+            automaticWinnerId = winner?.rule?.id,
+            manualOverride = previous.manualOverride,
+            manualBaselineSceneId = baselineId,
+            scenes = statuses,
+            nextEvaluationMs = nextEvaluation,
+            changed = changed
+        )
+        val state = previous.copy(
+            hysteresis = cleanHysteresis,
+            scenes = sceneStates.filterKeys { id -> rules.any { it.id == id } },
+            manualBaselineSceneId = baselineId,
+            effectiveSceneKey = effectiveKey,
+            effectiveSinceMs = effectiveSince
+        )
+        return SceneEvaluation(decision, state)
+    }
+
+    fun evaluateContexts(
+        rules: List<ContextRule>,
+        facts: AutomationFacts,
+        defaults: HysteresisDefaults = HysteresisDefaults(),
+        previous: AutomationState = AutomationState()
+    ): ContextEvaluation {
+        val hysteresis = previous.hysteresis.toMutableMap()
+        val usedKeys = mutableSetOf<String>()
+        val evaluator = ConditionEvaluator(facts, defaults, hysteresis, usedKeys)
+        val statuses = ArrayList<ContextStatus>(rules.size)
+        val pending = ArrayList<Long>()
+        for (rule in rules) {
+            val conditions = rule.allConditions().mapIndexed { i, c ->
+                evaluator.evaluate("${CONTEXT_PREFIX}${rule.id}:cond", i, c)
+            }
+            conditions.mapNotNullTo(pending) { it.pendingUntilMs }
+            statuses += ContextStatus(
+                ruleId = rule.id,
+                name = rule.name,
+                enabled = rule.enabled,
+                conditions = conditions,
+                qualified = rule.enabled && conditions.all { it.stable }
+            )
+        }
+        val winner = statuses.firstOrNull { it.qualified }
+        val explained = statuses.map { status ->
+            if (status.qualified && status.ruleId != winner?.ruleId) {
+                status.copy(suppressedByRuleId = winner?.ruleId)
+            } else {
+                status
+            }
+        }
+        val now = facts.nowMs
+        val cleanHysteresis = hysteresis.filterKeys { it in usedKeys || it.startsWith(SCENE_PREFIX) }
+        val decision = ContextDecision(
+            activeRuleId = winner?.ruleId,
+            statuses = explained,
+            nextEvaluationMs = pending.filter { it > now }.minOrNull(),
+            changed = winner?.ruleId != previous.contextWinnerId
+        )
+        val state = previous.copy(
+            hysteresis = cleanHysteresis,
+            contextWinnerId = winner?.ruleId
+        )
+        return ContextEvaluation(decision, state)
+    }
+
+    // Priority desc, then most specific activation (more conditions), then
+    // later scheduled minute, then user list order, then id: stable and
+    // visible in the Why? panel.
+    private val SCENE_ORDER: Comparator<Examined> =
+        compareByDescending<Examined> { it.rule.priority }
+            .thenByDescending { it.rule.activation.size }
+            .thenByDescending { it.rule.scheduleMinute ?: -1 }
+            .thenBy { it.rule.orderIndex }
+            .thenBy { it.rule.id }
+
+    private class Examined(
+        val rule: SceneRule,
+        val activation: List<ConditionResult>,
+        val deactivation: List<ConditionResult>,
+        val scheduledFired: Boolean,
+        val qualified: Boolean,
+        val inactive: SceneInactiveReason?,
+        val expiredAt: Long?
+    )
+
+    // Wall-clock estimate of the next scheduled activation, used only to arm
+    // a best-effort wakeup and to show "Next evaluation" in diagnostics.
+    private fun nextScheduleWake(rule: SceneRule, facts: AutomationFacts): Long? {
+        val trigger = rule.scheduleMinute ?: return null
+        if (trigger !in 0 until DAY_MINUTES) return null
+        for (offset in 0..7) {
+            val isoDay = ((facts.day - 1 + offset).mod(7)) + 1
+            if (rule.days.isNotEmpty() && isoDay !in rule.days) continue
+            val deltaMinutes = if (offset == 0) {
+                trigger - facts.minute
+            } else {
+                offset * DAY_MINUTES + trigger - facts.minute
+            }
+            if (deltaMinutes <= 0) continue
+            return facts.nowMs + deltaMinutes * MINUTE_MS
+        }
+        return null
+    }
+}
