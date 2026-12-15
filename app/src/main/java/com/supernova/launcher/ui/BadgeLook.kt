@@ -88,6 +88,13 @@ class BadgeFaces(private val context: Context) {
         return bitmap
     }
 
+    // Drop rendered notification pictures while notifications themselves
+    // remain; the next visible badge renders from its notification again.
+    fun trim() {
+        cache.evictAll()
+        failed.evictAll()
+    }
+
     private fun render(face: BadgeFace, fallbackColor: Int): Bitmap? {
         // Each source on its own: a picture behind a uri the launcher may not
         // read (a contact photo) throws, and the next one still stands in.

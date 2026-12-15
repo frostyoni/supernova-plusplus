@@ -32,6 +32,18 @@ class GlassPillDrawable(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var cache: Bitmap? = null
 
+    init {
+        synchronized(live) { live.add(this) }
+    }
+
+    // Release the painted pane (called while the app is hidden); the next draw
+    // renders it again lazily at the view's current size.
+    fun clearCache() {
+        cache?.recycle()
+        cache = null
+        invalidateSelf()
+    }
+
     override fun draw(canvas: Canvas) {
         val bounds = bounds
         if (bounds.isEmpty) return
@@ -90,11 +102,21 @@ class GlassPillDrawable(
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 
-    private companion object {
+    companion object {
         // Stateless apart from its grain tile, which every pill can share.
-        val painter = GlassPainter()
-        const val CORNERS = 4
+        private val painter = GlassPainter()
+        private const val CORNERS = 4
         // A pane given no rim width: about an icon's.
-        const val PANE_EDGE_FRACTION = 0.022f
+        private const val PANE_EDGE_FRACTION = 0.022f
+
+        private val live: MutableSet<GlassPillDrawable> =
+            java.util.Collections.newSetFromMap(java.util.WeakHashMap<GlassPillDrawable, Boolean>())
+
+        // Every live pane drops its bitmap; weak keys keep this registry from
+        // holding views or drawables alive.
+        fun trimCaches() {
+            val snapshot = synchronized(live) { live.toList() }
+            snapshot.forEach { it.clearCache() }
+        }
     }
 }

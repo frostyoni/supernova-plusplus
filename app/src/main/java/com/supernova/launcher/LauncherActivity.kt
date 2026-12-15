@@ -1349,11 +1349,14 @@ class LauncherActivity :
         widgets.stopListening()
         runCatching { unregisterReceiver(dateChangeReceiver) }
         MainStallWatch.stop()
-        if (!isChangingConfigurations && ::widgets.isInitialized) {
+        if (!isChangingConfigurations) {
             // The system may not send a trim while the notification listener
-            // keeps this process bound; drop inactive stack/widget work as
-            // soon as the launcher is covered.
-            widgets.trimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+            // keeps this process bound; drop inactive stack/widget work and
+            // derived folder/badge/preview caches as soon as we are covered.
+            if (::widgets.isInitialized) {
+                widgets.trimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+            }
+            itemIcons.trimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
         }
         super.onStop()
     }

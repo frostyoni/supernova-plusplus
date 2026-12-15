@@ -45,6 +45,9 @@ class SupernovaApp : Application() {
                         graph.catalog.trimMemory(
                             com.supernova.launcher.data.IconMemoryBudget.BACKGROUND
                         )
+                        com.supernova.launcher.ui.GlassPillDrawable.trimCaches()
+                        com.supernova.launcher.ui.LiquidGlassDrawable.trimCaches()
+                        com.supernova.launcher.ui.SearchMarks.forget()
                     }
                 }
             }

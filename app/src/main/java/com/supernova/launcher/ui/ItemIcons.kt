@@ -30,7 +30,10 @@ import com.supernova.launcher.ui.theme.SurfaceId
 class ItemIcons(private val context: Context, private val viewModel: LauncherViewModel) {
 
     // Dynamic badges' pictures, rendered once per notification.
-    private val badgeFaces by lazy { BadgeFaces(context.applicationContext) }
+    private var badgeFacesCache: BadgeFaces? = null
+    private val badgeFaces: BadgeFaces
+        get() = badgeFacesCache
+            ?: BadgeFaces(context.applicationContext).also { badgeFacesCache = it }
 
     // A home, dock or folder item's: an app shortcut's counts only the
     // notifications about it (#388).
@@ -260,6 +263,7 @@ class ItemIcons(private val context: Context, private val viewModel: LauncherVie
         if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return
         drawerFolderIcons.evictAll()
         shortcutLooks.evictAll()
+        badgeFacesCache?.trim()
     }
 
     private fun drawerFolderIcon(

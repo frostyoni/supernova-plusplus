@@ -40,6 +40,7 @@ class LiquidGlassDrawable(
     // Blurring the wallpaper costs a frame's worth on the first draw; warm it
     // where the system still gives it and repaint once it lands.
     init {
+        synchronized(live) { live.add(this) }
         if (!lowSpec && backdrop == GlassBackdrop.AUTO) {
             WallpaperBlur.warm(application) { invalidateGlass() }
         }
@@ -128,9 +129,16 @@ class LiquidGlassDrawable(
 
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 
-    private companion object {
-        const val FIELD_SIZE = 64
-        const val FALLBACK_PRIMARY = 0xFF4A5A6A.toInt()
-        const val OPAQUE = 255
+    companion object {
+        private const val FIELD_SIZE = 64
+        private const val FALLBACK_PRIMARY = 0xFF4A5A6A.toInt()
+
+        private val live: MutableSet<LiquidGlassDrawable> =
+            java.util.Collections.newSetFromMap(java.util.WeakHashMap<LiquidGlassDrawable, Boolean>())
+
+        fun trimCaches() {
+            val snapshot = synchronized(live) { live.toList() }
+            snapshot.forEach { it.invalidateGlass() }
+        }
     }
 }
