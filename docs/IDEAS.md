@@ -63,13 +63,23 @@ Authored motion in the spirit of custom page transitions and rotatable icons. Lo
 
 ### Additive (not novel; deferred)
 
-Packaging and extending the existing chip language — Feel packs, drawer open timeline, scene-apply choreography — remains useful infrastructure, but is not the creative wedge. Unlock authorship comes first.
+Packaging and extending the existing chip language — Feel packs, drawer open timeline, richer scene-apply CustomTransition timelines — remains useful infrastructure. Scene apply already has a Flip/Cube wipe; full per-scene chip timelines can follow.
+
+### Shipped from this fork’s backlog
+
+- Fuzzy subsequence / consonant-skeleton match (Search toggle, off by default).
+- Scene and context **Test** with quiet notification Revert / Keep and timed wipe.
+- `!p` / `!page` and `!w` / `!widget` bangs.
+- Bang-only (swipe-hidden) pages + Settings → Hidden pages + long-press Add.
 
 ### Parked hard
 
 - Full Lightning 2D canvas.
-- Drag-widget-onto-widget stacking beyond current stacks.
+- T9 dialer-pad fuzzy UI (typing fuzzy covers the one-handed win without a new surface).
+- Drag-widget-onto-widget stacking beyond current stacks (single→stack drop exists).
 - Anything needing location, usage-stats, network, or camera.
 - FolderParts spring-open touch (`FolderPopup.onFolderTouched` / upstream #401):
   the hook is wired but still a no-op; needs the FolderParts motion path, not a
   stub fill-in.
+- Bidirectional Tasker (variables / events out, icon colour from Tasker): inbound
+  action shortcuts only today; needs an opt-in local event bus and a privacy pass.

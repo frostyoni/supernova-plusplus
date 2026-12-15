@@ -85,12 +85,13 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 ### Search
 
 - Providers: apps, folders, contacts, shortcuts, cards, calculator; optional hidden-app search
+- Optional **Fuzzy match** (off by default): letter sequences with gaps (`sptf` → Spotify, `gmn` → Gemini) in search and the drawer filter
 - Web engines: Google, DuckDuckGo, Brave, Bing, Ecosia, Startpage, Qwant, Yahoo, Yandex, Kagi, or a custom URL (handed off to another app)
 - Chips: Play Store, Maps, YouTube, Wikipedia, Spotify, Google
 - Window or immersive mode; empty window shows **Frequent / Recent / New·Updated** app tabs (two rows) when Suggested apps is on — not a second drawer
 - Dragging search results keeps the keyboard up so rows under the IME stay reachable
 - Recent searches; private keyboard; contact cards
-- Local bangs: `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`, `!settings`, `!scenes`
+- Local bangs: `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`, `!p` / `!page`, `!w` / `!widget`, `!settings`, `!scenes`
 - User **bang macros** (e.g. `!work scene:Work`) with backup support
 
 ### Feed
@@ -118,12 +119,18 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 - Micro-feel: swipe-launch nudge, press spring, edit wiggle ease-in, search top-hit rise, badge settle, stack haptic tick
 - Liquid glass and unlock blur degrade safely — a rejected shader or bad radius will not take the launcher down
 
+### Home pages
+
+- Up to **100** pages; dots, then a `current / total` pill that opens the **Pages** sheet
+- **Bang-only (swipe-hidden) pages** — staging, widget dumps, vaults: skipped by swipe and the indicator, still openable via `!p`, the Pages sheet, or Settings → Home → Hidden pages. Long-press the edit-mode **+** (or the Pages sheet Add tile) to add one already hidden
+
 ### Scenes & themes
 
 - **Scenes** save pages, folders, widgets, wallpaper, settings, motion timelines and theme; apply manually or on schedule
 - Schedule by weekday / time; optional conditions (charging / full battery / not charging / calendar keyword)
 - Pin a custom page transition and/or a saved theme into a scene
-- Apply, update from current, duplicate, rename, delete
+- **Apply** for keeps; **Test** for a two-minute preview with a quiet notification (**Revert** / **Keep**) and the same wipe as Apply — works for scenes and for context dock previews
+- Update from current, duplicate, rename, delete
 - **Saved themes** with four built-ins (OLED Pitch, Frosted Glass, Warm Paper, Monochrome); save / apply / update / rename / delete / JSON
 - Theme mode (light / dark / system / schedule), palette from wallpaper / custom / system, accent colour
 - Per-surface style for Home, Drawer, Dock, Folder, Popup, Cards, Search bars and Settings
@@ -185,6 +192,9 @@ A few combinations that feel greater than their parts — steal freely:
 - **Media-playing context + Feed media card** — dock tools when something is playing; the feed shows the session.
 - **Charging / calendar Scenes** — “Evening” when plugged in after 21:00; “Meeting” when the calendar keyword matches. Theme + transition pin optional.
 - **Scenes + bang macros** — `!work` applies your Work scene; `!photos` opens a Camera folder. Typed, local, in the backup.
+- **Scene Test before Apply** — try a layout for two minutes; Revert from the shade if it is wrong.
+- **Bang-only page + `!p` / `!w`** — park widgets on a swipe-hidden page; jump with `!p 4` or find a widget with `!w clock`.
+- **Fuzzy match + one-handed typing** — short skeletons (`gmn`, `sptf`) when you want them; leave the toggle off for a strict drawer.
 - **Folder swipe + nested folders** — tap opens the nest; swipe launches First / Second / Last without opening anything.
 - **Swipe-to-open folder + First member** — tap launches the daily driver; swipe opens the rest of the pack.
 - **Custom page transition packs + Scenes** — author a transition once, pin it into a scene, schedule the scene for evenings.
@@ -205,7 +215,7 @@ A few combinations that feel greater than their parts — steal freely:
 Download the latest APK from [Releases](https://github.com/frostyoni/supernova-plusplus/releases).
 
 - Package: `com.frostyoni.supernovaplusplus`
-- Current release: **v1.1.8.0**
+- Current release: **v1.1.8.1**
 - Installs alongside upstream Supernova and older Supernova++ test builds
 - Coming from the legacy `com.abrah.supernova` package? Follow [docs/MIGRATION.md](docs/MIGRATION.md): export a backup, install the new app, then import it
 - Set Supernova++ as your default home app after installing; Android does not switch it automatically
@@ -235,6 +245,8 @@ Open search and type:
 - `!s chat` — shortcuts only
 - `!card weather` — cards only
 - `!calc 12*8` — calculator only
+- `!p 2` / `!page 2` — go to page 2 (clamps to the last page; empty `!p` opens the Pages sheet)
+- `!w clock` / `!widget clock` — land on a single matching home widget (ambiguous names toast instead of guessing)
 - `!settings` / `!scenes` — jump to those surfaces
 
 An explicit bang works even when that provider is disabled in normal search. Unknown bangs are treated as ordinary text.

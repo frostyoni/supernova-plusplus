@@ -380,6 +380,7 @@ object Pref {
     val allowLaunchSuspended = bool("allow_launch_suspended")
     val hideSystemApps = bool("hide_system_apps")
     val searchBangs = bool("search_bangs")
+    val searchFuzzy = bool("search_fuzzy")
     val searchContacts = bool("search_contacts")
     val searchShortcuts = bool("search_shortcuts")
     val searchFolders = bool("search_folders")

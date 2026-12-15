@@ -257,6 +257,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- Scene / context Test: Revert, Keep, and the two-minute expire. -->
+        <receiver
+            android:name=".TrialReceiver"
+            android:exported="false" />
+
         <!-- Device admin (force-lock only) backing the device-admin screen
              lock method, as an alternative to the accessibility service. -->
         <receiver

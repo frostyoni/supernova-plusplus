@@ -56,6 +56,12 @@ edges known · **dropped** = considered and deliberately not done.
   longer lists the drawer's folders and every app: search should not replicate
   the app drawer, which is one swipe away. Hidden apps stay out of the rows and
   are still found when typing (where *Search hidden apps* allows).
+- **Fuzzy match** — *new*. Settings → Search → **Fuzzy match** (off by default).
+  Adds a lower `AppMatcher` tier: query letters in order with gaps (`sptf` →
+  Spotify) and a consonant skeleton (`gmn` → Gemini, `snpsd` → Snapseed). Used
+  by search apps and the drawer filter. Existing typo / prefix gating still
+  prefers denser matches (e.g. `calc` keeps Calculator over Calendar). A T9
+  dialer-pad UI is not included.
 - **Keyboard stays up** — *stable*. Dragging search results (window or drawer
   search) scrolls the list instead of dismissing the IME, so rows under the
   keyboard stay reachable while typing.
@@ -69,15 +75,22 @@ edges known · **dropped** = considered and deliberately not done.
 
 - **Up to 100 pages** — *new*. The desktop supports 100 pages. The indicator
   stays tappable dots up to 10 pages; past that it becomes a compact
-  `current / total` pill.
+  `current / total` pill (counts **swipe-visible** pages only).
 - **Pages sheet** — *new*. Tap the pill, or use the Desktop previews action,
   for a scrollable sheet with a number strip and two-column page tiles. Tiles
-  open a page; their menu sets the home page, moves it left/right or removes
-  it. An Add page tile sits at the end and is disabled at the limit.
+  open a page; their menu sets the home page, moves it left/right, hides or
+  shows it in swipe, or removes it. An Add page tile sits at the end (long-press
+  adds a swipe-hidden page) and is disabled at the limit.
+- **Bang-only (swipe-hidden) pages** — *new*. Per-page `swipeHidden` flag on the
+  layout: swipe, infinite scroll and the indicator skip them; `!p N`, the Pages
+  sheet and Settings → Home → **Hidden pages** can still open them. Home may
+  land on a hidden page only when it is the configured default (settings warn
+  if you set that). Edit-mode long-press on **+** adds a page already hidden.
+  Remaps survive add / remove / move / empty-page cleanup and ride in backups.
 - **Previews are bounded** — *new*. A tile draws a small preview only for a page
   the pager has actually visited; the rest are numbered placeholders. The
   cache holds 12 small bitmaps, so opening the sheet never keeps 100 page views
-  or full-size previews alive.
+  or full-size previews alive. Hidden pages are marked in the sheet.
 
 ## Page transitions
 
@@ -124,11 +137,14 @@ edges known · **dropped** = considered and deliberately not done.
 - **Icon rotation and light direction** — *stable*. Global and per-icon rotation, kept full-size by default with an optional **Allow icon resize** fit, and five shadow light directions. Applies to apps, shortcuts and placed folders; each Edit preserves its own value.
 - **Action picker** — *stable*. Launch any app activity, Apply a scene, Open Scenes, and reorder optional popup rows from Settings → Popup menu rows.
 - **App states** — optional suspended/system-app visibility, muted suspended entries and guarded launching.
-- **Scenes** — time/day schedules can require charging, battery-full/not-charging and a calendar keyword. All selected conditions must match.
+- **Scenes** — time/day schedules can require charging, battery-full/not-charging and a calendar keyword. All selected conditions must match. **Apply** covers home with a snapshot, swaps underneath, then wipes with a Flip/Cube-style motion so the new layout does not flash. **Test** snapshots the current layout, applies the same wipe, and posts a quiet ongoing notification (**Revert** / **Keep**) for two minutes; Revert and the timer restore the baseline with the same wipe. Contexts have the same Test entry: force the rule, turn the dock if bound, then Revert restores the previous dock page.
 - **Languages** — nine locale resources, an in-app picker on every Android
   version, and Android 13+ per-app language via the generated locale config.
-- **Local bangs** — `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`, plus `!settings` and `!scenes`.
-  User bang macros (`!work scene:…`) ride in the backup payload with the rest of settings.
+- **Local bangs** — `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`, `!p` / `!page`,
+  `!w` / `!widget`, plus `!settings` and `!scenes`. `!p N` jumps to a 1-based
+  page (clamps; empty opens the Pages sheet). `!w name` lands on a single home
+  widget match (ambiguous or missing toasts; no guess). User bang macros
+  (`!work scene:…`) ride in the backup payload with the rest of settings.
 
 
 - **Liquid glass dock** — *stable*. The dock can use real optics instead of a stack
@@ -155,18 +171,20 @@ edges known · **dropped** = considered and deliberately not done.
   a light haptic, reduced-motion and animation-speed aware, rapid-swipe safe,
   accessible next/previous actions), long-press to add another, and a **Manage
   stack** sheet listing every member in order (drag handle or arrows to reorder,
-  remove with the widget id released, add, front marked). Uninstalling one
-  stacked provider keeps the other members. Stack swipes always win; a widget's
-  own horizontal scrolling is not available inside a stack. Stored as the primary
-  widget plus `widgetStack` members; restore remaps stack and popup widget ids;
-  orphan sweep, page signature and backups all know about them. The front is kept
-  on its own widget across reorder/remove, unbound restores and missing
-  providers; duplicate widget ids are rejected; app info/settings and export
-  label target the visible member; adding stops at the total 12-member bound;
-  cached host views and stack containers are reused; only the active member and
-  its neighbours are inflated; hidden members and off-neighbour pages pause
-  RemoteViews updates, latest updates are coalesced, and memory pressure trims
-  inactive hosts.
+  **Pop out** onto a free home cell, remove with the widget id released, add,
+  front marked). Long-press the stack for Pop out / Manage / Unstack. Dropping a
+  single widget stacks when footprints overlap by about half the smaller area
+  (full coverage not required). Uninstalling one stacked provider keeps the other
+  members. Stack swipes always win; a widget's own horizontal scrolling is not
+  available inside a stack. Stored as the primary widget plus `widgetStack`
+  members; restore remaps stack and popup widget ids; orphan sweep, page
+  signature and backups all know about them. The front is kept on its own widget
+  across reorder/remove, unbound restores and missing providers; duplicate widget
+  ids are rejected; app info/settings and export label target the visible member;
+  adding stops at the total 12-member bound; cached host views and stack
+  containers are reused; only the active member and its neighbours are inflated;
+  hidden members and off-neighbour pages pause RemoteViews updates, latest updates
+  are coalesced, and memory pressure trims inactive hosts.
 - **Per-widget appearance**: long-press a widget or widget stack → **Style & padding**
   to override corner radius, border width/color, shadow, shadow color, and
   padding for that cell alone; **Reset** returns it to the global settings.
@@ -312,9 +330,11 @@ several paths need TalkBack, root, or Tasker to exercise on device.
 
 ## Known limits
 
-- Widget stacks: drag a *single* widget onto another to stack (`moveWidgetIntoStack`);
-  a source that is already a stack is refused. A member that scrolls horizontally
-  cannot scroll inside the stack — the stack swipe wins.
+- Widget stacks: drag a *single* widget onto another to stack when footprints
+  overlap enough (`moveWidgetIntoStack`); a source that is already a stack is
+  refused (toast). A member that scrolls horizontally cannot scroll inside the
+  stack — the stack swipe wins. Desktop **subgrid** (grid dialog) enables half-cell
+  widget placement/resize; it is off by default.
 - Liquid glass: an approximation on Android 13+ (no wallpaper pixels), dock only.
 - Reachability moves the workspace pager only; the page indicator stays.
 - Folder badges are upstream (Badges → Folder badges), not a fork addition.
@@ -325,4 +345,16 @@ several paths need TalkBack, root, or Tasker to exercise on device.
   without watts).
 - Root lock and external action shortcuts need root / Tasker (or similar) to
   verify on hardware; unit tests cover encoding and the `su` shell helper.
+- Tasker / KWGT can **run** Supernova++ actions (inbound shortcuts only). The
+  launcher does not expose variables or fire events back to Tasker (no icon-tint
+  bridge). Parked until an opt-in local event bus is designed.
+- Scene apply plays a one-shot Flip/Cube-style wipe over a snapshot so the layout
+  does not flash; per-scene CustomTransition timelines are still parked.
+- Scene / context **Test** needs notification permission for the shade Revert /
+  Keep actions; the two-minute timer still fires without it. Only one trial at a
+  time.
+- Swipe-hidden pages are omitted from the pager strip (infinite wrap and flings
+  stay on visible neighbours). A hidden page opened via `!p` / Pages is pinned
+  into the strip until you swipe away.
+- Fuzzy match is opt-in; a T9 dialer-pad UI is deferred.
 

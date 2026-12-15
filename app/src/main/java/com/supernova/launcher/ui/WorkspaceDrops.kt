@@ -19,6 +19,8 @@ import com.supernova.launcher.data.LauncherModel
 import com.supernova.launcher.data.WorkspaceGeometry
 import com.supernova.launcher.data.isLargeIcon
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 // A drawer shortcut as the item it becomes on the home screen: the app it
@@ -91,12 +93,19 @@ class WorkspaceDrops(
             is DragPayload.ExistingItem -> {
                 val movingItem = model.items.firstOrNull { it.id == payload.itemId } ?: return false
                 val widget = movingItem.itemType == ItemType.WIDGET
-                if (widget && movingItem.widgetStack.isEmpty()) {
-                    val target = stackTargetAt(page, rawCellX, rawCellY, movingItem.id)
-                    if (target != null && viewModel.canMoveWidgetIntoStack(movingItem.id, target.id)) {
-                        viewModel.moveWidgetIntoStack(movingItem.id, target.id)
-                        pulseFolderTarget(page, rawCellX, rawCellY, movingItem.id)
-                        return true
+                if (widget) {
+                    val target = stackTargetAt(movingItem, page, cellX, cellY, rawCellX, rawCellY)
+                    if (target != null) {
+                        if (viewModel.canMoveWidgetIntoStack(movingItem.id, target.id)) {
+                            viewModel.moveWidgetIntoStack(movingItem.id, target.id)
+                            pulseItem(target.id)
+                            return true
+                        }
+                        // Already a stack, or full: say why rather than place on top.
+                        if (movingItem.widgetStack.isNotEmpty()) {
+                            Toast.makeText(context, R.string.widget_stack_source_refused, Toast.LENGTH_SHORT).show()
+                            return false
+                        }
                     }
                 }
                 if (folderHover(payload, page, rawCellX, rawCellY)) {
@@ -228,26 +237,62 @@ class WorkspaceDrops(
         }
     }
 
-    // Where a placed widget dropped here lands, in cells, keeping its size:
-    // its top-left on the hovered cell, or with subgrid positioning on the
-    // nearest half cell. rawCellX is the drop point, half a cell in from the
-    // picture's top-left.
+    // A widget dropped over another stacks when their footprints overlap by
+    // at least half the smaller area — a touch is enough to aim; full
+    // coverage is not required. Prefers the strongest overlap when several
+    // sit under the drop.
     private fun stackTargetAt(
+        moving: LauncherItem,
         page: Int,
+        cellX: Int,
+        cellY: Int,
         rawCellX: Float,
-        rawCellY: Float,
-        excludeId: String
+        rawCellY: Float
     ): LauncherItem? {
         val state = viewModel.state.value
         val prefs = state.prefs
-        return state.model.items.firstOrNull { item ->
-            item.id != excludeId && item.page == page && item.container == ContainerType.WORKSPACE &&
-                item.itemType == ItemType.WIDGET && com.supernova.launcher.data.WidgetStacks.canAdd(item) &&
-                WorkspaceGeometry.itemRect(item, prefs.gridCols, prefs.gridRows).let { rect ->
-                    rawCellX >= rect.left && rawCellX < rect.right &&
-                        rawCellY >= rect.top && rawCellY < rect.bottom
-                }
-        }
+        val movingRect = widgetDropRect(moving, cellX, cellY, rawCellX, rawCellY)
+        val movingArea = rectArea(movingRect)
+        if (movingArea <= 0f) return null
+        return state.model.items.mapNotNull { item ->
+            if (item.id == moving.id || item.page != page || item.container != ContainerType.WORKSPACE ||
+                item.itemType != ItemType.WIDGET || !com.supernova.launcher.data.WidgetStacks.canAdd(item)
+            ) {
+                return@mapNotNull null
+            }
+            val other = WorkspaceGeometry.itemRect(item, prefs.gridCols, prefs.gridRows)
+            val overlap = intersectionArea(movingRect, other)
+            if (overlap <= 0f) return@mapNotNull null
+            val ratio = overlap / min(movingArea, rectArea(other)).coerceAtLeast(1e-4f)
+            if (ratio >= STACK_OVERLAP_FRACTION) item to ratio else null
+        }.maxByOrNull { it.second }?.first
+    }
+
+    private fun rectArea(r: WorkspaceGeometry.CellRect): Float =
+        max(0f, r.right - r.left) * max(0f, r.bottom - r.top)
+
+    private fun intersectionArea(a: WorkspaceGeometry.CellRect, b: WorkspaceGeometry.CellRect): Float {
+        val left = max(a.left, b.left)
+        val top = max(a.top, b.top)
+        val right = min(a.right, b.right)
+        val bottom = min(a.bottom, b.bottom)
+        return max(0f, right - left) * max(0f, bottom - top)
+    }
+
+    // Hover: a single (non-stack) widget over another that can take it.
+    private fun widgetStackHover(
+        payload: DragPayload,
+        page: Int,
+        cellX: Int,
+        cellY: Int,
+        rawCellX: Float,
+        rawCellY: Float
+    ): String? {
+        val itemId = (payload as? DragPayload.ExistingItem)?.itemId ?: return null
+        val moving = viewModel.state.value.model.items.firstOrNull { it.id == itemId } ?: return null
+        if (moving.itemType != ItemType.WIDGET || moving.widgetStack.isNotEmpty()) return null
+        val target = stackTargetAt(moving, page, cellX, cellY, rawCellX, rawCellY) ?: return null
+        return target.id.takeIf { viewModel.canMoveWidgetIntoStack(moving.id, it) }
     }
 
     private fun widgetDropRect(
@@ -292,11 +337,14 @@ class WorkspaceDrops(
         ) != null
     }
 
-    // Folder merge feedback: the icon the drop landed on swells for a beat.
+    // Folder / stack merge feedback: the target swells for a beat.
     private fun pulseFolderTarget(page: Int, rawCellX: Float, rawCellY: Float, excludeId: String?) {
+        pulseItem(folderTargetId(page, rawCellX, rawCellY, excludeId) ?: return)
+    }
+
+    private fun pulseItem(targetId: String) {
         val prefs = viewModel.state.value.prefs
         if (!Animations.enabled(prefs)) return
-        val targetId = folderTargetId(page, rawCellX, rawCellY, excludeId) ?: return
         host.forEachWorkspaceIcon { _, view ->
             if (view.getTag(R.id.tag_item_id) != targetId) return@forEachWorkspaceIcon
             val duration = Animations.duration(prefs, FOLDER_PULSE_MS)
@@ -424,7 +472,8 @@ class WorkspaceDrops(
         if (viewModel.state.value.prefs.desktopLocked) return
         val (target, exclude) = hoverTargetRect(payload, cellX, cellY, rawCellX, rawCellY) ?: return
         val folder = folderHover(payload, page, rawCellX, rawCellY)
-        val key = ReorderHoverKey(canvas, page, target.left, target.top, folder)
+        val stackMerge = widgetStackHover(payload, page, cellX, cellY, rawCellX, rawCellY)
+        val key = ReorderHoverKey(canvas, page, target.left, target.top, folder || stackMerge != null)
         if (key == reorderHoverKey) return
         pendingReorder?.let(reorderHandler::removeCallbacks)
         pendingReorder = null
@@ -433,7 +482,7 @@ class WorkspaceDrops(
         reorderCanvas = canvas
         reorderCellW = cellWidth
         reorderCellH = cellHeight
-        if (folder) {
+        if (folder || stackMerge != null) {
             previewReorder(emptyMap())
             return
         }
@@ -503,6 +552,9 @@ class WorkspaceDrops(
 
         // An icon's point is its centre, half a cell in from its cell's edge.
         const val HALF_CELL = 0.5f
+
+        // Stack merge: overlap / min(areas) — halfway of the smaller footprint.
+        const val STACK_OVERLAP_FRACTION = 0.5f
 
         // Material fast-out-slow-in, as control points.
         const val EASE_OUT_X = 0.4f

@@ -8,7 +8,11 @@ enum class LocalBang(val tokens: Set<String>, val providers: Set<String>) {
     CARDS(setOf("cards", "card"), setOf(CardSearchProvider.ID)),
     CALC(setOf("calc", "calculator"), setOf(MathSearchProvider.ID)),
     SETTINGS(setOf("settings"), emptySet()),
-    SCENES(setOf("scenes", "scene"), emptySet());
+    SCENES(setOf("scenes", "scene"), emptySet()),
+    // Jump to a home page (1-based) or open the Pages sheet when empty.
+    PAGE(setOf("page", "p"), emptySet()),
+    // Find a home widget by name and land on its page.
+    WIDGET(setOf("widget", "w"), emptySet());
 
     companion object {
         @Suppress("ReturnCount")

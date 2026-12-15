@@ -102,6 +102,7 @@ object SceneSettings {
     private fun showSceneMenu(context: Context, viewModel: LauncherViewModel, scene: Scene) {
         val actions = mutableListOf(
             context.getString(R.string.scene_apply),
+            context.getString(R.string.scene_test),
             context.getString(R.string.scene_update),
             context.getString(R.string.scene_duplicate),
             context.getString(R.string.scene_rename),
@@ -120,20 +121,40 @@ object SceneSettings {
             .setItems(actions.toTypedArray()) { _, which ->
                 when (which) {
                     0 -> confirmApply(context, viewModel, scene)
-                    1 -> {
+                    1 -> startSceneTrial(context, viewModel, scene)
+                    2 -> {
                         viewModel.updateScene(scene.id)
                         Toast.makeText(context, context.getString(R.string.scene_updated, scene.name), Toast.LENGTH_SHORT).show()
                     }
-                    2 -> duplicateScene(context, viewModel, scene)
-                    3 -> renameScene(context, viewModel, scene)
-                    4 -> scheduleScene(context, viewModel, scene)
-                    5 -> configureConditions(context, viewModel, scene)
-                    6 -> toggleTransitionPin(context, viewModel, scene)
-                    7 -> pickSceneTheme(context, viewModel, scene)
+                    3 -> duplicateScene(context, viewModel, scene)
+                    4 -> renameScene(context, viewModel, scene)
+                    5 -> scheduleScene(context, viewModel, scene)
+                    6 -> configureConditions(context, viewModel, scene)
+                    7 -> toggleTransitionPin(context, viewModel, scene)
+                    8 -> pickSceneTheme(context, viewModel, scene)
                     else -> deleteScene(context, viewModel, scene)
                 }
             }
             .show()
+    }
+
+    private fun startSceneTrial(context: Context, viewModel: LauncherViewModel, scene: Scene) {
+        if (com.supernova.launcher.data.TrialStore.isActive(context)) {
+            Toast.makeText(context, R.string.trial_already_active, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        if (nm != null && !nm.areNotificationsEnabled()) {
+            Toast.makeText(context, R.string.trial_need_notifications, Toast.LENGTH_LONG).show()
+        }
+        viewModel.startSceneTrial(scene.id) { applied ->
+            val message = if (applied) {
+                context.getString(R.string.trial_started)
+            } else {
+                context.getString(R.string.scene_apply_failed, scene.name)
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun pickSceneTheme(context: Context, viewModel: LauncherViewModel, scene: Scene) {

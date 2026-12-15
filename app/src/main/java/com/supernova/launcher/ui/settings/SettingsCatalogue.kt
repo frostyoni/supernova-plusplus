@@ -100,6 +100,7 @@ object SettingsCatalogue {
         val editHomeButton: () -> Unit = {},
         val pickLockMethod: () -> Unit = {},
         val editHiddenApps: () -> Unit = {},
+        val listHiddenPages: () -> Unit = {},
         val editSearchChips: () -> Unit = {},
         val pickDrawerGrid: () -> Unit = {},
         // Show keyboard turned on while the drawer field opens global
@@ -666,6 +667,24 @@ object SettingsCatalogue {
                     get = { it.removeEmptyPages },
                     set = { viewModel.set(Pref.removeEmptyPages, it) },
                     subtitle = R.string.remove_empty_pages_one_summary
+                ),
+                SettingItem.Row(
+                    R.string.hidden_pages_list,
+                    subtitle = {
+                        val hidden = com.supernova.launcher.data.PageAccess.hiddenSet(
+                            viewModel.state.value.model
+                        ).sorted()
+                        if (hidden.isEmpty()) {
+                            context.getString(R.string.hidden_pages_none)
+                        } else {
+                            context.getString(
+                                R.string.hidden_pages_summary,
+                                hidden.joinToString { (it + 1).toString() }
+                            )
+                        }
+                    },
+                    onClick = actions.listHiddenPages,
+                    look = SettingItem.RowLook(icon = R.drawable.ic_menu_hide, end = 0)
                 ),
                 SettingItem.Slider(
                     R.string.desktop_padding_h,
@@ -1465,6 +1484,12 @@ object SettingsCatalogue {
                     get = { it.searchHiddenApps },
                     set = { viewModel.set(Pref.searchHiddenApps, it) },
                     subtitle = R.string.search_hidden_apps_summary
+                ),
+                SettingItem.Toggle(
+                    R.string.search_fuzzy,
+                    get = { it.searchFuzzy },
+                    set = { viewModel.set(Pref.searchFuzzy, it) },
+                    subtitle = R.string.search_fuzzy_summary
                 ),
                 SettingItem.Toggle(
                     R.string.search_bangs,

@@ -961,17 +961,129 @@ class LauncherViewModel(
         }
     }
 
+    // LauncherActivity installs a cover/reveal wipe so the layout swap never
+    // flashes; Settings and the scheduler share the same path.
+    @Volatile
+    var sceneApplyMotion: SceneApplyMotion.Bridge? = null
+
+    // Two-minute Test: snapshot current layout, apply the scene, post the
+    // quiet Revert/Keep notification. Returns false when a trial is already
+    // running or the export failed.
+    fun startSceneTrial(sceneId: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            if (com.supernova.launcher.data.TrialStore.isActive(app)) {
+                withContext(Dispatchers.Main) { onDone(false) }
+                return@launch
+            }
+            val scene = scenes.value.firstOrNull { it.id == sceneId }
+            if (scene == null) {
+                withContext(Dispatchers.Main) { onDone(false) }
+                return@launch
+            }
+            val baseline = runCatching { repository.exportBackup(preferences.snapshot()) }.getOrNull()
+            if (baseline.isNullOrBlank()) {
+                withContext(Dispatchers.Main) { onDone(false) }
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            val active = com.supernova.launcher.data.TrialStore.Active(
+                kind = com.supernova.launcher.data.TrialStore.Kind.SCENE,
+                label = scene.name,
+                targetId = scene.id,
+                baselineJson = baseline,
+                startedAt = now,
+                expiresAt = now + TRIAL_MS
+            )
+            com.supernova.launcher.data.TrialStore.write(app, active)
+            withContext(Dispatchers.Main) {
+                com.supernova.launcher.notification.TrialNotification.post(app, active)
+                // endTrial=false: a successful Test must leave the trial armed.
+                applyScene(sceneId, snapshotFirst = false, endTrial = false) { applied ->
+                    if (!applied) {
+                        com.supernova.launcher.data.TrialStore.clear(app)
+                        com.supernova.launcher.notification.TrialNotification.cancel(app)
+                    }
+                    onDone(applied)
+                }
+            }
+        }
+    }
+
+    fun keepTrial() {
+        val app = getApplication<Application>()
+        com.supernova.launcher.data.TrialStore.clear(app)
+        com.supernova.launcher.notification.TrialNotification.cancel(app)
+    }
+
+    // Permanent Apply ends a scene Test only — never a context preview
+    // (that would drop the dock restore baseline).
+    private fun endOpenSceneTrial() {
+        val trial = com.supernova.launcher.data.TrialStore.read(getApplication()) ?: return
+        if (trial.kind == com.supernova.launcher.data.TrialStore.Kind.SCENE) keepTrial()
+    }
+
+    // Restore the scene trial baseline with the same wipe as Apply.
+    fun revertSceneTrial(onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val active = com.supernova.launcher.data.TrialStore.read(app)
+            if (active == null || active.kind != com.supernova.launcher.data.TrialStore.Kind.SCENE) {
+                com.supernova.launcher.data.TrialStore.clear(app)
+                com.supernova.launcher.notification.TrialNotification.cancel(app)
+                withContext(Dispatchers.Main) { onDone(false) }
+                return@launch
+            }
+            val baseline = active.baselineJson
+            com.supernova.launcher.data.TrialStore.clear(app)
+            com.supernova.launcher.notification.TrialNotification.cancel(app)
+            val ok = sceneMutex.withLock {
+                try {
+                    withContext(Dispatchers.Main) { sceneApplyMotion?.cover() }
+                    repository.importBackup(
+                        baseline,
+                        preferences.snapshot(),
+                        ::isInstalled,
+                        widgetBoundCheck(),
+                        snapshotFirst = false
+                    )
+                    true
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    withContext(Dispatchers.Main) { sceneApplyMotion?.cancelCover() }
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    com.supernova.launcher.Diagnostics.caught("revert scene trial", failure)
+                    false
+                }
+            }
+            withContext(Dispatchers.Main) {
+                val motion = sceneApplyMotion
+                when {
+                    motion == null -> onDone(ok)
+                    !ok -> {
+                        motion.cancelCover()
+                        onDone(false)
+                    }
+                    else -> motion.reveal { onDone(true) }
+                }
+            }
+        }
+    }
+
     fun applyScene(
         sceneId: String,
         // Scheduled applies skip the pre-import auto-backup so frequent
         // scene ticks do not rotate out the user's recovery snapshots.
         snapshotFirst: Boolean = true,
+        // False for Test: the trial store must survive a successful apply.
+        endTrial: Boolean = true,
         onDone: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             var wallpaperFailed = false
             val applied = sceneMutex.withLock {
                 try {
+                    withContext(Dispatchers.Main) { sceneApplyMotion?.cover() }
                     val current = preferences.snapshot()
                     val scene = Scenes.decode(current.scenes).firstOrNull { it.id == sceneId }
                         ?: return@withLock false
@@ -1038,6 +1150,7 @@ class LauncherViewModel(
                     }
                     true
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    withContext(Dispatchers.Main) { sceneApplyMotion?.cancelCover() }
                     throw cancelled
                 } catch (failure: Throwable) {
                     com.supernova.launcher.Diagnostics.caught("apply scene", failure)
@@ -1052,7 +1165,21 @@ class LauncherViewModel(
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
-                onDone(applied)
+                val motion = sceneApplyMotion
+                when {
+                    motion == null -> {
+                        if (applied && endTrial) endOpenSceneTrial()
+                        onDone(applied)
+                    }
+                    !applied -> {
+                        motion.cancelCover()
+                        onDone(false)
+                    }
+                    else -> motion.reveal {
+                        if (endTrial) endOpenSceneTrial()
+                        onDone(true)
+                    }
+                }
             }
         }
     }
@@ -1341,6 +1468,15 @@ class LauncherViewModel(
     fun unstackWidget(itemId: String) {
         val prefs = state.value.prefs
         persist { repository.unstackWidget(itemId, prefs.gridCols, prefs.gridRows) }
+    }
+
+    // One stack member onto its own home cell. [onDone] is true when it landed.
+    fun extractStackMember(itemId: String, index: Int, onDone: (Boolean) -> Unit = {}) {
+        val prefs = state.value.prefs
+        persist {
+            val ok = repository.extractStackMember(itemId, index, prefs.gridCols, prefs.gridRows)
+            withContext(Dispatchers.Main) { onDone(ok) }
+        }
     }
 
     fun setWidgetStackFront(itemId: String, frontIndex: Int) =
@@ -2043,9 +2179,12 @@ class LauncherViewModel(
 
     fun setSwipeAction(itemId: String, component: String?, label: String?, down: Boolean = false) = persist { repository.setSwipeAction(itemId, component, label, down) }
 
-    fun addPage() = persist { repository.addPage() }
+    fun addPage(swipeHidden: Boolean = false) = persist { repository.addPage(swipeHidden) }
 
     fun addPageFirst() = persist { repository.addPageFirst() }
+
+    fun setPageSwipeHidden(page: Int, hidden: Boolean) =
+        persist { repository.setPageSwipeHidden(page, hidden) }
 
     fun removePage(page: Int, onRemoved: (() -> Unit)? = null) {
         viewModelScope.launch { if (repository.removePage(page)) onRemoved?.invoke() }
@@ -2289,6 +2428,8 @@ class LauncherViewModel(
     }
 
     private companion object {
+        // Scene / context Test window before auto-revert.
+        const val TRIAL_MS = 2 * 60 * 1000L
         // The session's automatic backup: the first write and one retry.
         const val AUTO_BACKUP_TRIES = 2
         // The icon size settings' top.

@@ -1655,10 +1655,11 @@ class LiveDragController(
         }
     }
 
-    // Adaptive icon animations: the workspace rocks gently while a drag
-    // is live, so the grid reads as editable. Always, while the launcher's
-    // animations are on; there is no switch of its own. Each icon is offset a little so
-    // the page doesn't sway as one block.
+    // Adaptive icon animations: apps, shortcuts and folders rock gently while
+    // a drag is live, so the grid reads as editable. Widgets stay still —
+    // they are not merge targets and a rotated host view reads as tremble.
+    // Always on when the launcher's animations are; no switch of its own.
+    // Each icon is phase-offset a little so the page doesn't sway as one block.
     private val wiggleAnimators = mutableListOf<android.animation.Animator>()
 
     private fun startIconWiggle() {
@@ -1667,7 +1668,11 @@ class LiveDragController(
         stopIconWiggle()
         val duration = Animations.duration(prefs, WIGGLE_MS)
         if (duration == 0L) return
-        forEachWorkspaceIcon { index, view ->
+        val byId = viewModel.state.value.model.items.associateBy { it.id }
+        var index = 0
+        forEachWorkspaceIcon { _, view ->
+            val item = (view.getTag(R.id.tag_item_id) as? String)?.let(byId::get)
+            if (item?.itemType == ItemType.WIDGET) return@forEachWorkspaceIcon
             val rampMs = (duration.toFloat() * WIGGLE_RAMP_FRACTION).toLong().coerceAtLeast(1L)
             var self: android.animation.ObjectAnimator? = null
             val animator = android.animation.ObjectAnimator.ofFloat(
@@ -1690,6 +1695,7 @@ class LiveDragController(
             self = animator
             animator.start()
             wiggleAnimators += animator
+            index++
         }
     }
 
@@ -1856,10 +1862,10 @@ class LiveDragController(
     }
 
     companion object {
-        // Drag wiggle: a couple of degrees is enough to read as motion without
-        // making the grid look broken.
+        // Drag wiggle: a couple of degrees over ~half a second reads as edit
+        // motion without trembling (140 ms was ~3.5 Hz).
         private const val WIGGLE_DEGREES = 2.5f
-        private const val WIGGLE_MS = 140L
+        private const val WIGGLE_MS = 520L
         private const val WIGGLE_RAMP_FRACTION = 0.16f
 
         // Drop-zone hover tint (accent-free so it reads on any wallpaper).

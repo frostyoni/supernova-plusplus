@@ -77,7 +77,11 @@ class SearchController(
     // The private space's row: its name while the phone has one, and its
     // icon. onOpenFolder opens it.
     private val privateSpaceLabel: () -> String? = { null },
-    private val privateSpaceIcon: () -> android.graphics.drawable.Drawable? = { null }
+    private val privateSpaceIcon: () -> android.graphics.drawable.Drawable? = { null },
+    // !p / !page: null opens the Pages sheet; a 0-based page jumps there.
+    private val onBangPage: (Int?) -> Unit = {},
+    // !w / !widget: true when a single home widget was found and opened.
+    private val onBangWidget: (String) -> Boolean = { false }
 ) {
 
     // An app's menu rows a screen reader also gets as actions on it.
@@ -164,7 +168,8 @@ class SearchController(
     // agree on which apps matched.
     private val appProvider = AppSearchProvider(
         apps = { viewModel.searchableApps() },
-        launchCounts = { viewModel.launchCounts() }
+        launchCounts = { viewModel.launchCounts() },
+        fuzzy = { viewModel.state.value.prefs.searchFuzzy }
     )
 
     var isOpen = false
@@ -545,6 +550,39 @@ class SearchController(
                 )
             }
             runLogged("open bang destination") { context.startActivity(intent) }
+            return
+        }
+        if (parsed?.bang == LocalBang.PAGE) {
+            surface.dismiss()
+            val raw = parsed.query.trim()
+            if (raw.isEmpty()) {
+                onBangPage(null)
+                return
+            }
+            val wanted = raw.toIntOrNull()
+            val pages = viewModel.state.value.model.pageCount.coerceAtLeast(1)
+            if (wanted == null || wanted < 1) {
+                Toast.makeText(context, R.string.bang_page_invalid, Toast.LENGTH_SHORT).show()
+                onBangPage(null)
+                return
+            }
+            val page = (wanted - 1).coerceIn(0, pages - 1)
+            if (wanted > pages) {
+                Toast.makeText(
+                    context, context.getString(R.string.bang_page_clamped, pages, pages), Toast.LENGTH_SHORT
+                ).show()
+            }
+            onBangPage(page)
+            return
+        }
+        if (parsed?.bang == LocalBang.WIDGET) {
+            val q = parsed.query.trim()
+            if (q.isEmpty()) {
+                Toast.makeText(context, R.string.bang_widget_need_name, Toast.LENGTH_SHORT).show()
+                return
+            }
+            // Home widgets are not a search provider; resolve or toast, then stop.
+            if (onBangWidget(q)) surface.dismiss()
             return
         }
         if (effective.isBlank()) {

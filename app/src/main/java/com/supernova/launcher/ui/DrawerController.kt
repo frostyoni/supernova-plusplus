@@ -2218,6 +2218,8 @@ class DrawerController(
         pullToSearch = state.prefs.drawerPullToSearch
         val drawerScale = drawnIconScale(state.prefs)
         lastDisplay = Triple(drawerScale, state.prefs.drawerLabels, state.prefs)
+        adapter.searchFuzzy = state.prefs.searchFuzzy
+        peekAdapter?.searchFuzzy = state.prefs.searchFuzzy
         // A tile's content height follows the icon size and the labels.
         if (adapter.setDisplay(drawerScale, state.prefs.drawerLabels, state.prefs)) refreshGridRows(state.prefs)
         rebuildTabs(state.prefs)

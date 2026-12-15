@@ -45,6 +45,7 @@ class DesktopPreviewsOverlay(
         fun pageCount(): Int
         fun currentPage(): Int
         fun defaultPage(): Int
+        fun isSwipeHidden(page: Int): Boolean
         // The live view rendering this page, when the pager still has one.
         fun pageViewFor(page: Int): View?
         // A small preview captured when the page was last in view; null for a
@@ -53,9 +54,11 @@ class DesktopPreviewsOverlay(
         fun accentColor(): Int
         fun jumpToPage(page: Int)
         fun addPage()
+        fun addHiddenPage()
         fun removePage(page: Int)
         fun movePage(from: Int, to: Int)
         fun setDefaultPage(page: Int)
+        fun setSwipeHidden(page: Int, hidden: Boolean)
         fun prefs(): LauncherPrefs
     }
 
@@ -191,20 +194,34 @@ class DesktopPreviewsOverlay(
         var currentChip: View? = null
 
         for (page in 0 until pages) {
+            val hidden = host.isSwipeHidden(page)
             val chip = TextView(context).apply {
-                text = (page + 1).toString()
+                text = if (hidden) {
+                    context.getString(R.string.page_hidden_chip, page + 1)
+                } else {
+                    (page + 1).toString()
+                }
                 gravity = Gravity.CENTER
                 setTextColor(if (page == current) surface.text else muted)
                 textSizeOf(R.dimen.text_secondary)
                 isClickable = true
-                contentDescription = context.getString(R.string.page_desc, page + 1, pages)
+                contentDescription = if (hidden) {
+                    context.getString(R.string.page_hidden_desc, page + 1, pages)
+                } else {
+                    context.getString(R.string.page_desc, page + 1, pages)
+                }
                 background = GradientDrawable().apply {
                     setColor(if (page == current) withAlpha(accent, 0.55f) else Color.TRANSPARENT)
                     cornerRadius = context.dp(8).toFloat()
+                    if (hidden) setStroke(context.dp(1), muted)
                 }
                 setOnClickListener {
                     host.jumpToPage(page)
                     dismiss()
+                }
+                setOnLongClickListener {
+                    showPageMenu(page)
+                    true
                 }
             }
             numbers.addView(
@@ -349,6 +366,27 @@ class DesktopPreviewsOverlay(
             )
         }
 
+        if (host.isSwipeHidden(page)) {
+            tile.addView(
+                TextView(context).apply {
+                    text = context.getString(R.string.page_hidden_badge)
+                    setTextColor(ink)
+                    textSizeOf(R.dimen.text_secondary)
+                    contentDescription = context.getString(R.string.page_hidden_desc, page + 1, pages)
+                    background = GradientDrawable().apply {
+                        setColor(0x99000000.toInt())
+                        cornerRadius = context.dp(9).toFloat()
+                    }
+                    setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(2))
+                },
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.END
+                ).apply { setMargins(0, 0, context.dp(8), context.dp(8)) }
+            )
+        }
+
         tile.addView(
             TextView(context).apply {
                 text = "⋯"
@@ -392,13 +430,40 @@ class DesktopPreviewsOverlay(
                     host.addPage()
                 }
             }
+            setOnLongClickListener {
+                if (atLimit) {
+                    Toast.makeText(context, R.string.page_limit_reached, Toast.LENGTH_SHORT).show()
+                } else {
+                    host.addHiddenPage()
+                    Toast.makeText(context, R.string.page_added_hidden, Toast.LENGTH_SHORT).show()
+                }
+                true
+            }
         }
+    }
+
+    private fun showPageMenu(page: Int) {
+        showPageOptions(page, host.pageCount().coerceAtLeast(1), host.defaultPage())
     }
 
     private fun showPageOptions(page: Int, pages: Int, default: Int) {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (page != default) {
-            actions += context.getString(R.string.set_default_page) to { host.setDefaultPage(page) }
+            actions += context.getString(R.string.set_default_page) to {
+                if (host.isSwipeHidden(page)) {
+                    Toast.makeText(context, R.string.page_hidden_default_warn, Toast.LENGTH_LONG).show()
+                }
+                host.setDefaultPage(page)
+            }
+        }
+        if (host.isSwipeHidden(page)) {
+            actions += context.getString(R.string.page_show_in_swipe) to {
+                host.setSwipeHidden(page, false)
+            }
+        } else {
+            actions += context.getString(R.string.page_hide_from_swipe) to {
+                host.setSwipeHidden(page, true)
+            }
         }
         if (page > 0) {
             actions += context.getString(R.string.move_page_left) to { host.movePage(page, page - 1) }

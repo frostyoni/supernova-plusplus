@@ -52,6 +52,8 @@ class ContextualDockMonitor(
     private var running = false
     private var rules: List<ContextRule> = emptyList()
     private var pages = 0
+    // Test preview: force this rule as active until cleared.
+    private var previewRule: ContextRule? = null
 
     private var mediaManager: MediaSessionManager? = null
     private var controllers: List<MediaController> = emptyList()
@@ -129,7 +131,18 @@ class ContextualDockMonitor(
             day = isoDay(now)
         )
         // Presence for widgets; dock page filtering happens in LauncherActivity.
-        onActive(ContextMatcher.active(rules, facts))
+        onActive(previewRule ?: ContextMatcher.active(rules, facts))
+    }
+
+    fun setPreview(rule: ContextRule?) {
+        previewRule = rule
+        if (running) evaluate() else if (rule != null) onActive(rule) else onActive(null)
+    }
+
+    fun clearPreview() {
+        if (previewRule == null) return
+        previewRule = null
+        if (running) evaluate() else onActive(null)
     }
 
     private fun outputs(): List<AudioOutput> {

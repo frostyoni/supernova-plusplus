@@ -436,6 +436,9 @@ object ContextualDockSettings {
             save(context, updated)
             showRuleSummary(context, viewModel, updated)
         }
+        entries += context.getString(R.string.contexts_test) to {
+            startContextTrial(context, rule)
+        }
         entries += pageRowLabel(context, rule.page) to {
             choosePage(context, viewModel, existing = rule, draft = rule) { updated ->
                 save(context, updated)
@@ -707,6 +710,24 @@ object ContextualDockSettings {
             }
         }
         dialog.show()
+    }
+
+    private fun startContextTrial(context: Context, rule: ContextRule) {
+        if (com.supernova.launcher.data.TrialStore.isActive(context)) {
+            Toast.makeText(context, R.string.trial_already_active, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val launcher = com.supernova.launcher.LauncherActivity.live()
+        if (launcher == null) {
+            Toast.makeText(context, R.string.trial_home_needed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        if (nm != null && !nm.areNotificationsEnabled()) {
+            Toast.makeText(context, R.string.trial_need_notifications, Toast.LENGTH_LONG).show()
+        }
+        launcher.startContextTrial(rule)
+        Toast.makeText(context, R.string.trial_started, Toast.LENGTH_SHORT).show()
     }
 
     private fun save(context: Context, rule: ContextRule) {

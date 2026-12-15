@@ -78,6 +78,19 @@ class AppMatcherTest {
     }
 
     @Test
+    fun fuzzySubsequenceIsOffByDefault() {
+        assertNull(AppMatcher.match("Spotify", "sptf"))
+        assertEquals(AppMatcher.TIER_SUBSEQUENCE, tierFuzzy("Spotify", "sptf"))
+        // snpsd is consonant-skeleton only; snpa can also hit the typo tier.
+        assertNull(AppMatcher.match("Snapseed", "snpsd"))
+        assertEquals(AppMatcher.TIER_SUBSEQUENCE, tierFuzzy("Snapseed", "snpsd"))
+        assertEquals(AppMatcher.TIER_SUBSEQUENCE, tierFuzzy("Gemini", "gmn"))
+    }
+
+    private fun tierFuzzy(label: String, query: String): Int? =
+        AppMatcher.match(label, query, fuzzy = true)?.tier
+
+    @Test
     fun providerRanksByTierThenLaunchesThenName() {
         val apps = listOf("Olauncher", "Play Console", "Play Store", "Pro Launcher").map {
             com.supernova.launcher.data.LaunchableApp("com.$it", "com.$it.Main", it)

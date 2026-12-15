@@ -88,7 +88,7 @@ class StackManageSheet private constructor(
         binding.stackRows.removeAllViews()
         StackManageRows.rows(order.size, current.widgetStackFront).forEach { row ->
             val rowView = ItemStackMemberBinding.inflate(inflater, binding.stackRows, false)
-            bindRow(rowView, order[row.index], row)
+            bindRow(rowView, order[row.index], row, canPop = order.size > 1)
             binding.stackRows.addView(rowView.root)
         }
     }
@@ -96,7 +96,8 @@ class StackManageSheet private constructor(
     private fun bindRow(
         rowView: ItemStackMemberBinding,
         member: WidgetStackMember,
-        row: StackManageRows.Row
+        row: StackManageRows.Row,
+        canPop: Boolean
     ) {
         val info = member.appWidgetId?.let { id -> runCatching { manager.getAppWidgetInfo(id) }.getOrNull() }
         // A widget whose provider is gone keeps its row: it can still be
@@ -124,6 +125,18 @@ class StackManageSheet private constructor(
         rowView.memberMoveDown.alpha = if (row.canMoveDown) 1f else DISABLED_ALPHA
         rowView.memberMoveDown.setOnClickListener {
             viewModel.moveStackMember(itemId, row.index, row.index + 1)
+        }
+        // Pop out keeps the widget alive on a free home cell; Remove deletes it.
+        rowView.memberPopOut.isEnabled = canPop
+        rowView.memberPopOut.alpha = if (canPop) 1f else DISABLED_ALPHA
+        rowView.memberPopOut.setOnClickListener {
+            viewModel.extractStackMember(itemId, row.index) { ok ->
+                if (!ok) {
+                    android.widget.Toast.makeText(
+                        context, R.string.widget_pop_out_no_room, android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
         }
         rowView.memberRemove.setOnClickListener {
             // The id the stack drops is deleted here, or the orphan sweep

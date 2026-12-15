@@ -92,6 +92,15 @@
         app:tint="@color/textPrimary" />
 
     <ImageButton
+        android:id="@+id/memberPopOut"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/stack_manage_pop_out"
+        android:src="@drawable/ic_menu_pop_out"
+        app:tint="?attr/colorAccentOnRaised" />
+
+    <ImageButton
         android:id="@+id/memberRemove"
         android:layout_width="40dp"
         android:layout_height="40dp"

@@ -754,19 +754,24 @@ class LauncherActivity :
             override fun pageCount(): Int = workspaceAdapter.realPageCount
             override fun currentPage(): Int = viewModel.state.value.currentPage
             override fun defaultPage(): Int = viewModel.state.value.model.defaultPage
+            override fun isSwipeHidden(page: Int): Boolean =
+                com.supernova.launcher.data.PageAccess.isHidden(viewModel.state.value.model, page)
             override fun pageViewFor(page: Int): View? = attachedPageView(page)
             override fun pagePreview(page: Int): Bitmap? = pagePreviewCache[page]
             override fun accentColor(): Int =
                 ThemeEngine.accentColor(this@LauncherActivity, viewModel.state.value.prefs.accentColor)
             override fun jumpToPage(page: Int) {
-                binding.workspacePager.setCurrentItem(
-                    workspaceAdapter.centerPosition(page), Animations.scrollPages(viewModel.state.value.prefs)
-                )
+                landOnPage(page, allowHidden = true)
             }
             // Lock layout refuses here as it does in edit mode.
             override fun addPage() {
                 if (com.supernova.launcher.ui.DesktopLock.refused(this@LauncherActivity, viewModel)) return
                 viewModel.addPage()
+                refreshPreviewsSoon()
+            }
+            override fun addHiddenPage() {
+                if (com.supernova.launcher.ui.DesktopLock.refused(this@LauncherActivity, viewModel)) return
+                viewModel.addPage(swipeHidden = true)
                 refreshPreviewsSoon()
             }
             override fun removePage(page: Int) {
@@ -788,6 +793,19 @@ class LauncherActivity :
             override fun setDefaultPage(page: Int) {
                 if (com.supernova.launcher.ui.DesktopLock.refused(this@LauncherActivity, viewModel)) return
                 viewModel.setDefaultPage(page)
+                refreshPreviewsSoon()
+            }
+            override fun setSwipeHidden(page: Int, hidden: Boolean) {
+                if (com.supernova.launcher.ui.DesktopLock.refused(this@LauncherActivity, viewModel)) return
+                val model = viewModel.state.value.model
+                viewModel.setPageSwipeHidden(page, hidden)
+                if (hidden && viewModel.state.value.currentPage == page && page != model.defaultPage) {
+                    val next = com.supernova.launcher.data.PageAccess.withHidden(model, page, true)
+                    landOnPage(
+                        com.supernova.launcher.data.PageAccess.nearestVisible(next, page),
+                        allowHidden = false
+                    )
+                }
                 refreshPreviewsSoon()
             }
             override fun prefs() = viewModel.state.value.prefs
@@ -860,6 +878,7 @@ class LauncherActivity :
         setupDock()
         drag = LiveDragController(binding, viewModel, host = this, drops = workspaceDrops)
         setupEditMode()
+        installSceneApplyMotion()
         observeState()
         maybeShowOnboarding()
         widgets.adoptRestoredIdsAndSweep()
@@ -1154,6 +1173,8 @@ class LauncherActivity :
 
     override fun onDestroy() {
         liveLaunchers.removeAll { it.get() == null || it.get() === this }
+        viewModel.sceneApplyMotion?.cancelCover()
+        viewModel.sceneApplyMotion = null
         // A recreate (a theme flip, an accent change) can come with the feed
         // showing; its media and calendar listeners are registered with the
         // system and would keep this activity alive for good.
@@ -1167,6 +1188,31 @@ class LauncherActivity :
         if (::binding.isInitialized) binding.root.viewTreeObserver.removeOnPreDrawListener(dockChromeWatch)
         clearPagePreviews()
         super.onDestroy()
+    }
+
+    // Scene apply: cover the home with a snapshot, swap under it, then wipe.
+    private fun installSceneApplyMotion() {
+        viewModel.sceneApplyMotion = com.supernova.launcher.ui.SceneApplyMotion.bridge(
+            root = binding.root,
+            content = binding.root,
+            durationMs = {
+                val prefs = viewModel.state.value.prefs
+                if (!com.supernova.launcher.ui.Animations.enabled(prefs)) {
+                    0L
+                } else {
+                    com.supernova.launcher.ui.Animations.duration(prefs, SCENE_APPLY_MS)
+                }
+            },
+            effect = {
+                com.supernova.launcher.ui.SceneApplyMotion.effectFor(viewModel.state.value.prefs.scrollEffect)
+            },
+            whenReady = { block ->
+                lifecycleScope.launch {
+                    viewModel.state.first { it.loaded && it.iconsReady }
+                    block()
+                }
+            }
+        )
     }
 
     // Refreshes dynamic calendar icons when the day rolls over while the
@@ -1928,11 +1974,10 @@ class LauncherActivity :
         binding.workspacePager.adapter = workspaceAdapter
         // A page indicator tap goes straight to that page; once there are
         // more pages than dots, the whole pill opens the Pages sheet.
-        binding.pageIndicator.onPageTap = { page ->
-            binding.workspacePager.setCurrentItem(
-                workspaceAdapter.centerPosition(page),
-                Animations.scrollPages(viewModel.state.value.prefs)
-            )
+        binding.pageIndicator.onPageTap = { visibleIndex ->
+            val model = viewModel.state.value.model
+            val page = com.supernova.launcher.data.PageAccess.pageForVisibleIndex(model, visibleIndex)
+            landOnPage(page, allowHidden = false)
         }
         binding.pageIndicator.onOpenPages = { desktopPreviews.show() }
         // Build the neighbour page before the fling starts instead of during
@@ -1989,15 +2034,23 @@ class LauncherActivity :
 
             override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
                 val realPage = workspaceAdapter.realPage(position)
+                val swipeIdx = workspaceAdapter.swipeIndexOf(realPage).coerceAtLeast(0)
                 updateWallpaperOffset(
                     WallpaperScrollMode.scrollPosition(
-                        realPage,
+                        swipeIdx,
                         positionOffset,
-                        workspaceAdapter.realPageCount,
+                        workspaceAdapter.swipePageCount,
                         workspaceAdapter.wrapsAfter(position),
                     )
                 )
-                binding.pageIndicator.onPageScrolled(realPage, positionOffset)
+                val model = viewModel.state.value.model
+                val visibleIdx = com.supernova.launcher.data.PageAccess.visibleIndex(model, realPage)
+                    .takeIf { it >= 0 }
+                    ?: com.supernova.launcher.data.PageAccess.visibleIndex(
+                        model,
+                        com.supernova.launcher.data.PageAccess.nearestVisible(model, realPage)
+                    ).coerceAtLeast(0)
+                binding.pageIndicator.onPageScrolled(visibleIdx, positionOffset)
                 workspaceAdapter.claimWidgetsInView()
             }
 
@@ -2012,7 +2065,13 @@ class LauncherActivity :
                 setPageHardwareLayers(!idle && appliedScrollEffect != ScrollEffect.NONE)
                 if (idle) {
                     workspaceAdapter.onPagerIdle(binding.workspacePager)
+                    val settled = workspaceAdapter.realPage(binding.workspacePager.currentItem)
+                        .coerceAtMost((workspaceAdapter.realPageCount - 1).coerceAtLeast(0))
+                    if (!workspaceAdapter.isAddPage(binding.workspacePager.currentItem)) {
+                        workspaceAdapter.releasePinIfAway(settled, binding.workspacePager)
+                    }
                     val page = workspaceAdapter.realPage(binding.workspacePager.currentItem)
+                        .coerceAtMost((workspaceAdapter.realPageCount - 1).coerceAtLeast(0))
                     cachePagePreviews(page)
                     viewModel.warmNeighborPages(page)
                     widgets.setVisiblePages(page - 1, page + 1)
@@ -2183,7 +2242,11 @@ class LauncherActivity :
                 }
             },
             privateSpaceLabel = ::privateSpaceSearchLabel,
-            privateSpaceIcon = ::privateSpaceSearchIcon
+            privateSpaceIcon = ::privateSpaceSearchIcon,
+            onBangPage = { page ->
+                if (page == null) desktopPreviews.show() else landOnPage(page, allowHidden = true)
+            },
+            onBangWidget = ::bangLandOnWidget
         )
         search.appActions = { drawerAppActions(it) }
         // The drawer search is the search window: the drawer's field feeds
@@ -2481,6 +2544,62 @@ class LauncherActivity :
         }
     }
 
+    // Context Test: force the rule, turn the dock, post Revert/Keep.
+    fun startContextTrial(rule: com.supernova.launcher.data.ContextRule) {
+        if (com.supernova.launcher.data.TrialStore.isActive(this)) return
+        val now = System.currentTimeMillis()
+        val active = com.supernova.launcher.data.TrialStore.Active(
+            kind = com.supernova.launcher.data.TrialStore.Kind.CONTEXT,
+            label = rule.name.ifBlank { getString(R.string.contexts_unnamed) },
+            targetId = rule.id,
+            baselineDockPage = dockPage,
+            startedAt = now,
+            expiresAt = now + CONTEXT_TRIAL_MS
+        )
+        com.supernova.launcher.data.TrialStore.write(this, active)
+        com.supernova.launcher.notification.TrialNotification.post(this, active)
+        contextual.setPreview(rule)
+        rule.page?.takeIf { contextPageUsable(rule, viewModel.state.value.prefs) }?.let {
+            showDockPage(it, animate = true)
+        }
+        refreshContextCue(pulse = true)
+    }
+
+    fun onTrialKept() {
+        contextual.clearPreview()
+        viewModel.keepTrial()
+    }
+
+    fun onTrialRevert(timedOut: Boolean) {
+        val active = com.supernova.launcher.data.TrialStore.read(this)
+        when (active?.kind) {
+            com.supernova.launcher.data.TrialStore.Kind.CONTEXT -> {
+                val page = active.baselineDockPage
+                contextual.clearPreview()
+                viewModel.keepTrial()
+                showDockPage(page.coerceAtLeast(0), animate = true)
+                Toast.makeText(
+                    this,
+                    if (timedOut) R.string.trial_expired else R.string.trial_reverted,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            com.supernova.launcher.data.TrialStore.Kind.SCENE -> {
+                viewModel.revertSceneTrial {
+                    Toast.makeText(
+                        this,
+                        if (timedOut) R.string.trial_expired else R.string.trial_reverted,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            null -> {
+                contextual.clearPreview()
+                viewModel.keepTrial()
+            }
+        }
+    }
+
     // A context starts or ends. A new one turns the dock when auto-turn is on
     // and pulses the page; the monitor repeats its answer on every check, so
     // the same context changes nothing.
@@ -2646,7 +2765,8 @@ class LauncherActivity :
                     // Its own color, or the labels' as the swipe arrow has.
                     binding.pageIndicator.configure(
                         state.prefs.pageIndicatorStyle,
-                        workspaceAdapter.realPageCount,
+                        com.supernova.launcher.data.PageAccess.visiblePages(state.model).size
+                            .coerceAtLeast(1),
                         state.prefs.pageIndicatorAutoHide,
                         LabelStyler.parseColor(
                             state.prefs.pageIndicatorColor.ifEmpty { state.prefs.labelColor },
@@ -3811,7 +3931,9 @@ class LauncherActivity :
     // Where the model's default page sits in the pager (centred when looping).
     private fun defaultPagePosition(): Int {
         val model = viewModel.state.value.model
-        return workspaceAdapter.centerPosition(model.defaultPage.coerceIn(0, model.pageCount - 1))
+        val page = model.defaultPage.coerceIn(0, (model.pageCount - 1).coerceAtLeast(0))
+        workspaceAdapter.prepareForPage(page)
+        return workspaceAdapter.centerPosition(page)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -4773,6 +4895,16 @@ class LauncherActivity :
                     // Every member, in the swipe order, reorderable and
                     // removable in one place; Add to stack only ever appends.
                     if (item.widgetStack.isNotEmpty()) {
+                        val front = item.widgetStackFront.coerceIn(
+                            0, com.supernova.launcher.data.WidgetStacks.order(item).size - 1
+                        )
+                        menu.addRow(getString(R.string.widget_pop_out), R.drawable.ic_menu_pop_out) {
+                            viewModel.extractStackMember(item.id, front) { ok ->
+                                if (!ok) {
+                                    Toast.makeText(this, R.string.widget_pop_out_no_room, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
                         menu.addRow(getString(R.string.widget_manage_stack), R.drawable.ic_menu_sort) {
                             StackManageSheet.show(this, lifecycleScope, viewModel, widgets, item)
                         }
@@ -5295,15 +5427,81 @@ class LauncherActivity :
         }
     }
 
+    fun landOnHiddenPage(page: Int) = landOnPage(page, allowHidden = true)
+
     // No scroll event tells the indicator and the wallpaper when the pager
     // jumps to a page showing what it already showed.
     // Puts the pager on a page at once, with the indicator and the wallpaper.
-    private fun landOnPage(page: Int) {
-        binding.workspacePager.setCurrentItem(workspaceAdapter.centerPosition(page), false)
-        viewModel.setCurrentPage(page)
-        binding.pageIndicator.onPageScrolled(page, 0f)
-        updateWallpaperOffset(page.toFloat())
+    private fun landOnPage(page: Int, allowHidden: Boolean = false) {
+        val model = viewModel.state.value.model
+        val target = when {
+            allowHidden || page == model.defaultPage ->
+                page.coerceIn(0, (model.pageCount - 1).coerceAtLeast(0))
+            com.supernova.launcher.data.PageAccess.isHidden(model, page) ->
+                com.supernova.launcher.data.PageAccess.nearestVisible(model, page)
+            else -> page.coerceIn(0, (model.pageCount - 1).coerceAtLeast(0))
+        }
+        workspaceAdapter.prepareForPage(target)
+        binding.workspacePager.setCurrentItem(workspaceAdapter.centerPosition(target), false)
+        viewModel.setCurrentPage(target)
+        val visibleIdx = com.supernova.launcher.data.PageAccess.visibleIndex(model, target)
+            .takeIf { it >= 0 }
+            ?: com.supernova.launcher.data.PageAccess.visibleIndex(
+                model,
+                com.supernova.launcher.data.PageAccess.nearestVisible(model, target)
+            ).coerceAtLeast(0)
+        binding.pageIndicator.onPageScrolled(visibleIdx, 0f)
+        updateWallpaperOffset(workspaceAdapter.swipeIndexOf(target).coerceAtLeast(0).toFloat())
         if (::editMode.isInitialized) editMode.onPageChanged()
+    }
+
+    // !w / !widget: land on a single matching home widget; false when none
+    // or several match so search can keep listing hits.
+    private fun bangLandOnWidget(query: String): Boolean {
+        val model = viewModel.state.value.model
+        val fuzzy = viewModel.state.value.prefs.searchFuzzy
+        val homeWidgets = model.items.filter {
+            it.itemType == ItemType.WIDGET && it.container == ContainerType.WORKSPACE
+        }
+        fun widgetName(item: LauncherItem): String {
+            val fromHost = item.appWidgetId?.let(widgets::label)?.takeIf { it.isNotBlank() }
+            return fromHost ?: item.label.takeIf { it.isNotBlank() }
+                ?: item.widgetProvider?.substringAfterLast('/')?.substringAfterLast('.')
+                ?: item.widgetProvider.orEmpty()
+        }
+        val matches = com.supernova.launcher.search.AppMatcher.filter(homeWidgets, query, fuzzy, ::widgetName)
+        when {
+            matches.isEmpty() -> {
+                Toast.makeText(
+                    this, getString(R.string.bang_widget_missing, query), Toast.LENGTH_SHORT
+                ).show()
+                return false
+            }
+            matches.size > 1 -> {
+                Toast.makeText(
+                    this, getString(R.string.bang_widget_ambiguous, query), Toast.LENGTH_SHORT
+                ).show()
+                return false
+            }
+        }
+        val item = matches.first()
+        landOnPage(
+            item.page.coerceIn(0, (model.pageCount - 1).coerceAtLeast(0)),
+            allowHidden = true
+        )
+        binding.root.post {
+            drag.forEachWorkspaceIcon { _, view ->
+                if (view.getTag(R.id.tag_item_id) != item.id) return@forEachWorkspaceIcon
+                if (!Animations.enabled(viewModel.state.value.prefs)) return@forEachWorkspaceIcon
+                val duration = Animations.duration(viewModel.state.value.prefs, 180L)
+                view.animate().scaleX(1.12f).scaleY(1.12f).setDuration(duration)
+                    .withEndAction {
+                        view.animate().scaleX(1f).scaleY(1f).setDuration(duration).start()
+                    }
+                    .start()
+            }
+        }
+        return true
     }
 
     private fun openPlayStore(packageName: String) {
@@ -7292,7 +7490,7 @@ class LauncherActivity :
     // The add-page slot's "+" (and a pick from the sheet made on the slot):
     // one page is asked for; the model emission carrying it closes edit mode
     // on the new page and then runs the pick (observeState).
-    private fun requestEditAddPage(then: (() -> Unit)?) {
+    private fun requestEditAddPage(then: (() -> Unit)?, swipeHidden: Boolean = false) {
         val page = workspaceAdapter.realPageCount
         if (pendingEditAddPage != null || page >= LauncherRepository.MAX_PAGES ||
             com.supernova.launcher.ui.DesktopLock.refused(this, viewModel)
@@ -7300,10 +7498,15 @@ class LauncherActivity :
             return
         }
         pendingEditAddPage = PendingEditAddPage(page, then)
-        viewModel.addPage()
+        viewModel.addPage(swipeHidden = swipeHidden)
+        if (swipeHidden) {
+            Toast.makeText(this, R.string.page_added_hidden, Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onAddPageTap() = requestEditAddPage(then = null)
+
+    override fun onAddPageLongPress() = requestEditAddPage(then = null, swipeHidden = true)
 
     // Beside the "+", the slot taps like any page's empty space.
     override fun onAddPageBackgroundTap() {
@@ -7526,6 +7729,8 @@ class LauncherActivity :
         // one card. The dim is the card's foreground alpha (0-255).
         private const val FOLDER_STACK_ANIM_MS = 160L
         private const val UNLOCK_REVEAL_MS = 420L
+        private const val SCENE_APPLY_MS = 420L
+        private const val CONTEXT_TRIAL_MS = 2 * 60 * 1000L
 
         // The smallest a pop-up widget card may be dragged, in dp: below the
         // provider's cell minimum, which is usually most of a phone screen.
@@ -7553,6 +7758,10 @@ class LauncherActivity :
         // Every live launcher activity, for closeOtherLaunchers. Main thread
         // only.
         private val liveLaunchers = mutableListOf<java.lang.ref.WeakReference<LauncherActivity>>()
+
+        // Foreground launcher for trial Revert/Keep from the shade.
+        fun live(): LauncherActivity? =
+            liveLaunchers.mapNotNull { it.get() }.firstOrNull { !it.isFinishing }
 
         // Settings' Add card → Widget: pick and bind one onto a new feed card.
         const val EXTRA_ADD_FEED_WIDGET = "extra_add_feed_widget"

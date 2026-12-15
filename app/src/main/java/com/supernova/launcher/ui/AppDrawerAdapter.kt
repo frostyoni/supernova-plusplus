@@ -125,6 +125,7 @@ class AppDrawerAdapter(
     // What actually renders: FolderEntry and Entry rows interleaved.
     private val displayItems = mutableListOf<Any>()
     private var query = ""
+    var searchFuzzy: Boolean = false
     private var iconScale = 1f
     private var showLabels = true
     private var labelPrefs: com.supernova.launcher.data.LauncherPrefs? = null
@@ -356,7 +357,9 @@ class AppDrawerAdapter(
             }
         } else {
             // Search shows apps only; folder contents are reachable by name.
-            displayItems.addAll(com.supernova.launcher.search.AppMatcher.filter(allEntries, query) { it.lowerLabel })
+            displayItems.addAll(
+                com.supernova.launcher.search.AppMatcher.filter(allEntries, query, searchFuzzy) { it.lowerLabel }
+            )
         }
         if (query.isBlank() && headerView != null && displayItems.isNotEmpty()) {
             displayItems.add(0, HeaderItem)

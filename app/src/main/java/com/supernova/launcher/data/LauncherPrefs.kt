@@ -230,6 +230,7 @@ data class SearchPrefs(
     val searchWebProvider: WebProvider = WebProvider.GOOGLE,
     val searchWebCustomUrl: String = "",
     val searchBangs: Boolean = false,
+    val searchFuzzy: Boolean = false,
     val searchContacts: Boolean = false,
     val searchShortcuts: Boolean = true,
     val searchFolders: Boolean = false,
@@ -524,6 +525,7 @@ data class LauncherPrefs(
     val searchWebProvider: WebProvider get() = search.searchWebProvider
     val searchWebCustomUrl: String get() = search.searchWebCustomUrl
     val searchBangs: Boolean get() = search.searchBangs
+    val searchFuzzy: Boolean get() = search.searchFuzzy
     val searchContacts: Boolean get() = search.searchContacts
     val searchShortcuts: Boolean get() = search.searchShortcuts
     val searchFolders: Boolean get() = search.searchFolders

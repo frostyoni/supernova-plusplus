@@ -27,6 +27,12 @@ class LocalBangTest {
         assertEquals(LocalBang.CALC, LocalBang.parse("!calculator 2+2", true)!!.bang)
         assertEquals(LocalBang.SETTINGS, LocalBang.parse("!settings", true)!!.bang)
         assertEquals(LocalBang.SCENES, LocalBang.parse("!scenes", true)!!.bang)
+        assertEquals(LocalBang.PAGE, LocalBang.parse("!p 2", true)!!.bang)
+        assertEquals(LocalBang.PAGE, LocalBang.parse("!page 3", true)!!.bang)
+        assertEquals(LocalBang.WIDGET, LocalBang.parse("!w clock", true)!!.bang)
+        assertEquals(LocalBang.WIDGET, LocalBang.parse("!widget weather", true)!!.bang)
+        assertEquals("2", LocalBang.parse("!p 2", true)!!.query)
+        assertEquals("clock", LocalBang.parse("!w clock", true)!!.query)
     }
 
     @Test

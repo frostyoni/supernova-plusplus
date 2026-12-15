@@ -25,7 +25,7 @@ most are off until you turn the feature on.
 | Device admin (force lock only) | Locking the screen from a gesture, as an alternative to the accessibility service. It can't wipe data or change passwords | Only if you choose this lock method |
 | Root (`su`) | Optional Lock method that turns the screen off with the power key via a root manager. Nothing is asked until you pick Root or run that lock action | Only if you choose Root as the lock method; no accessibility service |
 | Phone (`CALL_PHONE`) | Direct dial shortcuts placed on the home screen | The first time you tap one |
-| Post notifications | The "Test notification badge" row in Settings | Only when you tap that row |
+| Post notifications | The "Test notification badge" row in Settings, and the quiet Revert / Keep notification while a Scene or Context **Test** preview is running | Only when you tap those actions |
 | Private space apps (`ACCESS_HIDDEN_PROFILES`) | Showing Android 15+ private space apps while Supernova++ is your home app | Granted at install |
 | Set wallpaper, close apps, request uninstall | Setting a wallpaper you picked, the optional Close app row, and uninstalling an app you chose | Granted at install; used only when you take that action |
 

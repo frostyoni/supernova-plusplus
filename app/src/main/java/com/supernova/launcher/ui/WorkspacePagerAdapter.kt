@@ -15,6 +15,7 @@ import com.supernova.launcher.data.LauncherItem
 import com.supernova.launcher.data.LauncherModel
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.LauncherRepository
+import com.supernova.launcher.data.PageAccess
 import com.supernova.launcher.data.WorkspaceGeometry
 import com.supernova.launcher.data.isLargeIcon
 import com.supernova.launcher.databinding.ViewWorkspaceAddPageBinding
@@ -98,8 +99,10 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
         fun onCanvasTap(page: Int, cellX: Int, cellY: Int, workspaceX: Float, workspaceY: Float)
 
         // Edit mode's add-page slot: its "+" asks for a real page; a tap on
-        // the rest of the slot is a tap on empty page space.
+        // the rest of the slot is a tap on empty page space. Long-press adds
+        // a swipe-hidden (bang-only) page.
         fun onAddPageTap()
+        fun onAddPageLongPress()
         fun onAddPageBackgroundTap()
 
         // Short-and-wide window. Part of a page's signature because it moves
@@ -118,13 +121,19 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
         fun onPageBound(canvas: ViewGroup)
     }
 
+    // Model page count (every page, including swipe-hidden).
     private var pageCount: Int = 1
-    // Infinite scroll: expose the pages three times over and keep the pager in
-    // the middle copy (recenterIfNeeded), so a neighbour always exists on both
-    // sides and the invisible jump lands on identical content.
+    // Pager strip: swipe-visible pages only, plus at most one pinned hidden
+    // page opened via !p / Pages sheet / hidden default. Contiguous swipe and
+    // infinite wrap never cross a hidden neighbour.
+    private var swipePages: List<Int> = listOf(0)
+    // Hidden page held in the strip until the user swipes away from it.
+    private var pinnedPage: Int? = null
+    // Infinite scroll: expose the swipe strip three times over and keep the
+    // pager in the middle copy (recenterIfNeeded).
     private var looping = false
-    // Edit mode's add-page slot: one position past the last real
-    // page, in every copy while looping, drawn as a "+" instead of a canvas.
+    // Edit mode's add-page slot: one position past the last swipe page, in
+    // every copy while looping, drawn as a "+" instead of a canvas.
     private var addSlot = false
     // Edit mode left while the pager sat on the slot: the pager slides back
     // onto the last page first and the slot goes once it has settled
@@ -136,23 +145,86 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
 
     val realPageCount: Int get() = pageCount
 
-    // Positions per copy: the real pages plus the slot while it is up.
-    private val span: Int get() = pageCount + if (addSlot) 1 else 0
+    // How many pages the pager strip currently holds (visible + optional pin).
+    val swipePageCount: Int get() = swipePages.size.coerceAtLeast(1)
 
-    // The slot reports as the page past the last one.
-    fun realPage(position: Int): Int = if (looping) position % span else position
+    // Positions per copy: swipe pages plus the slot while it is up.
+    private val span: Int get() = swipePages.size + if (addSlot) 1 else 0
 
-    fun isAddPage(position: Int): Boolean = addSlot && realPage(position) == pageCount
+    private fun indexInCopy(position: Int): Int =
+        if (looping && span > 0) position % span else position
+
+    // Model page for an adapter position. The add-page slot reports as
+    // pageCount (one past the last model page).
+    fun realPage(position: Int): Int {
+        val idx = indexInCopy(position)
+        if (addSlot && idx == swipePages.size) return pageCount
+        if (swipePages.isEmpty()) return 0
+        return swipePages[idx.coerceIn(0, swipePages.lastIndex)]
+    }
+
+    fun isAddPage(position: Int): Boolean = addSlot && indexInCopy(position) == swipePages.size
+
+    // Swipe rank of a model page in the strip, or -1.
+    fun swipeIndexOf(modelPage: Int): Int = swipePages.indexOf(modelPage)
 
     // While looping, the last position of each copy scrolls onto the next
-    // copy's first page: the wrap from the last page round to the first.
-    fun wrapsAfter(position: Int): Boolean = looping && realPage(position) == span - 1
+    // copy's first page: the wrap from the last swipe page round to the first.
+    fun wrapsAfter(position: Int): Boolean = looping && indexInCopy(position) == span - 1
 
-    // Target position for a programmatic jump to a real page: the middle copy
-    // while looping, the page itself otherwise.
-    fun centerPosition(realPage: Int): Int {
-        val page = realPage.coerceIn(0, span - 1)
-        return if (looping) span + page else page
+    // Put [modelPage] in the strip when it is swipe-hidden (bang / Pages /
+    // hidden default). No-op when it is already visible.
+    fun prepareForPage(modelPage: Int) {
+        val model = host.state().model
+        val page = modelPage.coerceIn(0, (model.pageCount - 1).coerceAtLeast(0))
+        if (!PageAccess.isHidden(model, page)) {
+            if (pinnedPage != null && pinnedPage != page) {
+                pinnedPage = null
+                applySwipePages(computeSwipePages(model, null), rebuild = true)
+            }
+            return
+        }
+        if (pinnedPage == page && page in swipePages) return
+        pinnedPage = page
+        applySwipePages(computeSwipePages(model, page), rebuild = true)
+    }
+
+    // Drop a pin once the user has left that hidden page.
+    fun releasePinIfAway(currentModelPage: Int, pager: ViewPager2) {
+        val pin = pinnedPage ?: return
+        if (currentModelPage == pin || isAddPage(pager.currentItem)) return
+        pinnedPage = null
+        val next = computeSwipePages(host.state().model, null)
+        if (next == swipePages) return
+        swipePages = next
+        rebuildAround(pager, currentModelPage)
+    }
+
+    private fun computeSwipePages(model: LauncherModel, pin: Int?): List<Int> {
+        val visible = PageAccess.visiblePages(model)
+        val base = if (pin != null && pin in 0 until model.pageCount.coerceAtLeast(1) && pin !in visible) {
+            (visible + pin).sorted()
+        } else {
+            visible
+        }
+        return base.ifEmpty { listOf(0) }
+    }
+
+    private fun applySwipePages(next: List<Int>, rebuild: Boolean) {
+        if (next == swipePages && !rebuild) return
+        swipePages = next
+        looping = host.state().prefs.infiniteScroll && swipePages.size > 1
+        if (rebuild) {
+            renderedPages.clear()
+            notifyDataSetChanged()
+        }
+    }
+
+    // Target position for a programmatic jump to a model page: the middle
+    // copy while looping. Call prepareForPage first when the page may be hidden.
+    fun centerPosition(modelPage: Int): Int {
+        val idx = swipePages.indexOf(modelPage).let { if (it >= 0) it else 0 }
+        return if (looping) span + idx else idx
     }
 
     fun recenterIfNeeded(pager: ViewPager2) {
@@ -180,7 +252,7 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
             if (addSlot || pageCount >= LauncherRepository.MAX_PAGES) return
             val current = realPage(pager.currentItem)
             addSlot = true
-            if (looping) rebuildAround(pager, current) else notifyItemInserted(pageCount)
+            if (looping) rebuildAround(pager, current) else notifyItemInserted(swipePages.size)
         } else {
             if (!addSlot || slotRemovalPending) return
             if (isAddPage(pager.currentItem) && Animations.scrollPages(host.state().prefs)) {
@@ -196,22 +268,26 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
     }
 
     private fun removeSlot(pager: ViewPager2) {
-        val current = realPage(pager.currentItem).coerceAtMost(pageCount - 1)
+        val current = realPage(pager.currentItem).let { page ->
+            if (page >= pageCount) swipePages.lastOrNull() ?: 0 else page
+        }
         addSlot = false
         if (looping) {
             rebuildAround(pager, current)
         } else {
-            notifyItemRemoved(pageCount)
-            if (pager.currentItem >= pageCount) pager.setCurrentItem(current, false)
+            notifyItemRemoved(swipePages.size)
+            if (pager.currentItem >= swipePages.size) {
+                pager.setCurrentItem(centerPosition(current), false)
+            }
         }
     }
 
     // Every copy changes length: rebuild, and put the pager back on the page
     // it was showing (identical content, so the jump is invisible).
-    private fun rebuildAround(pager: ViewPager2, realPage: Int) {
+    private fun rebuildAround(pager: ViewPager2, modelPage: Int) {
         renderedPages.clear()
         notifyDataSetChanged()
-        pager.setCurrentItem(centerPosition(realPage), false)
+        pager.setCurrentItem(centerPosition(modelPage), false)
     }
 
     fun refresh() {
@@ -221,15 +297,19 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
             .filter { it.container == ContainerType.WORKSPACE }
             .maxOfOrNull { it.page + 1 } ?: 1
         val newCount = max(1, max(model.pageCount, itemMax))
-        val newLooping = state.prefs.infiniteScroll && newCount > 1
+        val pin = pinnedPage?.takeIf { PageAccess.isHidden(model, it) && it < newCount }
+        pinnedPage = pin
+        val newSwipe = computeSwipePages(model, pin)
+        val newLooping = state.prefs.infiniteScroll && newSwipe.size > 1
 
         // First bindable refresh: the item count goes 0 -> N, so this needs
         // the wholesale notify below rather than the per-page diff.
         val becameBindable = !bindable
         bindable = true
 
-        if (becameBindable || newCount != pageCount || newLooping != looping) {
+        if (becameBindable || newCount != pageCount || newSwipe != swipePages || newLooping != looping) {
             pageCount = newCount
+            swipePages = newSwipe
             looping = newLooping
             if (addSlot && pageCount >= LauncherRepository.MAX_PAGES) {
                 addSlot = false
@@ -241,20 +321,19 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
         }
 
         val common = commonSignature(state)
-        (0 until pageCount).forEach { page ->
+        swipePages.forEach { page ->
             if (renderedPages[page] != pageSignature(state, page, common)) notifyRealPageChanged(page)
         }
     }
 
-    // A real page renders at up to three positions while looping, a copy
-    // apart - the add-page slot included, which is one more than the page
-    // count: counted without it, edit mode rebound the page beside the one
-    // that changed, and an icon removed there stayed on screen.
-    private fun notifyRealPageChanged(page: Int) {
-        notifyItemChanged(page)
+    // A model page renders at up to three swipe-index positions while looping.
+    private fun notifyRealPageChanged(modelPage: Int) {
+        val idx = swipePages.indexOf(modelPage)
+        if (idx < 0) return
+        notifyItemChanged(idx)
         if (looping) {
-            notifyItemChanged(page + span)
-            notifyItemChanged(page + span * 2)
+            notifyItemChanged(idx + span)
+            notifyItemChanged(idx + span * 2)
         }
     }
 
@@ -364,8 +443,10 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
                 byId[view.getTag(R.id.tag_item_id)]?.let { redraw(view, it) }
             }
         }
-        hits.map { it.page }.distinct().forEach { page ->
-            val copies = if (looping) listOf(page, page + span, page + span * 2) else listOf(page)
+        hits.map { it.page }.distinct().forEach { modelPage ->
+            val idx = swipePages.indexOf(modelPage)
+            if (idx < 0) return@forEach
+            val copies = if (looping) listOf(idx, idx + span, idx + span * 2) else listOf(idx)
             copies.filterNot { it in attached }.forEach(::notifyItemChanged)
         }
     }
@@ -494,6 +575,10 @@ class WorkspacePagerAdapter(private val host: Host) : RecyclerView.Adapter<Recyc
     inner class AddPageViewHolder(binding: ViewWorkspaceAddPageBinding) : RecyclerView.ViewHolder(binding.root) {
         init {
             binding.addPageButton.setOnClickListener { host.onAddPageTap() }
+            binding.addPageButton.setOnLongClickListener {
+                host.onAddPageLongPress()
+                true
+            }
             binding.root.setOnClickListener { host.onAddPageBackgroundTap() }
         }
     }

@@ -7,7 +7,8 @@ import com.supernova.launcher.data.LaunchableApp
 // both are cheap snapshot reads.
 class AppSearchProvider(
     private val apps: () -> List<LaunchableApp>,
-    private val launchCounts: () -> Map<String, Int> = { emptyMap() }
+    private val launchCounts: () -> Map<String, Int> = { emptyMap() },
+    private val fuzzy: () -> Boolean = { false }
 ) : SearchProvider {
 
     override val id: String = ID
@@ -16,13 +17,17 @@ class AppSearchProvider(
         val trimmed = query.trim().lowercase()
         if (trimmed.isEmpty()) return emptyList()
         val counts = launchCounts()
+        val allowFuzzy = fuzzy()
         return apps()
-            .mapNotNull { app -> AppMatcher.match(app.label, trimmed)?.let { app to it } }
+            .mapNotNull { app -> AppMatcher.match(app.label, trimmed, allowFuzzy)?.let { app to it } }
             // How well the name matches comes first, so a typo-tolerant hit
             // never outranks a real prefix however often it is launched.
             .sortedWith(
-                // A typo stands level with a run here, as it always has.
-                compareBy<Pair<LaunchableApp, AppMatcher.Match>> { it.second.tier.coerceAtMost(AppMatcher.TIER_LOOSE) }
+                // A typo stands level with a run; subsequence stays weaker.
+                compareBy<Pair<LaunchableApp, AppMatcher.Match>> {
+                    val t = it.second.tier
+                    if (t >= AppMatcher.TIER_SUBSEQUENCE) t else t.coerceAtMost(AppMatcher.TIER_LOOSE)
+                }
                     .thenByDescending { counts[countKey(it.first)] ?: 0 }
                     .then(com.supernova.launcher.data.LabelOrder.by { it.first.label })
             )

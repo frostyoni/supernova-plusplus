@@ -659,6 +659,7 @@ class SettingsActivity : AppCompatActivity() {
             },
             pickLockMethod = ::showLockMethodPicker,
             editHiddenApps = ::showHiddenAppsPicker,
+            listHiddenPages = ::showHiddenPagesList,
             exportBackup = backup::pickExportFile,
             importBackup = backup::pickImportFile,
             shareBackup = ::shareBackup,
@@ -2688,6 +2689,36 @@ class SettingsActivity : AppCompatActivity() {
             val changes = apps.indices.filter { ticks[it] != states[it] }.associate { apps[it] to ticks[it] }
             if (changes.isNotEmpty()) onSave(changes)
         }
+    }
+
+    private fun showHiddenPagesList() {
+        val hidden = com.supernova.launcher.data.PageAccess.hiddenSet(viewModel.state.value.model).sorted()
+        if (hidden.isEmpty()) {
+            Toast.makeText(this, R.string.hidden_pages_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = hidden.flatMap { page ->
+            listOf(
+                getString(R.string.hidden_pages_open, page + 1),
+                getString(R.string.hidden_pages_unhide, page + 1)
+            )
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.hidden_pages_title)
+            .setItems(labels) { _, which ->
+                val page = hidden[which / 2]
+                if (which % 2 == 0) {
+                    LauncherActivity.live()?.let { launcher ->
+                        launcher.landOnHiddenPage(page)
+                        finish()
+                    } ?: Toast.makeText(this, R.string.trial_home_needed, Toast.LENGTH_SHORT).show()
+                } else {
+                    viewModel.setPageSwipeHidden(page, false)
+                    adapter.refreshValues()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun showHiddenAppsPicker() {

@@ -19,25 +19,33 @@ object AppMatcher {
     const val TIER_LOOSE = 3
     // One typo off a word start.
     const val TIER_TYPO = 4
+    // Letters in order with gaps (sptf → Spotify); only when [fuzzy] is on.
+    const val TIER_SUBSEQUENCE = 5
 
-    fun matches(label: String, query: String): Boolean = match(label, query) != null
+    fun matches(label: String, query: String, fuzzy: Boolean = false): Boolean =
+        match(label, query, fuzzy) != null
 
-    // A filtered list (drawer, Select apps): typo matches only when nothing
-    // matches better, so "calc" lists Calculator without Calendar.
-    fun <T> filter(items: List<T>, query: String, label: (T) -> String): List<T> =
-        filterAny(items, query) { listOf(label(it)) }
+    // A filtered list (drawer, Select apps): typo / fuzzy matches only when
+    // nothing matches better, so "calc" lists Calculator without Calendar.
+    fun <T> filter(items: List<T>, query: String, fuzzy: Boolean = false, label: (T) -> String): List<T> =
+        filterAny(items, query, fuzzy) { listOf(label(it)) }
 
     // The same, for items with more than one name (a shortcut screen and its
     // app): an item ranks by its best-matching name.
-    fun <T> filterAny(items: List<T>, query: String, labels: (T) -> List<String>): List<T> {
+    fun <T> filterAny(
+        items: List<T>,
+        query: String,
+        fuzzy: Boolean = false,
+        labels: (T) -> List<String>
+    ): List<T> {
         val found = items.mapNotNull { item ->
-            labels(item).mapNotNull { match(it, query)?.tier }.minOrNull()?.let { item to it }
+            labels(item).mapNotNull { match(it, query, fuzzy)?.tier }.minOrNull()?.let { item to it }
         }
         val exact = found.filter { it.second < TIER_TYPO }
         return (exact.ifEmpty { found }).map { it.first }
     }
 
-    fun match(label: String, query: String): Match? {
+    fun match(label: String, query: String, fuzzy: Boolean = false): Match? {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return null
         val l = label.lowercase()
@@ -50,6 +58,10 @@ object AppMatcher {
         if (at >= 0) return Match(TIER_SUBSTRING, listOf(at until at + q.length))
         runsFrom(l, starts, 0, q, 0)?.let { return Match(TIER_LOOSE, it) }
         if (q.length >= TYPO_MIN_CHARS) oneTypo(l, starts, q)?.let { return Match(TIER_TYPO, listOf(it)) }
+        if (fuzzy && q.length >= FUZZY_MIN_CHARS) {
+            subsequence(l, q)?.let { return Match(TIER_SUBSEQUENCE, it) }
+            skeletonSubsequence(l, q)?.let { return Match(TIER_SUBSEQUENCE, it) }
+        }
         return null
     }
 
@@ -123,5 +135,67 @@ object AppMatcher {
         return null
     }
 
+    // Query letters in order through the label; denser (fewer gaps) wins by
+    // returning the first left-to-right packing.
+    private fun subsequence(l: String, q: String): List<IntRange>? {
+        val hits = ArrayList<Int>(q.length)
+        var i = 0
+        for (c in q) {
+            while (i < l.length && l[i] != c) i++
+            if (i >= l.length) return null
+            hits += i
+            i++
+        }
+        return packRanges(hits)
+    }
+
+    // Same as subsequence on the consonant skeleton of the label (and of
+    // the query), so "gmn" finds Gemini and "snpa" finds Snapseed.
+    private fun skeletonSubsequence(l: String, q: String): List<IntRange>? {
+        val qSk = buildString(q.length) {
+            for (c in q) if (c !in VOWELS && !isSeparator(c)) append(c)
+        }
+        if (qSk.length < FUZZY_MIN_CHARS) return null
+        val map = IntArray(l.length)
+        val sk = StringBuilder(l.length)
+        for (i in l.indices) {
+            val c = l[i]
+            if (c in VOWELS || isSeparator(c)) continue
+            map[sk.length] = i
+            sk.append(c)
+        }
+        if (sk.length < qSk.length) return null
+        val skHits = ArrayList<Int>(qSk.length)
+        var i = 0
+        for (c in qSk) {
+            while (i < sk.length && sk[i] != c) i++
+            if (i >= sk.length) return null
+            skHits += map[i]
+            i++
+        }
+        return packRanges(skHits)
+    }
+
+    private fun packRanges(indices: List<Int>): List<IntRange> {
+        if (indices.isEmpty()) return emptyList()
+        val out = ArrayList<IntRange>(indices.size)
+        var start = indices[0]
+        var end = indices[0]
+        for (k in 1 until indices.size) {
+            val at = indices[k]
+            if (at == end + 1) {
+                end = at
+            } else {
+                out += start..end
+                start = at
+                end = at
+            }
+        }
+        out += start..end
+        return out
+    }
+
     private const val TYPO_MIN_CHARS = 3
+    private const val FUZZY_MIN_CHARS = 2
+    private val VOWELS = setOf('a', 'e', 'i', 'o', 'u')
 }

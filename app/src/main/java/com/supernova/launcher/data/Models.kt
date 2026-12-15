@@ -189,6 +189,9 @@ data class LauncherModel(
     val items: List<LauncherItem> = emptyList(),
     val pageCount: Int = 1,
     val defaultPage: Int = 0,
+    // Real page indices skipped by swipe / the page indicator; still openable
+    // via !p and the Pages sheet (PageAccess).
+    val swipeHiddenPages: List<Int> = emptyList(),
     val appOverrides: Map<String, AppOverride> = emptyMap(),
     // v5: custom feed-page cards (see feed/FeedCards.kt).
     val feedCards: List<com.supernova.launcher.feed.FeedCard> = emptyList(),

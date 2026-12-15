@@ -1,0 +1,84 @@
+package com.supernova.launcher
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import com.supernova.launcher.data.TrialStore
+import com.supernova.launcher.notification.TrialNotification
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+// Shade actions and the trial timer. When a launcher activity is live it
+// owns the wipe + dock restore; otherwise this receiver restores a scene
+// baseline directly so Revert still works from a cold process.
+class TrialReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        val app = context.applicationContext
+        when (action) {
+            TrialNotification.ACTION_KEEP -> {
+                TrialStore.clear(app)
+                TrialNotification.cancel(app)
+                LauncherActivity.live()?.onTrialKept()
+                Toast.makeText(app, R.string.trial_kept, Toast.LENGTH_SHORT).show()
+            }
+            TrialNotification.ACTION_REVERT, TrialNotification.ACTION_EXPIRE -> {
+                val timedOut = action == TrialNotification.ACTION_EXPIRE
+                val live = LauncherActivity.live()
+                if (live != null) {
+                    live.onTrialRevert(timedOut)
+                    return
+                }
+                val pending = goAsync()
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    try {
+                        revertWithoutActivity(app, timedOut)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun revertWithoutActivity(app: Context, timedOut: Boolean) {
+        val active = TrialStore.read(app) ?: run {
+            TrialNotification.cancel(app)
+            return
+        }
+        if (active.kind == TrialStore.Kind.SCENE && active.baselineJson.isNotBlank()) {
+            val graph = (app as? SupernovaApp)?.graph ?: return
+            val prefs = graph.preferences.snapshot()
+            runCatching {
+                graph.repository.importBackup(
+                    active.baselineJson,
+                    prefs,
+                    { pkg, serial -> graph.catalog.isInstalled(pkg, serial) },
+                    widgetBound(app),
+                    snapshotFirst = false
+                )
+            }.onFailure { Diagnostics.caught("trial revert scene", it) }
+        }
+        TrialStore.clear(app)
+        TrialNotification.cancel(app)
+        val msg = if (timedOut) R.string.trial_expired else R.string.trial_reverted
+        CoroutineScope(Dispatchers.Main).launch {
+            Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun widgetBound(app: Context): (Int, String?) -> Boolean {
+        val manager = android.appwidget.AppWidgetManager.getInstance(app)
+        val hostIds = com.supernova.launcher.widget.SupernovaWidgetHost(
+            app, com.supernova.launcher.widget.SupernovaWidgetHost.HOST_ID
+        ).appWidgetIds.toSet()
+        return { id, provider ->
+            id in hostIds && provider != null &&
+                manager.getAppWidgetInfo(id)?.provider?.flattenToString() == provider
+        }
+    }
+}

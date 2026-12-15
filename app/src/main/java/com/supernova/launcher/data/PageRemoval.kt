@@ -48,6 +48,9 @@ object PageRemoval {
         return model.copy(
             pageCount = shown + 1,
             defaultPage = default,
+            swipeHiddenPages = model.swipeHiddenPages.map {
+                if (it >= page) it + 1 else it
+            }.distinct().sorted(),
             items = model.items.map {
                 if (it.container == ContainerType.WORKSPACE && it.page >= page) it.copy(page = it.page + 1) else it
             } + returning

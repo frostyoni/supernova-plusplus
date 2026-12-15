@@ -683,13 +683,20 @@ class LauncherRepository(private val context: Context) {
     // One past every page shown, items on pages past pageCount included:
     // counted from pageCount alone, such a layout added a page nobody saw,
     // and edit mode's "+" then waited for it for the rest of the session.
-    suspend fun addPage() {
+    suspend fun addPage(swipeHidden: Boolean = false) {
         mutate { current ->
             val shown = maxOf(
                 current.pageCount,
                 (current.items.filter { it.container == ContainerType.WORKSPACE }.maxOfOrNull { it.page } ?: -1) + 1
             )
-            current.copy(pageCount = (shown + 1).coerceAtMost(MAX_PAGES))
+            val nextCount = (shown + 1).coerceAtMost(MAX_PAGES)
+            if (nextCount == current.pageCount) return@mutate current
+            val hidden = if (swipeHidden) {
+                (current.swipeHiddenPages + (nextCount - 1)).distinct().sorted()
+            } else {
+                current.swipeHiddenPages
+            }
+            current.copy(pageCount = nextCount, swipeHiddenPages = hidden)
         }
     }
 
@@ -705,6 +712,7 @@ class LauncherRepository(private val context: Context) {
             current.copy(
                 pageCount = shown + 1,
                 defaultPage = current.defaultPage + 1,
+                swipeHiddenPages = PageAccess.remapAfterInsertFirst(current.swipeHiddenPages),
                 items = current.items.map {
                     if (it.container == ContainerType.WORKSPACE) it.copy(page = it.page + 1) else it
                 }
@@ -723,6 +731,7 @@ class LauncherRepository(private val context: Context) {
                 pageCount = current.pageCount - 1,
                 defaultPage = (if (current.defaultPage > page) current.defaultPage - 1 else current.defaultPage)
                     .coerceIn(0, current.pageCount - 2),
+                swipeHiddenPages = PageAccess.remapAfterRemove(current.swipeHiddenPages, page),
                 items = current.items.map {
                     if (it.container == ContainerType.WORKSPACE && it.page > page) it.copy(page = it.page - 1) else it
                 }
@@ -810,6 +819,7 @@ class LauncherRepository(private val context: Context) {
             }
             current.copy(
                 defaultPage = remap(current.defaultPage),
+                swipeHiddenPages = PageAccess.remapAfterMove(current.swipeHiddenPages, from, to),
                 items = current.items.map {
                     if (it.container == ContainerType.WORKSPACE) it.copy(page = remap(it.page)) else it
                 }
@@ -819,6 +829,10 @@ class LauncherRepository(private val context: Context) {
 
     suspend fun setDefaultPage(page: Int) {
         mutate { current -> current.copy(defaultPage = page.coerceIn(0, current.pageCount - 1)) }
+    }
+
+    suspend fun setPageSwipeHidden(page: Int, hidden: Boolean) {
+        mutate { current -> PageAccess.withHidden(current, page, hidden) }
     }
 
     // Widgets are bound for the launcher's own user: the picker lists only
@@ -1166,7 +1180,71 @@ class LauncherRepository(private val context: Context) {
         return ok
     }
 
-        // Drops one single widget onto another widget: appends its bound widget
+    // One stack member onto its own home cell, same span as the stack, nearest
+    // free spot (or a new page). The rest of the stack stays. False when the
+    // stack is too small, the index is bad, or nothing can be placed.
+    @Suppress("LongMethod", "ReturnCount")
+    suspend fun extractStackMember(itemId: String, index: Int, cols: Int, rows: Int): Boolean {
+        var ok = false
+        mutateFitted(cols, rows) { original ->
+            val source = original.items.firstOrNull { it.id == itemId } ?: return@mutateFitted original
+            val order = WidgetStacks.order(source)
+            if (order.size <= 1 || index !in order.indices) return@mutateFitted original
+            val member = order[index]
+            val appWidgetId = member.appWidgetId ?: return@mutateFitted original
+            val next = WidgetStacks.remove(order, index)
+            if (next.isEmpty()) return@mutateFitted original
+            val front = WidgetStacks.frontAfterRemove(order, index, source.widgetStackFront)
+            val remaining = WidgetStacks.withOrder(source, next, front)
+            val baseRect = WorkspaceGeometry.itemRect(source, cols, rows)
+            val (spanX, spanY) = WorkspaceGeometry.wholeSpans(baseRect)
+            val memberItem = source.copy(
+                id = id(),
+                appWidgetId = appWidgetId,
+                widgetProvider = member.provider,
+                userSerial = member.userSerial,
+                widgetStack = emptyList(),
+                widgetStackFront = 0,
+                popupWidget = null,
+                nativeWidgetKind = "",
+                page = source.page,
+                cellX = 0,
+                cellY = 0,
+                workspaceX = null,
+                workspaceY = null,
+                halfCells = false
+            )
+            val free = WorkspaceGeometry.nearestFreeCell(
+                original.copy(items = original.items.map { if (it.id == source.id) remaining else it }),
+                source.page,
+                (baseRect.left + baseRect.right) / 2f,
+                (baseRect.top + baseRect.bottom) / 2f,
+                spanX, spanY, cols, rows
+            )
+            val workingItems = original.items.map { if (it.id == source.id) remaining else it }
+            val placed = if (free != null) {
+                WorkspaceGeometry.widgetOn(
+                    memberItem,
+                    WorkspaceGeometry.cellRect(free.first, free.second, spanX, spanY)
+                )
+            } else {
+                val page = original.pageCount
+                if (page >= MAX_PAGES) return@mutateFitted original
+                WorkspaceGeometry.widgetOn(
+                    memberItem.copy(page = page),
+                    WorkspaceGeometry.cellRect(0, 0, spanX, spanY)
+                )
+            }
+            ok = true
+            original.copy(
+                items = workingItems + placed,
+                pageCount = maxOf(original.pageCount, placed.page + 1)
+            )
+        }
+        return ok
+    }
+
+    // Drops one single widget onto another widget: appends its bound widget
     // view to the target stack and removes the source item. A source that is
     // already a stack is refused, so no member is silently discarded.
     @Suppress("ComplexCondition")
@@ -1830,9 +1908,16 @@ class LauncherRepository(private val context: Context) {
                 (model.items.filter { it.container == ContainerType.WORKSPACE }.maxOfOrNull { it.page } ?: -1) + 1
             )
             fun shifted(page: Int) = page - pages.count { it < page }
+            val removed = pages.toSet()
+            val hidden = model.swipeHiddenPages
+                .filterNot { it in removed }
+                .map(::shifted)
+                .distinct()
+                .sorted()
             return model.copy(
                 pageCount = (count - pages.size).coerceAtLeast(1),
                 defaultPage = shifted(model.defaultPage).coerceIn(0, (count - pages.size - 1).coerceAtLeast(0)),
+                swipeHiddenPages = hidden,
                 items = model.items.map {
                     if (it.container == ContainerType.WORKSPACE) it.copy(page = shifted(it.page)) else it
                 }
