@@ -105,7 +105,7 @@ object AutomationSettings {
                 subtitle = {
                     val count = AutomationMacros.list(context).size
                     if (count == 0) context.getString(R.string.automation_macros_summary)
-                    else context.getString(R.string.automation_macros_count, count)
+                    else context.resources.getQuantityString(R.plurals.automation_macros_count, count, count)
                 },
                 onClick = { MacroSettings.show(context, viewModel, actions.refreshSettings) },
                 look = SettingItem.RowLook(icon = R.drawable.ic_menu_edit)

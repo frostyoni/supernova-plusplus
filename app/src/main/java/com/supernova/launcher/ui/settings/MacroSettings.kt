@@ -47,10 +47,7 @@ object MacroSettings {
         } else {
             sheet.section(R.string.macro_list_section)
             macros.forEach { macro ->
-                val title = buildString {
-                    append('!').append(macro.token)
-                    if (macro.name.isNotBlank()) append(" — ").append(macro.name)
-                }
+                val title = AutomationGuides.macroTitle(macro)
                 val subtitle = if (macro.steps.isEmpty()) {
                     context.getString(R.string.macro_detail_empty)
                 } else {
@@ -103,21 +100,13 @@ object MacroSettings {
         var current = AutomationMacros.list(context).firstOrNull { it.id == macro.id } ?: macro
         var sheet = AutomationUi.sheetText(
             context,
-            buildString {
-                append('!').append(current.token)
-                if (current.name.isNotBlank()) append(" — ").append(current.name)
-            },
+            AutomationGuides.macroTitle(current),
             context.getString(R.string.macro_run_hint, current.token)
         )
 
         fun render() {
             sheet.clear()
-            sheet.setTitle(
-                buildString {
-                    append('!').append(current.token)
-                    if (current.name.isNotBlank()) append(" — ").append(current.name)
-                }
-            )
+            sheet.setTitle(AutomationGuides.macroTitle(current))
             sheet.setSubtitle(context.getString(R.string.macro_run_hint, current.token))
             sheet.row(
                 title = context.getString(R.string.macro_rename),

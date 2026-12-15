@@ -2166,7 +2166,10 @@
     <string name="automation_perf_cleared">Performance history cleared</string>
     <string name="automation_perf_latest_startup_detail">Measured when the launcher last resumed</string>
     <string name="automation_perf_clear_confirm">Clear performance history? This only removes the local PSS/startup samples.</string>
-    <string name="automation_macros_count">%1$d macros · structured steps</string>
+    <plurals name="automation_macros_count">
+        <item quantity="one">%d macro · structured steps</item>
+        <item quantity="other">%d macros · structured steps</item>
+    </plurals>
     <string name="macro_detail_title">!%1$s%2$s</string>
     <plurals name="macro_steps_count">
         <item quantity="one">%d step</item>
@@ -2278,8 +2281,7 @@
     <string name="guides_context_name_hint">e.g. Headphones, Charging, Evening</string>
     <string name="guides_context_done_title">Context ready</string>
     <string name="guides_context_done_subtitle">The dock will open this page automatically when this situation is active.</string>
-    <string name="guides_context_done_detail">When: %1$s
-Dock page: %2$s</string>
+    <string name="guides_context_done_detail">When: %1$s\nDock page: %2$s</string>
     <string name="guides_context_value">Context</string>
     <string name="guides_context_auto_turn_note">Auto-turn is now on so the dock switches by itself. You can edit this context or turn auto-turn off in Contexts.</string>
     <string name="guides_macro_title">Create a shortcut</string>
@@ -2317,6 +2319,6 @@ Dock page: %2$s</string>
     <string name="guides_how_contexts_title">Automatic scenes and contexts</string>
     <string name="guides_how_contexts_body">An automatic scene applies when its trigger matches. If several match, the highest priority wins; when it ends, the launcher recalculates the next qualifying scene or returns to your baseline. Contexts don\'t replace your layout: they switch a dock page or widget stack while a situation lasts.</string>
     <string name="guides_how_shortcuts_title">Shortcuts and macros</string>
-    <string name="guides_how_shortcuts_body">Type !name in the launcher search to run a macro: apply a scene, open an app or folder, go to a page, wait, or run another macro. Advanced badges and conditions can be added later in Macros.</string>
+    <string name="guides_how_shortcuts_body">Type !name in the launcher search to run a macro: apply a scene, open an app or folder, go to a page, wait, or run another macro. More steps and conditions can be added later in Macros.</string>
     <string name="guides_how_background_note">Automation is local and has no permanent background service. Android wakes the launcher for power, Bluetooth, time and scheduled deadlines when it allows; events that need live sessions (like media playing) are checked while the launcher is running or when you return.</string>
 </resources>

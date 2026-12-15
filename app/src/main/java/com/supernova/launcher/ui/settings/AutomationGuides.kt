@@ -460,7 +460,7 @@ object AutomationGuides {
                     subtitle = if (page == 0) {
                         context.getString(R.string.guides_context_main_page_subtitle)
                     } else {
-                        context.getString(R.string.guides_context_page_subtitle, AppFormat.number(context, page + 1))
+                        null
                     },
                     icon = if (page == 0) R.drawable.ic_settings_home else R.drawable.ic_settings_dock,
                     iconColor = AutomationUi.mutedColor(context),
@@ -592,10 +592,7 @@ object AutomationGuides {
             sheet.setTitle(context.getString(R.string.guides_macro_done_title))
             sheet.setSubtitle(context.getString(R.string.guides_macro_done_subtitle, macro.token))
             sheet.row(
-                title = buildString {
-                    append('!').append(macro.token)
-                    if (macro.name.isNotBlank()) append(" — ").append(macro.name)
-                },
+                title = macroTitle(macro),
                 subtitle = macro.steps.joinToString(" → ") {
                     MacroSettings.stepLabel(context, viewModel, it)
                 },
@@ -769,6 +766,13 @@ object AutomationGuides {
     }
 
     // ---- Shared helpers ----------------------------------------------------
+
+    internal fun macroTitle(macro: AutomationMacro): String = buildString {
+        append('!').append(macro.token)
+        if (macro.name.isNotBlank() && !macro.name.equals(macro.token, ignoreCase = true)) {
+            append(" — ").append(macro.name)
+        }
+    }
 
     private fun pickTime(context: Context, initialMinute: Int, onPicked: (Int) -> Unit) {
         val cal = Calendar.getInstance().apply {
