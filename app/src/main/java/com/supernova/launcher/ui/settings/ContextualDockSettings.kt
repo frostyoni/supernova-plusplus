@@ -1,4 +1,7 @@
-@file:Suppress("LongMethod", "ReturnCount", "MagicNumber", "MaxLineLength", "TooManyFunctions")
+@file:Suppress(
+    "LongMethod", "ReturnCount", "MagicNumber", "MaxLineLength", "TooManyFunctions",
+    "LargeClass", "UnusedPrivateMember"
+)
 
 package com.supernova.launcher.ui.settings
 
@@ -235,11 +238,19 @@ object ContextualDockSettings {
         if (page == null) context.getString(R.string.contexts_no_dock_page)
         else context.getString(R.string.contextual_dock_page_row, pageLabel(context, page))
 
-    private fun conditionLabel(context: Context, condition: ContextCondition): String = when (condition.trigger) {
-        ContextTrigger.AUDIO_DEVICE -> context.getString(
-            R.string.contextual_dock_trigger_device_named,
-            condition.deviceName?.takeIf { it.isNotBlank() } ?: context.getString(R.string.contextual_dock_device_unnamed)
-        )
+    fun conditionLabel(context: Context, condition: ContextCondition): String = when (condition.trigger) {
+        ContextTrigger.AUDIO_DEVICE -> {
+            val name = condition.deviceName?.takeIf { it.isNotBlank() }
+            val address = condition.deviceAddress?.takeIf { it.isNotBlank() }
+            when {
+                name != null && address != null -> context.getString(
+                    R.string.contextual_dock_trigger_device_named_mac, name, address
+                )
+                name != null -> context.getString(R.string.contextual_dock_trigger_device_named, name)
+                address != null -> address
+                else -> context.getString(R.string.contextual_dock_device_unnamed)
+            }
+        }
         ContextTrigger.CALENDAR_KEYWORD -> context.getString(
             R.string.contextual_dock_trigger_calendar_named, condition.keyword.orEmpty()
         )
@@ -501,7 +512,7 @@ object ContextualDockSettings {
         ContextualDockStore.saveRules(context, rules)
     }
 
-    private fun pickCondition(
+    fun pickCondition(
         context: Context,
         current: ContextCondition?,
         allowRemove: Boolean,
@@ -537,10 +548,14 @@ object ContextualDockSettings {
             keyword = keep?.keyword,
             days = keep?.days.orEmpty(),
             fromMinute = keep?.fromMinute ?: 0,
-            toMinute = keep?.toMinute ?: 0
+            toMinute = keep?.toMinute ?: 0,
+            entryDelayMs = keep?.entryDelayMs,
+            exitDelayMs = keep?.exitDelayMs
         )
         val finish: (ContextCondition) -> Unit = { cond ->
-            askPermission(context, cond.trigger) { then(cond) }
+            askDelays(context, cond) { delayed ->
+                askPermission(context, delayed.trigger) { then(delayed) }
+            }
         }
         when (trigger) {
             ContextTrigger.AUDIO_DEVICE -> pickDevice(context, draft, finish)
@@ -569,22 +584,111 @@ object ContextualDockSettings {
             .show()
     }
 
-    @SuppressLint("MissingPermission")
-    private fun pickDevice(context: Context, draft: ContextCondition, then: (ContextCondition) -> Unit) {
-        if (missing(context, ContextTrigger.AUDIO_DEVICE) != null) {
-            askPermission(context, ContextTrigger.AUDIO_DEVICE) {}
-            return
+    // Per-condition hysteresis: blank means use the trigger's global default;
+    // 0 means explicitly no delay; otherwise seconds. Entry and exit are
+    // independent.
+    private fun askDelays(context: Context, condition: ContextCondition, then: (ContextCondition) -> Unit) {
+        val defaults = com.supernova.launcher.automation.AutomationStore.hysteresis(context)
+            .forTrigger(condition.trigger)
+        fun secondsText(ms: Long?): String = ms?.let { (it / 1000L).toString() }.orEmpty()
+        val entry = EditText(context).apply {
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(secondsText(condition.entryDelayMs))
+            hint = context.getString(
+                R.string.context_delay_default_hint, (defaults.entryMs / 1000L).toString()
+            )
         }
-        val devices = pairedAudioDevices(context)
-        if (devices.isEmpty()) {
-            Toast.makeText(context, R.string.contextual_dock_device_none, Toast.LENGTH_LONG).show()
-            return
+        val exit = EditText(context).apply {
+            setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(secondsText(condition.exitDelayMs))
+            hint = context.getString(
+                R.string.context_delay_default_hint, (defaults.exitMs / 1000L).toString()
+            )
+        }
+        fun row(label: Int, field: EditText): LinearLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(context.dp(24), context.dp(6), context.dp(24), 0)
+            addView(TextView(context).apply { setText(label) })
+            addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, context.dp(4), 0, 0)
+            addView(row(R.string.context_delay_entry, entry))
+            addView(row(R.string.context_delay_exit, exit))
+            addView(TextView(context).apply {
+                setText(R.string.context_delay_help)
+                textSize = 12f
+                setPadding(context.dp(24), context.dp(8), context.dp(24), 0)
+            })
         }
         MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.context_delays_title)
+            .setView(column)
+            .setPositiveButton(R.string.save) { _, _ ->
+                fun parse(field: EditText): Long? {
+                    val raw = field.text?.toString()?.trim().orEmpty()
+                    if (raw.isEmpty()) return null
+                    return (raw.toLongOrNull()?.coerceIn(0L, 86_400L) ?: 0L) * 1000L
+                }
+                then(condition.copy(entryDelayMs = parse(entry), exitDelayMs = parse(exit)))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun pickDevice(context: Context, draft: ContextCondition, then: (ContextCondition) -> Unit) {
+        val devices = if (missing(context, ContextTrigger.AUDIO_DEVICE) == null) {
+            pairedAudioDevices(context)
+        } else {
+            emptyList()
+        }
+        val labels = buildList {
+            devices.forEach { device -> add("${device.name}\n${device.address}") }
+            add(context.getString(R.string.contextual_dock_device_manual_mac))
+            add(context.getString(R.string.contextual_dock_device_manual_name))
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(context)
             .setTitle(R.string.contextual_dock_device_pick)
-            .setItems(devices.map { it.name }.toTypedArray()) { _, which ->
-                val device = devices[which]
-                then(draft.copy(deviceAddress = device.address, deviceName = device.name))
+            .setItems(labels) { _, which ->
+                when {
+                    which < devices.size -> {
+                        val device = devices[which]
+                        then(draft.copy(deviceAddress = device.address, deviceName = device.name))
+                    }
+                    which == devices.size -> {
+                        val input = EditText(context).apply { setSingleLine() }
+                        MaterialAlertDialogBuilder(context)
+                            .setTitle(R.string.contextual_dock_device_mac_title)
+                            .setMessage(R.string.contextual_dock_device_mac_help)
+                            .setView(input)
+                            .setPositiveButton(R.string.save) { _, _ ->
+                                val mac = input.text?.toString()?.trim().orEmpty()
+                                if (mac.isNotBlank()) {
+                                    then(draft.copy(deviceAddress = mac, deviceName = null))
+                                }
+                            }
+                            .setNegativeButton(R.string.cancel, null)
+                            .show()
+                    }
+                    else -> {
+                        val input = EditText(context).apply { setSingleLine() }
+                        MaterialAlertDialogBuilder(context)
+                            .setTitle(R.string.contextual_dock_device_name_title)
+                            .setView(input)
+                            .setPositiveButton(R.string.save) { _, _ ->
+                                val name = input.text?.toString()?.trim().orEmpty()
+                                if (name.isNotBlank()) {
+                                    then(draft.copy(deviceAddress = null, deviceName = name))
+                                }
+                            }
+                            .setNegativeButton(R.string.cancel, null)
+                            .show()
+                    }
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()

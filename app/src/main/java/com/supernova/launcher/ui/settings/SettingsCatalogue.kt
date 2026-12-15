@@ -1511,30 +1511,13 @@ object SettingsCatalogue {
                 ),
                 SettingItem.Row(
                     R.string.bang_macros,
-                    subtitle = { context.getString(R.string.bang_macros_summary) },
+                    subtitle = { context.getString(R.string.automation_macros_summary) },
                     onClick = {
-                        val input = android.widget.EditText(context).apply {
-                            setText(com.supernova.launcher.search.BangMacros.raw(context))
-                            hint = context.getString(R.string.bang_macros_hint)
-                            minLines = 4
-                            gravity = android.view.Gravity.TOP or android.view.Gravity.START
-                        }
-                        MaterialAlertDialogBuilder(context)
-                            .setTitle(R.string.bang_macros)
-                            .setMessage(R.string.bang_macros_hint)
-                            .setView(input)
-                            .setPositiveButton(R.string.save) { _, _ ->
-                                com.supernova.launcher.search.BangMacros.save(
-                                    context,
-                                    input.text?.toString().orEmpty()
-                                )
-                            }
-                            .setNegativeButton(R.string.cancel, null)
-                            .show()
+                        com.supernova.launcher.ui.settings.MacroSettings.show(context, viewModel)
                     },
                     visibleIf = { it.searchBangs },
                     look = SettingItem.RowLook(end = 0)
-                ).describedBy(R.string.bang_macros_summary),
+                ).describedBy(R.string.automation_macros_summary),
                 SettingItem.Row(
                     R.string.search_chips,
                     subtitle = {
@@ -2778,6 +2761,10 @@ object SettingsCatalogue {
         SettingsSection(
             R.string.settings_section_contexts,
             ContextualDockSettings.items(context, viewModel)
+        ),
+        SettingsSection(
+            R.string.settings_section_automation,
+            AutomationSettings.items(context, viewModel)
         ),
         // Every access Supernova can ask for, each with its state; a tap
         // grants it or opens the system screen that does.

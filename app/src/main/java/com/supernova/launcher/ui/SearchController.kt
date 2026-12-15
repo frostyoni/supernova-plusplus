@@ -81,7 +81,10 @@ class SearchController(
     // !p / !page: null opens the Pages sheet; a 0-based page jumps there.
     private val onBangPage: (Int?) -> Unit = {},
     // !w / !widget: true when a single home widget was found and opened.
-    private val onBangWidget: (String) -> Boolean = { false }
+    private val onBangWidget: (String) -> Boolean = { false },
+    // A user-defined bang macro query: true when one matched (and dismissed
+    // the surface), so the text is not treated as a normal search.
+    private val onRunMacro: (String) -> Boolean = { false }
 ) {
 
     // An app's menu rows a screen reader also gets as actions on it.
@@ -500,43 +503,12 @@ class SearchController(
 
     private fun onQueryChanged(surface: Surface, query: String) {
         val context = binding.root.context
-        if (viewModel.state.value.prefs.searchBangs) {
-            BangMacros.match(context, query)?.let { macro ->
-                surface.dismiss()
-                when (macro.kind) {
-                    BangMacros.Macro.Kind.SCENE -> {
-                        val scene = viewModel.scenes.value.firstOrNull {
-                            it.name.equals(macro.target, ignoreCase = true)
-                        }
-                        if (scene != null) {
-                            viewModel.applyScene(scene.id) { applied ->
-                                val message = if (applied) R.string.scene_applied else R.string.scene_apply_failed
-                                Toast.makeText(
-                                    context,
-                                    context.getString(message, scene.name),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                    BangMacros.Macro.Kind.FOLDER -> {
-                        viewModel.state.value.model.items.firstOrNull {
-                            it.itemType == com.supernova.launcher.data.ItemType.FOLDER &&
-                                it.label.equals(macro.target, ignoreCase = true)
-                        }?.let { folder ->
-                            onOpenFolder(
-                                SearchResult.Folder(
-                                    itemId = folder.id,
-                                    groupId = null,
-                                    label = folder.label,
-                                    icon = null
-                                )
-                            )
-                        }
-                    }
-                }
-                return
-            }
+        if (viewModel.state.value.prefs.searchBangs &&
+            com.supernova.launcher.automation.AutomationMacros.match(context, query) != null
+        ) {
+            surface.dismiss()
+            onRunMacro(query)
+            return
         }
         val parsed = LocalBang.parse(query, viewModel.state.value.prefs.searchBangs)
         val effective = parsed?.query ?: query
@@ -548,6 +520,14 @@ class SearchController(
                     com.supernova.launcher.SettingsActivity.EXTRA_SECTION_TITLE_RES,
                     R.string.settings_section_scenes
                 )
+            } else {
+                val settingsQuery = parsed.query.trim()
+                if (settingsQuery.isNotEmpty()) {
+                    intent.putExtra(
+                        com.supernova.launcher.SettingsActivity.EXTRA_SEARCH_QUERY,
+                        settingsQuery
+                    )
+                }
             }
             runLogged("open bang destination") { context.startActivity(intent) }
             return

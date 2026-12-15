@@ -100,4 +100,26 @@ class SettingsSearchIndexTest {
 
         assertEquals(listOf("Shade colour"), hits.map { it.entry.itemLabel })
     }
+
+    private fun valueEntry(label: String, value: String) = SettingsSearchIndex.Entry(
+        sectionTitleRes = 1,
+        row = SettingItem.Toggle(2, get = { false }, set = {}),
+        sectionLabel = "Animations",
+        itemLabel = label,
+        haystack = "${label.lowercase()} animations",
+        titleWords = label.lowercase().split(" ").toSet(),
+        valueText = { value.lowercase() }
+    )
+
+    @Test
+    fun aValueSearchNeedsASettingNameAnchor() {
+        val speed = valueEntry("Animation speed", "1.25x 125%")
+        val index = SettingsSearchIndex(listOf(speed))
+        // A bare value does not enumerate every enabled setting.
+        assertTrue(index.search("on", LauncherPrefs()).isEmpty())
+        assertTrue(index.search("50%", LauncherPrefs()).isEmpty())
+        val hit = index.search("animation speed 125", LauncherPrefs()).single()
+        assertEquals("Animation speed", hit.entry.itemLabel)
+        assertTrue(hit.byValue)
+    }
 }

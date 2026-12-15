@@ -1172,7 +1172,7 @@ class SettingsActivity : AppCompatActivity() {
             R.string.settings_group_customize to listOf(
                 R.string.settings_section_icons, R.string.gestures,
                 R.string.settings_section_scenes, R.string.settings_section_contexts,
-                R.string.settings_section_search
+                R.string.settings_section_automation, R.string.settings_section_search
             ),
             R.string.settings_group_app to listOf(
                 R.string.about, R.string.settings_section_backup, R.string.permissions, R.string.labs
@@ -1510,10 +1510,14 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     // Deep link from the global search overlay: land on the section and flash
-    // the matched row.
+    // the matched row; or run a settings query (!settings animation speed).
     private fun handleDeepLink(intent: Intent) {
         if (intent.getBooleanExtra(EXTRA_OPEN_SEARCH_BAR, false)) {
             navigateTo(R.string.desktop_search_bar, 0)
+            return
+        }
+        intent.getStringExtra(EXTRA_SEARCH_QUERY)?.trim()?.takeIf { it.isNotEmpty() }?.let { query ->
+            showSettingsSearch(query)
             return
         }
         // A drawer tab's or folder's menu: the Drawer groups page, on that
@@ -1528,6 +1532,27 @@ class SettingsActivity : AppCompatActivity() {
         cameFromDrawer = false
         val section = intent.getIntExtra(EXTRA_SECTION_TITLE_RES, 0)
         if (section != 0) navigateTo(section, intent.getIntExtra(EXTRA_HIGHLIGHT_TITLE_RES, 0))
+    }
+
+    // !settings <query>: a unique visible match lands on its row directly;
+    // several matches open the settings search results with the query set.
+    private fun showSettingsSearch(query: String) {
+        currentTab = Tab.SETTINGS
+        currentSection = null
+        styleFromList = false
+        val prefs = viewModel.state.value.prefs
+        val hits = searchIndex.search(query, prefs, limit = 2)
+        if (hits.size == 1) {
+            val entry = hits.single().entry
+            if (entry.hiddenBy(prefs) == null) {
+                navigateTo(entry.sectionTitleRes, entry.itemTitleRes)
+                return
+            }
+        }
+        searchActive = true
+        binding.rootSearchInput.setText(query)
+        binding.rootSearchInput.setSelection(binding.rootSearchInput.text?.length ?: 0)
+        render()
     }
 
     // A row of the root list into view, a little below the top, unless it is
@@ -3107,6 +3132,7 @@ class SettingsActivity : AppCompatActivity() {
             R.string.settings_section_folders to (R.drawable.ic_settings_folders to R.string.section_folders_subtitle),
             R.string.settings_section_scenes to (R.drawable.ic_settings_scenes to R.string.section_scenes_subtitle),
             R.string.settings_section_contexts to (R.drawable.ic_settings_contexts to R.string.section_contexts_subtitle),
+            R.string.settings_section_automation to (R.drawable.ic_settings_labs to R.string.section_automation_subtitle),
             R.string.settings_section_icons to (R.drawable.ic_settings_icons to R.string.section_icons_subtitle),
             R.string.gestures to (R.drawable.ic_settings_gestures to R.string.section_gestures_subtitle),
             R.string.settings_section_backup to (R.drawable.ic_settings_backup to R.string.section_backup_subtitle),
@@ -3164,6 +3190,7 @@ class SettingsActivity : AppCompatActivity() {
         // The home search bar's "Search bar settings" row opens the bar's
         // own page, not just the Search page that leads to it.
         const val EXTRA_OPEN_SEARCH_BAR = "extra_open_search_bar"
+        const val EXTRA_SEARCH_QUERY = "extra_search_query"
         const val EXTRA_SECTION_TITLE_RES = "extra_section_title_res"
         const val EXTRA_HIGHLIGHT_TITLE_RES = "extra_highlight_title_res"
         private const val SHOW_ROW = "show_row"

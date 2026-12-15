@@ -101,7 +101,34 @@ class BackupTransfer(
             val effect = activity.getString(
                 if (picked is PickedBackup.Own) R.string.import_confirm_own else R.string.import_confirm_other_look
             )
-            val message = displayName(uri)?.let { "$it\n\n$effect" } ?: effect
+            val compatibility = if (picked is PickedBackup.Own) {
+                com.supernova.launcher.data.imports.BackupInspector.inspect(picked.json)?.let { report ->
+                    buildString {
+                        append("\n\n").append(activity.getString(R.string.backup_inspector_title)).append("\n")
+                        if (report.clean) {
+                            append(activity.getString(R.string.backup_inspector_clean))
+                        } else {
+                            if (report.unknownTopLevel.isNotEmpty()) {
+                                append(activity.getString(
+                                    R.string.backup_inspector_unknown_sections,
+                                    report.unknownTopLevel.joinToString(", ")
+                                )).append("\n")
+                            }
+                            if (report.unknownPrefs.isNotEmpty()) {
+                                append(activity.getString(
+                                    R.string.backup_inspector_unknown_settings,
+                                    report.unknownPrefs.joinToString(", ")
+                                )).append("\n")
+                            }
+                            append(activity.getString(
+                                R.string.backup_inspector_understood,
+                                report.recognizedTopLevel, report.recognizedPrefs
+                            ))
+                        }
+                    }
+                }
+            } else null
+            val message = (displayName(uri)?.let { "$it\n\n$effect" } ?: effect) + compatibility.orEmpty()
             MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.restore_backup_q)
                 .setMessage(message)
