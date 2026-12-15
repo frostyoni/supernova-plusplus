@@ -160,6 +160,18 @@ object AutomationMacros {
     fun newMacro(token: String, name: String, steps: List<MacroStep>): AutomationMacro =
         AutomationMacro(id = UUID.randomUUID().toString(), token = token.trim().removePrefix("!").lowercase(), name = name, steps = steps)
 
+    // Moves one step by delta places, clamping at the ends. Returns the same
+    // macro when the move would not change anything.
+    fun moveStep(macro: AutomationMacro, index: Int, delta: Int): AutomationMacro {
+        if (index !in macro.steps.indices || delta == 0) return macro
+        val target = (index + delta).coerceIn(0, macro.steps.lastIndex)
+        if (target == index) return macro
+        val steps = macro.steps.toMutableList()
+        val step = steps.removeAt(index)
+        steps.add(target, step)
+        return macro.copy(steps = steps)
+    }
+
     fun findByToken(context: Context, token: String): AutomationMacro? {
         val clean = token.trim().removePrefix("!").lowercase()
         return list(context).firstOrNull { it.token.equals(clean, ignoreCase = true) }

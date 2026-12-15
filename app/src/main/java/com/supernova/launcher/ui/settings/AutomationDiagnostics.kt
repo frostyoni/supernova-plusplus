@@ -257,7 +257,8 @@ object AutomationDiagnostics {
             else -> context.getString(R.string.automation_cross)
         }
         val delay = if (!cond.stable && cond.pendingUntilMs != null) {
-            " (" + context.getString(R.string.automation_waiting) + ")"
+            val until = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(cond.pendingUntilMs))
+            " (" + context.getString(R.string.automation_waiting_until, until) + ")"
         } else ""
         return "$mark ${ContextualDockSettings.conditionLabel(context, cond.condition)}$delay"
     }

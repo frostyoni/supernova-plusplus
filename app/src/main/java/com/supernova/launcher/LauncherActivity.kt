@@ -457,6 +457,9 @@ class LauncherActivity :
     // when that request is what started the launcher.
     private var pendingExternalAction: com.supernova.launcher.gesture.GestureBinding? = null
 
+    // Settings' shortcut tester: run this macro once the launcher is ready.
+    private var pendingRunMacroId: String? = null
+
     // When the launcher's window last gained focus (uptime ms): a home press
     // only counts as made on the home screen once it has held focus a moment.
     private var focusGainedAt = 0L
@@ -1099,6 +1102,9 @@ class LauncherActivity :
         pendingExternalAction = savedInstanceState?.getString(STATE_EXTERNAL_ACTION)
             ?.let(com.supernova.launcher.gesture.ActionShortcut::decodeExternal)
             ?: com.supernova.launcher.ui.ExternalActions.read(intent.takeIf { savedInstanceState == null })
+        pendingRunMacroId = savedInstanceState?.getString(STATE_RUN_MACRO)
+            ?: intent.getStringExtra(EXTRA_RUN_MACRO_ID)?.takeIf { savedInstanceState == null }
+        if (savedInstanceState == null) intent.removeExtra(EXTRA_RUN_MACRO_ID)
     }
 
     // Short-and-wide window. Read from the live configuration rather than
@@ -1480,6 +1486,7 @@ class LauncherActivity :
                 com.supernova.launcher.gesture.ActionShortcut.encode(bound.action, bound.payload)
             )
         }
+        pendingRunMacroId?.let { outState.putString(STATE_RUN_MACRO, it) }
     }
 
     override fun onStart() {
@@ -3027,6 +3034,7 @@ class LauncherActivity :
                     }
                     renderDock(state)
                     runExternalAction()
+                    runPendingMacro()
                 }
             }
         }
@@ -3042,6 +3050,29 @@ class LauncherActivity :
         com.supernova.launcher.ui.OpenDialogs.dismissAll(this)
         resetToHome(animate = false, keepDrawer = false, keepPage = true)
         actions.run(bound)
+    }
+
+    // Settings' shortcut test: run the chosen macro once on the home screen,
+    // then report the result in a toast. The history records the details.
+    private fun runPendingMacro() {
+        val macroId = pendingRunMacroId ?: return
+        val state = viewModel.state.value
+        if (!state.loaded || !state.iconsReady) return
+        pendingRunMacroId = null
+        com.supernova.launcher.ui.OpenDialogs.dismissAll(this)
+        resetToHome(animate = false, keepDrawer = false, keepPage = true)
+        com.supernova.launcher.automation.MacroRuntime.runById(
+            this,
+            macroId,
+            com.supernova.launcher.automation.SceneApplySource.MANUAL,
+            macroHost
+        ) { ok ->
+            Toast.makeText(
+                this,
+                if (ok) R.string.macro_run_finished else R.string.macro_run_stopped,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     private fun applyScrollEffect(effect: ScrollEffect, force: Boolean = false) {
@@ -4168,6 +4199,13 @@ class LauncherActivity :
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        val macroId = intent.getStringExtra(EXTRA_RUN_MACRO_ID)
+        if (macroId != null) {
+            intent.removeExtra(EXTRA_RUN_MACRO_ID)
+            pendingRunMacroId = macroId
+            runPendingMacro()
+            return
+        }
         // Another app's "Supernova action" (#591) is not a home press. One that
         // isn't an action offered to other apps only brings the launcher up.
         if (intent.action == com.supernova.launcher.ui.ExternalActions.ACTION_RUN) {
@@ -7984,6 +8022,7 @@ class LauncherActivity :
         private const val LISTENER_REBIND_CHECK_MS = 5000L
         private const val STATE_PAGE = "workspace_page"
         private const val STATE_EXTERNAL_ACTION = "pending_external_action"
+        private const val STATE_RUN_MACRO = "pending_run_macro"
 
         // Every live launcher activity, for closeOtherLaunchers. Main thread
         // only.
@@ -7995,6 +8034,9 @@ class LauncherActivity :
 
         // Settings' Add card → Widget: pick and bind one onto a new feed card.
         const val EXTRA_ADD_FEED_WIDGET = "extra_add_feed_widget"
+
+        // Settings' shortcut tester: run this macro when Home comes forward.
+        const val EXTRA_RUN_MACRO_ID = "extra_run_macro_id"
 
         // Same vertical bias the gesture detector uses for swipe-up/down.
         private const val DRAWER_PULL_BIAS = 1.2f

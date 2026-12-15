@@ -5,7 +5,9 @@
 
 package com.supernova.launcher.ui.settings
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.text.InputType
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -13,6 +15,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.StringRes
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.supernova.launcher.LauncherActivity
 import com.supernova.launcher.R
 import com.supernova.launcher.automation.AutomationMacro
 import com.supernova.launcher.automation.AutomationMacros
@@ -91,7 +94,22 @@ object MacroSettings {
         sheet.show()
     }
 
-    private fun editMacro(
+    internal fun runMacroNow(context: Context, macro: AutomationMacro) {
+        if (macro.steps.isEmpty()) {
+            Toast.makeText(context, R.string.macro_detail_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(context, LauncherActivity::class.java)
+            .putExtra(LauncherActivity.EXTRA_RUN_MACRO_ID, macro.id)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+            .onSuccess { (context as? Activity)?.finish() }
+            .onFailure {
+                Toast.makeText(context, R.string.macro_run_failed, Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    internal fun editMacro(
         context: Context,
         viewModel: LauncherViewModel,
         macro: AutomationMacro,
@@ -108,6 +126,17 @@ object MacroSettings {
             sheet.clear()
             sheet.setTitle(AutomationGuides.macroTitle(current))
             sheet.setSubtitle(context.getString(R.string.macro_run_hint, current.token))
+            sheet.row(
+                title = context.getString(R.string.macro_run_now),
+                subtitle = context.getString(R.string.macro_run_now_subtitle, current.token),
+                icon = R.drawable.ic_media_play,
+                iconColor = AutomationUi.okColor(context),
+                end = null,
+                onClick = {
+                    sheet.dialog.dismiss()
+                    runMacroNow(context, current)
+                }
+            )
             sheet.row(
                 title = context.getString(R.string.macro_rename),
                 subtitle = "!${current.token}",
@@ -190,31 +219,44 @@ object MacroSettings {
         then: (AutomationMacro) -> Unit
     ) {
         val step = current.steps.getOrNull(index) ?: return
-        val entries = listOf<Pair<String, () -> Unit>>(
-            context.getString(R.string.macro_replace_step) to {
-                addStep(context, viewModel, current) { replacement ->
-                    val steps = current.steps.toMutableList()
-                    steps[index] = replacement
-                    val updated = current.copy(steps = steps)
-                    replace(context, updated)
-                    then(updated)
-                }
-            },
-            context.getString(R.string.macro_edit_condition) to {
-                pickCondition(context, viewModel) { condition ->
-                    val steps = current.steps.toMutableList()
-                    steps[index] = step.copy(onlyIf = condition)
-                    val updated = current.copy(steps = steps)
-                    replace(context, updated)
-                    then(updated)
-                }
-            },
-            context.getString(R.string.macro_remove_step) to {
-                val updated = current.copy(steps = current.steps.filterIndexed { i, _ -> i != index })
+        val entries = mutableListOf<Pair<String, () -> Unit>>()
+        if (index > 0) {
+            entries += context.getString(R.string.macro_move_step_up) to {
+                val updated = AutomationMacros.moveStep(current, index, -1)
                 replace(context, updated)
                 then(updated)
             }
-        )
+        }
+        if (index < current.steps.lastIndex) {
+            entries += context.getString(R.string.macro_move_step_down) to {
+                val updated = AutomationMacros.moveStep(current, index, 1)
+                replace(context, updated)
+                then(updated)
+            }
+        }
+        entries += context.getString(R.string.macro_replace_step) to {
+            addStep(context, viewModel, current) { replacement ->
+                val steps = current.steps.toMutableList()
+                steps[index] = replacement
+                val updated = current.copy(steps = steps)
+                replace(context, updated)
+                then(updated)
+            }
+        }
+        entries += context.getString(R.string.macro_edit_condition) to {
+            pickCondition(context, viewModel) { condition ->
+                val steps = current.steps.toMutableList()
+                steps[index] = step.copy(onlyIf = condition)
+                val updated = current.copy(steps = steps)
+                replace(context, updated)
+                then(updated)
+            }
+        }
+        entries += context.getString(R.string.macro_remove_step) to {
+            val updated = current.copy(steps = current.steps.filterIndexed { i, _ -> i != index })
+            replace(context, updated)
+            then(updated)
+        }
         MaterialAlertDialogBuilder(context)
             .setTitle(stepLabel(context, viewModel, step))
             .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }

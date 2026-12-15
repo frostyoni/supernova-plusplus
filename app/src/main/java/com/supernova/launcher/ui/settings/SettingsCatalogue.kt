@@ -1514,7 +1514,7 @@ object SettingsCatalogue {
                     look = SettingItem.RowLook(icon = R.drawable.ic_menu_info, end = 0)
                 ),
                 SettingItem.Row(
-                    R.string.bang_macros,
+                    R.string.automation_macros,
                     subtitle = { context.getString(R.string.automation_macros_summary) },
                     onClick = {
                         com.supernova.launcher.ui.settings.MacroSettings.show(

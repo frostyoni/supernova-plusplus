@@ -160,7 +160,7 @@ object AutomationGuides {
         var captureNew = false
         var renderSource: () -> Unit = {}
         var renderTrigger: () -> Unit = {}
-        var renderDone: (String, SceneTrigger) -> Unit = { _, _ -> }
+        var renderDone: (Scene, SceneTrigger) -> Unit = { _, _ -> }
 
         fun saveScene(updated: Scene) {
             val list = viewModel.scenes.value
@@ -187,7 +187,7 @@ object AutomationGuides {
                         val updated = applySceneTrigger(scene, trigger)
                         if (updated != scene) saveScene(updated)
                         else onChanged()
-                        renderDone(name, trigger)
+                        renderDone(updated, trigger)
                     }
                 }
                 return
@@ -196,22 +196,43 @@ object AutomationGuides {
             val updated = applySceneTrigger(scene, trigger)
             if (updated != scene) saveScene(updated)
             else onChanged()
-            renderDone(scene.name, trigger)
+            renderDone(updated, trigger)
         }
 
-        renderDone = { name, trigger ->
+        renderDone = { scene, trigger ->
             sheet.clear()
             sheet.clearButtons()
             sheet.setTitle(context.getString(R.string.guides_scene_done_title))
             sheet.setSubtitle(context.getString(R.string.guides_scene_done_subtitle))
             sheet.row(
-                title = name,
+                title = scene.name,
                 subtitle = sceneTriggerSummary(context, trigger),
                 icon = R.drawable.ic_check,
                 iconColor = AutomationUi.okColor(context),
                 value = context.getString(R.string.guides_scene_value),
                 valueColor = AutomationUi.okColor(context),
                 end = null
+            )
+            sheet.row(
+                title = context.getString(R.string.guides_scene_preview),
+                subtitle = context.getString(R.string.guides_scene_preview_subtitle),
+                icon = R.drawable.ic_media_play,
+                iconColor = AutomationUi.mutedColor(context),
+                end = null,
+                onClick = {
+                    sheet.dialog.dismiss()
+                    SceneSettings.startSceneTrial(context, viewModel, scene)
+                }
+            )
+            sheet.row(
+                title = context.getString(R.string.guides_scene_edit),
+                subtitle = context.getString(R.string.guides_scene_edit_subtitle),
+                icon = R.drawable.ic_menu_edit,
+                iconColor = AutomationUi.mutedColor(context),
+                onClick = {
+                    sheet.dialog.dismiss()
+                    SceneSettings.showSceneMenu(context, viewModel, scene)
+                }
             )
             if (trigger == SceneTrigger.Manual) {
                 sheet.note(context.getString(R.string.guides_scene_manual_note))
@@ -656,6 +677,27 @@ object AutomationGuides {
                 value = context.getString(R.string.guides_macro_value),
                 valueColor = AutomationUi.okColor(context),
                 end = null
+            )
+            sheet.row(
+                title = context.getString(R.string.guides_macro_try),
+                subtitle = context.getString(R.string.guides_macro_try_subtitle, macro.token),
+                icon = R.drawable.ic_media_play,
+                iconColor = AutomationUi.okColor(context),
+                end = null,
+                onClick = {
+                    sheet.dialog.dismiss()
+                    MacroSettings.runMacroNow(context, macro)
+                }
+            )
+            sheet.row(
+                title = context.getString(R.string.guides_macro_edit),
+                subtitle = context.getString(R.string.guides_macro_edit_subtitle),
+                icon = R.drawable.ic_menu_edit,
+                iconColor = AutomationUi.mutedColor(context),
+                onClick = {
+                    sheet.dialog.dismiss()
+                    MacroSettings.editMacro(context, viewModel, macro, onChanged)
+                }
             )
             sheet.note(context.getString(R.string.guides_macro_done_note))
             sheet.secondaryButton(R.string.guides_add_another) {

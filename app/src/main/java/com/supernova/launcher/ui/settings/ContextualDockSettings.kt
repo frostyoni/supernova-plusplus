@@ -469,77 +469,168 @@ object ContextualDockSettings {
         val allRules = ContextualDockStore.rules(context)
         val index = allRules.indexOfFirst { it.id == rule.id }
         val conditions = rule.allConditions()
-        val entries = mutableListOf<Pair<String, () -> Unit>>()
-        entries += context.getString(R.string.contexts_name) + ": " + rule.name.trim() to {
-            askName(context, rule, required = true) { updated ->
-                save(context, updated)
-                showRuleSummary(context, viewModel, updated)
-            }
-        }
-        entries += (if (rule.enabled) context.getString(R.string.contexts_turn_off)
-            else context.getString(R.string.contexts_turn_on)) to {
-            val updated = rule.copy(enabled = !rule.enabled)
+        val dockPages = viewModel.state.value.prefs.dockPages.coerceAtLeast(1)
+        val sheet = AutomationUi.sheetText(
+            context,
+            ruleTitle(context, rule),
+            ruleStatus(context, rule, dockPages)
+        )
+        fun reopen(updated: ContextRule) = showRuleSummary(context, viewModel, updated)
+        fun saveAndReopen(updated: ContextRule) {
             save(context, updated)
-            showRuleSummary(context, viewModel, updated)
+            reopen(updated)
         }
-        entries += context.getString(R.string.contexts_test) to {
-            startContextTrial(context, rule)
-        }
-        entries += pageRowLabel(context, rule.page) to {
-            choosePage(context, viewModel, existing = rule, draft = rule) { updated ->
-                save(context, updated)
-                showRuleSummary(context, viewModel, updated)
+
+        sheet.section(R.string.context_menu_section_use)
+        sheet.row(
+            title = context.getString(
+                if (rule.enabled) R.string.contexts_turn_off else R.string.contexts_turn_on
+            ),
+            subtitle = context.getString(
+                if (rule.enabled) R.string.context_menu_enabled_subtitle
+                else R.string.context_menu_disabled_subtitle
+            ),
+            icon = if (rule.enabled) R.drawable.ic_check else R.drawable.ic_menu_close_app,
+            iconColor = if (rule.enabled) AutomationUi.okColor(context) else AutomationUi.mutedColor(context),
+            value = context.getString(if (rule.enabled) R.string.permission_on else R.string.permission_off),
+            valueColor = if (rule.enabled) AutomationUi.okColor(context) else AutomationUi.mutedColor(context),
+            end = null,
+            onClick = {
+                sheet.dialog.dismiss()
+                saveAndReopen(rule.copy(enabled = !rule.enabled))
             }
-        }
-        conditions.forEachIndexed { idx, cond ->
-            entries += context.getString(
-                R.string.contextual_dock_condition_n, idx + 1, conditionLabel(context, cond)
-            ) to {
-                pickCondition(context, current = cond, allowRemove = conditions.size > 1, onRemove = {
-                    val updated = rule.withConditions(conditions.filterIndexed { i, _ -> i != idx })
+        )
+        sheet.row(
+            title = context.getString(R.string.contexts_test),
+            subtitle = context.getString(R.string.contexts_test_summary),
+            icon = R.drawable.ic_media_play,
+            iconColor = AutomationUi.mutedColor(context),
+            end = null,
+            onClick = {
+                sheet.dialog.dismiss()
+                startContextTrial(context, rule)
+            }
+        )
+        sheet.row(
+            title = context.getString(R.string.contexts_name),
+            subtitle = ruleTitle(context, rule),
+            icon = R.drawable.ic_menu_edit,
+            iconColor = AutomationUi.mutedColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                askName(
+                    context,
+                    rule,
+                    required = true,
+                    onCancel = { reopen(rule) }
+                ) { updated ->
                     save(context, updated)
-                    showRuleSummary(context, viewModel, updated)
-                }) { nextCond ->
-                    val nextList = conditions.mapIndexed { i, c -> if (i == idx) nextCond else c }
-                    val updated = rule.withConditions(nextList)
-                    save(context, updated)
-                    showRuleSummary(context, viewModel, updated)
+                    reopen(updated)
                 }
             }
-        }
-        entries += context.getString(R.string.contextual_dock_condition_delays) to {
-            pickConditionDelay(context, conditions) { idx, delayed ->
-                val nextList = conditions.mapIndexed { i, c -> if (i == idx) delayed else c }
-                val updated = rule.withConditions(nextList)
-                save(context, updated)
-                showRuleSummary(context, viewModel, updated)
+        )
+        sheet.row(
+            title = context.getString(R.string.contexts_dock_binding),
+            subtitle = pageRowLabel(context, rule.page),
+            icon = R.drawable.ic_settings_dock,
+            iconColor = AutomationUi.mutedColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                choosePage(context, viewModel, existing = rule, draft = rule) { updated ->
+                    save(context, updated)
+                    reopen(updated)
+                }
             }
+        )
+
+        sheet.section(R.string.context_menu_section_conditions)
+        conditions.forEachIndexed { idx, cond ->
+            sheet.conditionRow(
+                title = context.getString(
+                    R.string.contextual_dock_condition_n, idx + 1, conditionLabel(context, cond)
+                ),
+                delay = conditionDelaySummary(context, cond),
+                onEdit = {
+                    sheet.dialog.dismiss()
+                    pickCondition(
+                        context,
+                        current = cond,
+                        allowRemove = conditions.size > 1,
+                        onRemove = {
+                            val updated = rule.withConditions(
+                                conditions.filterIndexed { i, _ -> i != idx }
+                            )
+                            save(context, updated)
+                            reopen(updated)
+                        }
+                    ) { nextCond ->
+                        val updated = rule.withConditions(
+                            conditions.mapIndexed { i, c -> if (i == idx) nextCond else c }
+                        )
+                        save(context, updated)
+                        reopen(updated)
+                    }
+                },
+                onDelays = {
+                    sheet.dialog.dismiss()
+                    askDelays(context, cond) { delayed ->
+                        val updated = rule.withConditions(
+                            conditions.mapIndexed { i, c -> if (i == idx) delayed else c }
+                        )
+                        save(context, updated)
+                        reopen(updated)
+                    }
+                }
+            )
         }
-        entries += "+ " + context.getString(R.string.contextual_dock_add_condition) to {
+        sheet.addRowButton(context.getString(R.string.contextual_dock_add_condition)) {
+            sheet.dialog.dismiss()
             pickCondition(context, current = null, allowRemove = false) { extra ->
                 val updated = rule.withConditions(conditions + extra)
                 save(context, updated)
-                showRuleSummary(context, viewModel, updated)
+                reopen(updated)
             }
         }
+
+        sheet.section(R.string.context_menu_section_manage)
         if (index > 0) {
-            entries += context.getString(R.string.contextual_dock_move_up) to {
-                moveRule(context, rule.id, -1)
-            }
+            sheet.row(
+                title = context.getString(R.string.contextual_dock_move_up),
+                icon = R.drawable.ic_stack_up,
+                iconColor = AutomationUi.mutedColor(context),
+                end = null,
+                onClick = {
+                    sheet.dialog.dismiss()
+                    moveRule(context, rule.id, -1)
+                    reopen(rule)
+                }
+            )
         }
         if (index in 0 until allRules.lastIndex) {
-            entries += context.getString(R.string.contextual_dock_move_down) to {
-                moveRule(context, rule.id, +1)
-            }
+            sheet.row(
+                title = context.getString(R.string.contextual_dock_move_down),
+                icon = R.drawable.ic_stack_down,
+                iconColor = AutomationUi.mutedColor(context),
+                end = null,
+                onClick = {
+                    sheet.dialog.dismiss()
+                    moveRule(context, rule.id, +1)
+                    reopen(rule)
+                }
+            )
         }
-        MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.contextual_dock_edit_title)
-            .setItems(entries.map { it.first }.toTypedArray()) { _, which -> entries[which].second() }
-            .setNeutralButton(R.string.contextual_dock_delete) { _, _ ->
+        sheet.row(
+            title = context.getString(R.string.contextual_dock_delete),
+            icon = R.drawable.ic_menu_remove,
+            iconColor = AutomationUi.warnColor(context),
+            end = null,
+            onClick = {
+                sheet.dialog.dismiss()
                 confirmDeleteRule(context, rule.id)
             }
-            .setPositiveButton(R.string.ok, null)
-            .show()
+        )
+        sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
+        sheet.show()
     }
 
     private fun moveRule(context: Context, id: String, delta: Int) {
@@ -633,33 +724,6 @@ object ContextualDockSettings {
             }
             else -> finish(draft)
         }
-    }
-
-    private fun pickConditionDelay(
-        context: Context,
-        conditions: List<ContextCondition>,
-        then: (Int, ContextCondition) -> Unit
-    ) {
-        fun edit(index: Int) {
-            askDelays(context, conditions[index]) { delayed -> then(index, delayed) }
-        }
-        if (conditions.size == 1) {
-            edit(0)
-            return
-        }
-        val labels = conditions.mapIndexed { i, c ->
-            context.getString(
-                R.string.context_condition_n_label,
-                i + 1,
-                conditionLabel(context, c),
-                conditionDelaySummary(context, c)
-            )
-        }.toTypedArray()
-        MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.contextual_dock_condition_delays)
-            .setItems(labels) { _, which -> edit(which) }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
     }
 
     private fun askLaunchThreshold(

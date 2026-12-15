@@ -16,10 +16,12 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.supernova.launcher.AppFormat
 import com.supernova.launcher.SupernovaApp
+import com.supernova.launcher.automation.AutomationMacros
 import com.supernova.launcher.data.ChargingCondition
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.R
@@ -141,11 +143,16 @@ object SceneSettings {
             .show()
     }
 
-    private fun showSceneMenu(context: Context, viewModel: LauncherViewModel, scene: Scene) {
-        val sheet = AutomationUi.sheetText(context, scene.name)
-        fun item(label: Int, action: () -> Unit) {
+    internal fun showSceneMenu(context: Context, viewModel: LauncherViewModel, scene: Scene) {
+        val sheet = AutomationUi.sheetText(
+            context,
+            scene.name,
+            sceneSummary(context, scene).ifBlank { null }
+        )
+        fun item(@StringRes label: Int, subtitle: String? = null, action: () -> Unit) {
             sheet.row(
                 title = context.getString(label),
+                subtitle = subtitle,
                 end = null,
                 onClick = {
                     sheet.dialog.dismiss()
@@ -153,28 +160,61 @@ object SceneSettings {
                 }
             )
         }
+
+        sheet.section(R.string.scene_menu_section_use)
         item(R.string.scene_apply) { confirmApply(context, viewModel, scene) }
         item(R.string.scene_test) { startSceneTrial(context, viewModel, scene) }
         item(R.string.scene_update) { confirmUpdateScene(context, viewModel, scene) }
-        item(R.string.scene_duplicate) { duplicateScene(context, viewModel, scene) }
-        item(R.string.scene_rename) { renameScene(context, viewModel, scene) }
-        item(R.string.scene_schedule) { scheduleScene(context, viewModel, scene) }
-        item(R.string.scene_conditions) { configureConditions(context, viewModel, scene) }
-        item(R.string.scene_priority) { editPriority(context, viewModel, scene) }
-        item(R.string.scene_activation_conditions) {
-            editConditionList(context, viewModel, scene, deactivate = false)
-        }
-        item(R.string.scene_deactivation_conditions) {
-            editConditionList(context, viewModel, scene, deactivate = true)
-        }
-        item(R.string.scene_expiry_min_duration) { editAutomationTiming(context, viewModel, scene) }
-        item(R.string.scene_macros) { pickSceneMacros(context, viewModel, scene) }
-        item(R.string.scene_why) { AutomationDiagnostics.show(context, viewModel, scene.id) }
+        item(
+            R.string.scene_why,
+            context.getString(R.string.scene_menu_why_subtitle)
+        ) { AutomationDiagnostics.show(context, viewModel, scene.id) }
+
+        sheet.section(R.string.scene_menu_section_when)
+        item(
+            R.string.scene_schedule,
+            scheduleSummary(context, scene) ?: context.getString(R.string.scene_menu_none)
+        ) { scheduleScene(context, viewModel, scene) }
+        item(
+            R.string.scene_menu_conditions_legacy,
+            legacyConditionSummary(context, scene) ?: context.getString(R.string.scene_menu_none)
+        ) { configureConditions(context, viewModel, scene) }
+        item(
+            R.string.scene_activation_conditions,
+            conditionListSummary(context, scene.conditions)
+        ) { editConditionList(context, viewModel, scene, deactivate = false) }
+        item(
+            R.string.scene_deactivation_conditions,
+            conditionListSummary(context, scene.deactivateOn)
+        ) { editConditionList(context, viewModel, scene, deactivate = true) }
+        item(
+            R.string.scene_expiry_min_duration,
+            timingSummary(context, scene)
+        ) { editAutomationTiming(context, viewModel, scene) }
+        item(
+            R.string.scene_priority,
+            context.getString(R.string.scene_menu_priority_value, scene.priority)
+        ) { editPriority(context, viewModel, scene) }
+        item(
+            R.string.scene_macros,
+            sceneMacrosSummary(context, scene)
+        ) { pickSceneMacros(context, viewModel, scene) }
+
+        sheet.section(R.string.scene_menu_section_look)
+        item(
+            R.string.scene_menu_theme,
+            scene.themeId?.let { id ->
+                com.supernova.launcher.data.ThemeStore.findById(context, id)?.name
+            } ?: context.getString(R.string.theme_none)
+        ) { pickSceneTheme(context, viewModel, scene) }
         item(
             if (scene.transition.isNullOrBlank()) R.string.scene_pin_transition
             else R.string.scene_clear_transition
         ) { toggleTransitionPin(context, viewModel, scene) }
-        item(R.string.scene_pick_theme) { pickSceneTheme(context, viewModel, scene) }
+
+        sheet.section(R.string.scene_menu_section_manage)
+        item(R.string.scene_duplicate) { duplicateScene(context, viewModel, scene) }
+        item(R.string.scene_rename) { renameScene(context, viewModel, scene) }
         sheet.row(
             title = context.getString(R.string.scene_delete),
             icon = R.drawable.ic_menu_remove,
@@ -188,7 +228,79 @@ object SceneSettings {
         sheet.show()
     }
 
-    private fun startSceneTrial(context: Context, viewModel: LauncherViewModel, scene: Scene) {
+    private fun scheduleSummary(context: Context, scene: Scene): String? {
+        val minute = scene.triggerMinute ?: return null
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, minute / 60)
+            set(Calendar.MINUTE, minute % 60)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val time = AppFormat.time(context, cal.timeInMillis)
+        return if (scene.days.isEmpty() || scene.days.size == 7) {
+            context.getString(R.string.scene_schedule_daily, time)
+        } else {
+            val names = weekdayShortNames(context)
+            val initials = scene.days.filter { it in 1..7 }.sorted()
+                .joinToString("") { names[it - 1].take(1) }
+            context.getString(R.string.scene_schedule_value, initials, time)
+        }
+    }
+
+    private fun legacyConditionSummary(context: Context, scene: Scene): String? {
+        val parts = mutableListOf<String>()
+        scene.charging?.let {
+            parts += context.getString(
+                when (it) {
+                    ChargingCondition.CHARGING -> R.string.scene_conditions_charging
+                    ChargingCondition.FULL -> R.string.scene_conditions_full
+                    ChargingCondition.NOT_CHARGING -> R.string.scene_conditions_not_charging
+                }
+            )
+        }
+        scene.calendarKeyword?.takeIf { it.isNotBlank() }?.let {
+            parts += context.getString(R.string.scene_calendar_match, it)
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+
+    private fun conditionListSummary(
+        context: Context,
+        conditions: List<com.supernova.launcher.data.ContextCondition>
+    ): String = conditions.takeIf { it.isNotEmpty() }
+        ?.joinToString(", ") { ContextualDockSettings.conditionLabel(context, it) }
+        ?: context.getString(R.string.scene_menu_none)
+
+    private fun timingSummary(context: Context, scene: Scene): String {
+        val parts = buildList {
+            scene.expiresAfterMinutes?.let {
+                add(context.getString(R.string.scene_menu_timing_expiry, it))
+            }
+            scene.minDurationMinutes?.let {
+                add(context.getString(R.string.scene_menu_timing_hold, it))
+            }
+        }
+        return parts.joinToString(" · ").ifBlank { context.getString(R.string.scene_menu_none) }
+    }
+
+    private fun sceneMacrosSummary(context: Context, scene: Scene): String {
+        val activate = scene.activateMacroId?.takeIf { it.isNotBlank() }
+        val deactivate = scene.deactivateMacroId?.takeIf { it.isNotBlank() }
+        if (activate == null && deactivate == null) {
+            return context.getString(R.string.scene_menu_macros_none)
+        }
+        val on = activate?.let { macroDisplay(context, it) } ?: context.getString(R.string.scene_macro_none)
+        val off = deactivate?.let { macroDisplay(context, it) } ?: context.getString(R.string.scene_macro_none)
+        return context.getString(R.string.scene_menu_macros_value, on, off)
+    }
+
+    private fun macroDisplay(context: Context, id: String): String {
+        val macro = AutomationMacros.list(context).firstOrNull { it.id == id }
+        return macro?.let { "!${it.token} — ${it.name.ifBlank { it.token }}" }
+            ?: context.getString(R.string.scene_macro_missing)
+    }
+
+    internal fun startSceneTrial(context: Context, viewModel: LauncherViewModel, scene: Scene) {
         if (com.supernova.launcher.data.TrialStore.isActive(context)) {
             Toast.makeText(context, R.string.trial_already_active, Toast.LENGTH_SHORT).show()
             return
@@ -442,35 +554,8 @@ object SceneSettings {
 
     private fun triggerSummary(context: Context, scene: Scene): String? {
         val parts = mutableListOf<String>()
-        scene.triggerMinute?.let { minute ->
-            val cal = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, minute / 60)
-                set(Calendar.MINUTE, minute % 60)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-            val time = AppFormat.time(context, cal.timeInMillis)
-            parts += if (scene.days.isEmpty() || scene.days.size == 7) {
-                context.getString(R.string.scene_schedule_daily, time)
-            } else {
-                val names = weekdayShortNames(context)
-                val initials = scene.days.filter { it in 1..7 }.sorted()
-                    .joinToString("") { names[it - 1].take(1) }
-                context.getString(R.string.scene_schedule_value, initials, time)
-            }
-        }
-        scene.charging?.let {
-            parts += context.getString(
-                when (it) {
-                    ChargingCondition.CHARGING -> R.string.scene_conditions_charging
-                    ChargingCondition.FULL -> R.string.scene_conditions_full
-                    ChargingCondition.NOT_CHARGING -> R.string.scene_conditions_not_charging
-                }
-            )
-        }
-        scene.calendarKeyword?.takeIf { it.isNotBlank() }?.let {
-            parts += context.getString(R.string.scene_calendar_match, it)
-        }
+        scheduleSummary(context, scene)?.let(parts::add)
+        legacyConditionSummary(context, scene)?.let(parts::add)
         if (scene.conditions.isNotEmpty()) {
             parts += scene.conditions.joinToString(", ") {
                 ContextualDockSettings.conditionLabel(context, it)
@@ -733,9 +818,7 @@ object SceneSettings {
         }
         fun macroLabel(id: String?): String {
             if (id.isNullOrBlank()) return context.getString(R.string.scene_macro_none)
-            val macro = com.supernova.launcher.automation.AutomationMacros.list(context).firstOrNull { it.id == id }
-            return macro?.let { "!${it.token} — ${it.name.ifBlank { it.token }}" }
-                ?: context.getString(R.string.scene_macro_missing)
+            return macroDisplay(context, id)
         }
         fun saveChoice(activate: Boolean, id: String?) {
             save(

@@ -1,6 +1,6 @@
 @file:Suppress(
     "LongMethod", "MagicNumber", "MaxLineLength", "ReturnCount",
-    "CyclomaticComplexMethod", "TooManyFunctions"
+    "CyclomaticComplexMethod", "TooManyFunctions", "LongParameterList", "LargeClass"
 )
 
 package com.supernova.launcher.ui.settings
@@ -154,29 +154,52 @@ object AutomationSettings {
             SettingItem.Row(
                 R.string.automation_widget_lifecycle,
                 subtitle = { context.getString(R.string.automation_widget_lifecycle_summary) },
-                onClick = { WidgetLifecyclePanel.show(context, viewModel) },
+                onClick = { WidgetLifecyclePanel.show(context, viewModel, actions) },
                 look = SettingItem.RowLook(icon = R.drawable.ic_menu_widgets)
             )
         )
         add(
             SettingItem.Row(
-                R.string.automation_feature_map,
-                subtitle = { context.getString(R.string.automation_feature_map_summary) },
-                onClick = { FeatureDependencyPanel.show(context, actions) },
+                R.string.automation_app_health,
+                subtitle = { context.getString(R.string.automation_app_health_summary) },
+                onClick = { showAppHealth(context, actions) },
                 look = SettingItem.RowLook(icon = R.drawable.ic_menu_info)
-            )
+            ).describedBy(R.string.automation_app_health_summary)
         )
-        add(
-            SettingItem.Row(
-                R.string.automation_perf_history,
-                subtitle = {
-                    val count = PerformanceHistory.samples(context).size
-                    context.resources.getQuantityString(R.plurals.automation_perf_samples, count, count)
-                },
-                onClick = { PerformanceHistoryPanel.show(context, actions) },
-                look = SettingItem.RowLook(icon = R.drawable.ic_settings_labs)
-            )
+    }
+
+    private fun showAppHealth(context: Context, actions: SettingsCatalogue.Actions) {
+        val sheet = AutomationUi.sheet(
+            context,
+            R.string.automation_app_health,
+            context.getString(R.string.automation_app_health_summary)
         )
+        sheet.section(R.string.automation_app_health_section)
+        sheet.row(
+            title = context.getString(R.string.automation_feature_map),
+            subtitle = context.getString(R.string.automation_feature_map_summary),
+            icon = R.drawable.ic_menu_info,
+            iconColor = AutomationUi.mutedColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                FeatureDependencyPanel.show(context, actions)
+            }
+        )
+        val count = PerformanceHistory.samples(context).size
+        sheet.row(
+            title = context.getString(R.string.automation_perf_history),
+            subtitle = context.resources.getQuantityString(
+                R.plurals.automation_perf_samples, count, count
+            ),
+            icon = R.drawable.ic_settings_labs,
+            iconColor = AutomationUi.mutedColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                PerformanceHistoryPanel.show(context, actions)
+            }
+        )
+        sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
+        sheet.show()
     }
 
     internal fun manualOverrideAction(
@@ -431,34 +454,51 @@ object AutomationSettings {
 
     private fun showWidgetRefreshPolicy(context: Context, actions: SettingsCatalogue.Actions) {
         val current = AutomationStore.widgetRefreshPolicy(context)
-        val flags = booleanArrayOf(
-            current.refreshOnVisibility,
-            current.refreshOnSceneChange,
-            current.refreshOnSystemEvents
+        var visibility = current.refreshOnVisibility
+        var sceneChange = current.refreshOnSceneChange
+        var systemEvents = current.refreshOnSystemEvents
+        val sheet = AutomationUi.sheet(
+            context,
+            R.string.automation_widget_refresh,
+            context.getString(R.string.automation_widget_refresh_summary)
         )
-        val labels = arrayOf(
-            context.getString(R.string.widget_refresh_visibility),
-            context.getString(R.string.widget_refresh_scene),
-            context.getString(R.string.widget_refresh_system)
-        )
-        MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.automation_widget_refresh)
-            .setMessage(R.string.automation_widget_refresh_summary)
-            .setMultiChoiceItems(labels, flags) { _, which, checked -> flags[which] = checked }
-            .setPositiveButton(R.string.save) { _, _ ->
-                AutomationStore.saveWidgetRefreshPolicy(
-                    context,
-                    AutomationStore.WidgetRefreshPolicy(
-                        refreshOnVisibility = flags[0],
-                        refreshOnSceneChange = flags[1],
-                        refreshOnSystemEvents = flags[2]
-                    )
+        fun render() {
+            sheet.clear()
+            fun option(label: Int, on: Boolean, toggle: (Boolean) -> Unit) {
+                sheet.row(
+                    title = context.getString(label),
+                    icon = if (on) R.drawable.ic_check else R.drawable.ic_menu_info,
+                    iconColor = if (on) AutomationUi.okColor(context) else AutomationUi.mutedColor(context),
+                    value = context.getString(if (on) R.string.permission_on else R.string.permission_off),
+                    valueColor = if (on) AutomationUi.okColor(context) else AutomationUi.mutedColor(context),
+                    end = null,
+                    onClick = {
+                        toggle(!on)
+                        render()
+                    }
                 )
-                actions.refreshSettings()
-                Toast.makeText(context, R.string.automation_widget_refresh_saved, Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+            option(R.string.widget_refresh_visibility, visibility) { visibility = it }
+            option(R.string.widget_refresh_scene, sceneChange) { sceneChange = it }
+            option(R.string.widget_refresh_system, systemEvents) { systemEvents = it }
+            sheet.note(context.getString(R.string.automation_widget_refresh_note))
+            sheet.refit()
+        }
+        render()
+        sheet.primaryButton(R.string.save) {
+            AutomationStore.saveWidgetRefreshPolicy(
+                context,
+                AutomationStore.WidgetRefreshPolicy(
+                    refreshOnVisibility = visibility,
+                    refreshOnSceneChange = sceneChange,
+                    refreshOnSystemEvents = systemEvents
+                )
+            )
+            actions.refreshSettings()
+            sheet.dialog.dismiss()
+            Toast.makeText(context, R.string.automation_widget_refresh_saved, Toast.LENGTH_SHORT).show()
+        }
+        sheet.show()
     }
 
     private fun widgetRefreshSummary(context: Context): String {
@@ -484,30 +524,44 @@ object AutomationSettings {
         LabsPermission.NOTIFICATIONS
     ).filter { it.applies }
 
-    private fun requiredAutomationPermissions(
+    private fun permissionFor(condition: ContextCondition): LabsPermission? = when (condition.trigger) {
+        ContextTrigger.AUDIO_DEVICE -> LabsPermission.NEARBY_DEVICES
+        ContextTrigger.CALENDAR_KEYWORD -> LabsPermission.CALENDAR
+        ContextTrigger.MEDIA_PLAYING -> LabsPermission.NOTIFICATIONS
+        else -> null
+    }
+
+    private fun automationPermissionUsage(
         context: Context,
         viewModel: LauncherViewModel
-    ): Set<LabsPermission> {
-        fun permissionFor(condition: ContextCondition): LabsPermission? = when (condition.trigger) {
-            ContextTrigger.AUDIO_DEVICE -> LabsPermission.NEARBY_DEVICES
-            ContextTrigger.CALENDAR_KEYWORD -> LabsPermission.CALENDAR
-            ContextTrigger.MEDIA_PLAYING -> LabsPermission.NOTIFICATIONS
-            else -> null
+    ): Map<LabsPermission, List<String>> {
+        val usage = linkedMapOf<LabsPermission, MutableList<String>>()
+        fun record(permission: LabsPermission?, owner: String) {
+            if (permission == null || !permission.applies) return
+            val label = owner.ifBlank { context.getString(R.string.guides_scene_value) }
+            val owners = usage.getOrPut(permission) { mutableListOf() }
+            if (label !in owners) owners += label
         }
-        val needed = mutableSetOf<LabsPermission>()
         viewModel.scenes.value.forEach { scene ->
-            if (!scene.calendarKeyword.isNullOrBlank()) needed += LabsPermission.CALENDAR
+            val owner = scene.name.ifBlank { context.getString(R.string.guides_scene_value) }
+            if (!scene.calendarKeyword.isNullOrBlank()) record(LabsPermission.CALENDAR, owner)
             (scene.conditions + scene.deactivateOn).forEach { condition ->
-                permissionFor(condition)?.let(needed::add)
+                record(permissionFor(condition), owner)
             }
         }
         ContextualDockStore.rules(context).forEach { rule ->
             rule.allConditions().forEach { condition ->
-                permissionFor(condition)?.let(needed::add)
+                record(permissionFor(condition), ContextualDockSettings.ruleTitle(context, rule))
             }
         }
-        return needed.filterTo(mutableSetOf()) { it.applies }
+        return usage
     }
+
+    private fun requiredAutomationPermissions(
+        context: Context,
+        viewModel: LauncherViewModel
+    ): Set<LabsPermission> = automationPermissionUsage(context, viewModel).keys
+        .filterTo(mutableSetOf()) { it.applies }
 
     private fun permissionSummary(context: Context, viewModel: LauncherViewModel): String {
         val required = requiredAutomationPermissions(context, viewModel)
@@ -526,7 +580,8 @@ object AutomationSettings {
         viewModel: LauncherViewModel,
         actions: SettingsCatalogue.Actions
     ) {
-        val required = requiredAutomationPermissions(context, viewModel)
+        val usage = automationPermissionUsage(context, viewModel)
+        val required = usage.keys.filterTo(mutableSetOf()) { it.applies }
         val sheet = AutomationUi.sheet(
             context,
             R.string.automation_permission_health,
@@ -544,7 +599,14 @@ object AutomationSettings {
                 }
             }
         ).forEach { permission ->
-            addPermissionRow(sheet, context, permission, required.contains(permission), actions)
+            addPermissionRow(
+                sheet,
+                context,
+                permission,
+                required.contains(permission),
+                usage[permission].orEmpty(),
+                actions
+            )
         }
         sheet.row(
             title = context.getString(R.string.automation_permission_other_row),
@@ -566,6 +628,7 @@ object AutomationSettings {
         context: Context,
         permission: LabsPermission,
         required: Boolean,
+        usedBy: List<String>,
         actions: SettingsCatalogue.Actions
     ) {
         val granted = permission.granted(context)
@@ -580,9 +643,19 @@ object AutomationSettings {
             missingRequired -> AutomationUi.warnColor(context)
             else -> AutomationUi.mutedColor(context)
         }
+        val status = automationPermissionStatus(context, permission)
+        val subtitle = if (usedBy.isEmpty()) {
+            status
+        } else {
+            context.getString(
+                R.string.automation_permission_status_used,
+                status,
+                usedBy.joinToString(", ")
+            )
+        }
         sheet.row(
             title = context.getString(permission.title),
-            subtitle = automationPermissionStatus(context, permission),
+            subtitle = subtitle,
             icon = when {
                 granted -> R.drawable.ic_check
                 missingRequired -> R.drawable.ic_settings_warn
