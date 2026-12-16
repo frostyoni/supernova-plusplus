@@ -2517,4 +2517,18 @@
     <string name="bang_open_settings_subtitle">Press Enter or tap to open Settings</string>
     <string name="bang_search_settings_for">Search settings for “%1$s”</string>
     <string name="bang_settings_query_subtitle">Press Enter or tap to search Settings</string>
+    <string name="condition_tree_text_editor">Edit as text</string>
+    <string name="condition_tree_text_editor_subtitle">Type AND / OR / NOT with parentheses; stays in sync with the visual tree</string>
+    <string name="condition_tree_visual_editor">Back to visual editor</string>
+    <string name="condition_tree_visual_editor_subtitle">Returns to the clickable condition tree</string>
+    <string name="condition_tree_text_subtitle">Text expression</string>
+    <string name="condition_tree_parse_failed">Couldn\'t parse condition text</string>
+    <string name="condition_tree_wrap_and">Wrap in new AND group</string>
+    <string name="condition_tree_wrap_or">Wrap in new OR group</string>
+    <string name="condition_tree_empty_hint">Empty — add a condition</string>
+    <plurals name="condition_tree_children">
+        <item quantity="one">%d child</item>
+        <item quantity="other">%d children</item>
+    </plurals>
+    <string name="condition_tree_text_help">AND binds tighter than OR; parentheses group; NOT negates the next condition or group. Quote device names, MACs, calendar keywords and group names. Tokens: wired, bluetooth, media, charging cable|wireless|fast|slow|any|full|not, uncharged, calendar &quot;x&quot;, time &lt;days&gt; &lt;range&gt; (e.g. time weekend all-day or time mon-fri 09:00-17:00), usage &gt;= N, device &quot;Car&quot; or device mac &quot;AA:BB&quot; name &quot;Car&quot;, group &quot;Car mode&quot;. Optional leaf delays: [entry=2s exit=5s].</string>
 </resources>
