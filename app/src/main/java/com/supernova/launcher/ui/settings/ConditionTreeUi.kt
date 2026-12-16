@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -134,6 +135,11 @@ object ConditionTreeUi {
                 onClick = { switchMode() }
             )
             if (textMode) {
+                val status = TextView(context).apply {
+                    setTextSize(13f)
+                    setLineSpacing(0f, 1.15f)
+                    setPadding(context.dp(16), context.dp(6), context.dp(16), context.dp(4))
+                }
                 val input = EditText(context).apply {
                     setText(textDraft)
                     setSelection(text.length)
@@ -145,10 +151,8 @@ object ConditionTreeUi {
                     minLines = 4
                     maxLines = 12
                     gravity = Gravity.TOP or Gravity.START
+                    hint = context.getString(R.string.condition_tree_text_hint)
                     contentDescription = context.getString(R.string.condition_tree_text_editor)
-                }
-                input.doAfterTextChanged { editable ->
-                    textDraft = editable?.toString().orEmpty()
                 }
                 val wrapper = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
@@ -161,7 +165,68 @@ object ConditionTreeUi {
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     )
                 )
+                wrapper.addView(
+                    status,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                )
                 sheet.addView(wrapper)
+                input.doAfterTextChanged { editable ->
+                    textDraft = editable?.toString().orEmpty()
+                    val parsed = ConditionText.parse(textDraft, groups, allowEmpty)
+                    if (parsed.node == null) {
+                        status.text = context.getString(
+                            R.string.condition_tree_invalid,
+                            parsed.error ?: context.getString(R.string.condition_tree_parse_failed)
+                        )
+                        status.setTextColor(AutomationUi.warnColor(context))
+                        sheet.binding.autoPrimary.isEnabled = false
+                    } else {
+                        status.text = context.getString(R.string.condition_tree_valid)
+                        status.setTextColor(AutomationUi.okColor(context))
+                        sheet.binding.autoPrimary.isEnabled = true
+                    }
+                }
+                sheet.section(R.string.condition_tree_examples_section)
+                val examples = buildList {
+                    add(
+                        context.getString(R.string.condition_example_charging_title) to
+                            "charging any AND NOT charging wireless"
+                    )
+                    add(
+                        context.getString(R.string.condition_example_car_title) to
+                            """(device "Car" OR device "Android Auto") AND NOT charging wireless"""
+                    )
+                    add(
+                        context.getString(R.string.condition_example_calendar_title) to
+                            "time weekdays 09:00-17:00 AND calendar \"Standup\""
+                    )
+                    add(
+                        context.getString(R.string.condition_example_delays_title) to
+                            "charging any [entry=2s exit=5s]"
+                    )
+                    groups.firstOrNull()?.let { group ->
+                        add(
+                            context.getString(R.string.condition_example_group_title) to
+                                ConditionText.format(ConditionTrees.ref(group.id), groups)
+                        )
+                    }
+                }
+                examples.forEach { (title, example) ->
+                    sheet.row(
+                        title = title,
+                        subtitle = example,
+                        icon = R.drawable.ic_menu_edit,
+                        iconColor = AutomationUi.mutedColor(context),
+                        onClick = {
+                            textDraft = example
+                            input.setText(example)
+                            input.setSelection(example.length)
+                        }
+                    )
+                }
                 sheet.note(context.getString(R.string.condition_tree_text_help))
                 sheet.secondaryButton(R.string.cancel) {
                     sheet.dialog.dismiss()
@@ -179,6 +244,19 @@ object ConditionTreeUi {
                         sheet.dialog.dismiss()
                         onSave(parsed.node)
                     }
+                }
+                sheet.binding.autoPrimary.isEnabled = false
+                val initial = ConditionText.parse(textDraft, groups, allowEmpty)
+                if (initial.node == null) {
+                    status.text = context.getString(
+                        R.string.condition_tree_invalid,
+                        initial.error ?: context.getString(R.string.condition_tree_parse_failed)
+                    )
+                    status.setTextColor(AutomationUi.warnColor(context))
+                } else {
+                    status.text = context.getString(R.string.condition_tree_valid)
+                    status.setTextColor(AutomationUi.okColor(context))
+                    sheet.binding.autoPrimary.isEnabled = true
                 }
                 sheet.refit()
                 return

@@ -2530,5 +2530,14 @@
         <item quantity="one">%d child</item>
         <item quantity="other">%d children</item>
     </plurals>
-    <string name="condition_tree_text_help">AND binds tighter than OR; parentheses group; NOT negates the next condition or group. Quote device names, MACs, calendar keywords and group names. Tokens: wired, bluetooth, media, charging cable|wireless|fast|slow|any|full|not, uncharged, calendar &quot;x&quot;, time &lt;days&gt; &lt;range&gt; (e.g. time weekend all-day or time mon-fri 09:00-17:00), usage &gt;= N, device &quot;Car&quot; or device mac &quot;AA:BB&quot; name &quot;Car&quot;, group &quot;Car mode&quot;. Optional leaf delays: [entry=2s exit=5s].</string>
+    <string name="condition_tree_text_hint">e.g. (device &quot;Car&quot; OR bluetooth) AND NOT charging wireless</string>
+    <string name="condition_tree_text_help">AND / OR / NOT and parentheses. Quote names and keywords. Tap an example above to fill the editor, then edit it; the status under the box validates as you type.</string>
+    <string name="condition_tree_valid">Valid expression</string>
+    <string name="condition_tree_invalid">Not valid: %1$s</string>
+    <string name="condition_tree_examples_section">Examples (tap to use)</string>
+    <string name="condition_example_charging_title">Charging, except wireless</string>
+    <string name="condition_example_car_title">Car audio with no wireless charging</string>
+    <string name="condition_example_calendar_title">Weekday work time plus calendar keyword</string>
+    <string name="condition_example_delays_title">Charging with entry and exit delays</string>
+    <string name="condition_example_group_title">Use a saved condition group</string>
 </resources>
