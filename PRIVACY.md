@@ -54,6 +54,12 @@ Only when you do it yourself:
   transition-pack sharing hand a file or text to the app you choose. The crash
   log holds the error, the app version and the device model, and is sent only
   if you share it.
+- **Copy prompt for an AI.** The prompt copy actions for transitions and
+  condition expressions place text on your clipboard; the condition prompt
+  includes the grammar, your available saved condition group names and your
+  current condition expression. Supernova++ sends nothing itself. If you paste
+  the prompt into ChatGPT, Claude, Gemini or another external chat service,
+  that service's privacy policy applies to what you paste.
 - **Report an issue** opens a new GitHub issue in your browser with the app
   version, Android version and device model filled in. You can edit or
   remove these before posting.

@@ -2438,7 +2438,8 @@
     <string name="condition_tree_leaf_edit">Edit condition</string>
     <string name="condition_leaf_edit">Edit condition</string>
     <string name="condition_leaf_delays">Edit delays</string>
-    <string name="condition_tree_wrap_not">Wrap in NOT</string>
+    <string name="condition_tree_exclude">Exclude with NOT</string>
+    <string name="condition_tree_include_again">Stop excluding (remove NOT)</string>
     <string name="condition_tree_remove_not">Remove NOT (keep child)</string>
     <string name="condition_tree_remove_group">Remove from group</string>
     <string name="condition_tree_change_to_any">Change to match any (OR)</string>
@@ -2452,7 +2453,15 @@
     <string name="condition_tree_detach_group">Detach to inline copy</string>
     <string name="condition_tree_edit_group">Edit group</string>
     <string name="condition_tree_edit_conditions">Edit conditions</string>
-    <string name="condition_tree_help">Tap a row to edit it. A group can be changed between match all (AND) and match any (OR), nested, wrapped in NOT, or replaced by a saved group.</string>
+    <string name="condition_tree_help">Tap a row to edit it. A group can be changed between match all (AND) and match any (OR), nested, wrapped in NOT, or replaced by a saved group. Use Edit as text for typing or a copyable AI prompt.</string>
+    <string name="condition_tree_help_basic">Tap a condition to edit it, add delays or exclude it with NOT. Tap a group to change between match all (AND) and match any (OR). Switch to Advanced for nested groups, text editing and an AI prompt.</string>
+    <string name="condition_tree_mode_basic">Basic editor</string>
+    <string name="condition_tree_mode_basic_subtitle">Flat list with AND / OR, NOT, delays and saved groups. Tap for nested groups, text editing and AI prompt.</string>
+    <string name="condition_tree_mode_advanced">Advanced editor</string>
+    <string name="condition_tree_mode_advanced_subtitle">Nested groups, wrap / move controls, text editing and AI prompt. Tap for the simpler basic editor.</string>
+    <string name="condition_tree_prompt_title">Copy prompt for an AI</string>
+    <string name="condition_tree_prompt_subtitle">Copy into ChatGPT, Claude, DeepSeek, Gemini or another chat model, then paste the expression it returns into the box above.</string>
+    <string name="condition_tree_prompt_copied">Prompt copied — paste the returned expression above</string>
     <string name="condition_tree_needs_condition">Add at least one condition before saving</string>
     <string name="condition_tree_empty_group_toast">Each group needs at least one condition</string>
     <string name="condition_tree_missing_group_toast">That saved group no longer exists</string>
@@ -2531,7 +2540,7 @@
         <item quantity="other">%d children</item>
     </plurals>
     <string name="condition_tree_text_hint">e.g. (device &quot;Car&quot; OR bluetooth) AND NOT charging wireless</string>
-    <string name="condition_tree_text_help">AND / OR / NOT and parentheses. Quote names and keywords. Tap an example above to fill the editor, then edit it; the status under the box validates as you type.</string>
+    <string name="condition_tree_text_help">AND / OR / NOT and parentheses. Quote names and keywords. Copy the AI prompt or tap an example above, then edit; the status under the box validates as you type.</string>
     <string name="condition_tree_valid">Valid expression</string>
     <string name="condition_tree_invalid">Not valid: %1$s</string>
     <string name="condition_tree_examples_section">Examples (tap to use)</string>

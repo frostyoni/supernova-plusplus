@@ -1,10 +1,12 @@
 @file:Suppress(
-    "LongMethod", "MagicNumber", "MaxLineLength", "ReturnCount",
+    "LongMethod", "MagicNumber", "MaxLineLength", "ReturnCount", "LargeClass",
     "CyclomaticComplexMethod", "TooManyFunctions", "NestedBlockDepth", "LongParameterList"
 )
 
 package com.supernova.launcher.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Typeface
 import android.text.InputType
@@ -21,6 +23,7 @@ import com.supernova.launcher.automation.AutomationStore
 import com.supernova.launcher.data.ConditionGroup
 import com.supernova.launcher.data.ConditionNode
 import com.supernova.launcher.data.ConditionNodeKind
+import com.supernova.launcher.data.ConditionPrompt
 import com.supernova.launcher.data.ConditionText
 import com.supernova.launcher.data.ConditionTrees
 import com.supernova.launcher.ui.dp
@@ -90,8 +93,27 @@ object ConditionTreeUi {
     ) {
         var root = initial
         var textMode = false
+        var advanced = ConditionTrees.needsAdvancedEditor(initial)
         var textDraft = ConditionText.format(initial, groups)
         val sheet = AutomationUi.sheetText(context, title)
+
+        fun parseDraft(draft: String): ConditionText.ParseResult {
+            val parsed = ConditionText.parse(draft, groups, allowEmpty)
+            val node = parsed.node ?: return parsed
+            if (!allowEmpty && !ConditionTrees.hasAnyCondition(node, groups)) {
+                return ConditionText.ParseResult(
+                    null,
+                    context.getString(R.string.condition_tree_needs_condition)
+                )
+            }
+            if (hasInvalidEmptyGroup(node, root = true, allowEmpty = allowEmpty)) {
+                return ConditionText.ParseResult(
+                    null,
+                    context.getString(R.string.condition_tree_empty_group_toast)
+                )
+            }
+            return parsed
+        }
 
         fun render() {
             sheet.clear()
@@ -106,7 +128,7 @@ object ConditionTreeUi {
                     textMode = true
                     render()
                 } else {
-                    val parsed = ConditionText.parse(textDraft, groups, allowEmpty)
+                    val parsed = parseDraft(textDraft)
                     if (parsed.node == null) {
                         Toast.makeText(
                             context,
@@ -120,20 +142,43 @@ object ConditionTreeUi {
                     }
                 }
             }
-            sheet.row(
-                title = context.getString(
-                    if (textMode) R.string.condition_tree_visual_editor
-                    else R.string.condition_tree_text_editor
-                ),
-                subtitle = context.getString(
-                    if (textMode) R.string.condition_tree_visual_editor_subtitle
-                    else R.string.condition_tree_text_editor_subtitle
-                ),
-                icon = R.drawable.ic_menu_edit,
-                iconColor = AutomationUi.mutedColor(context),
-                end = null,
-                onClick = { switchMode() }
-            )
+            if (textMode) {
+                sheet.row(
+                    title = context.getString(R.string.condition_tree_visual_editor),
+                    subtitle = context.getString(R.string.condition_tree_visual_editor_subtitle),
+                    icon = R.drawable.ic_menu_edit,
+                    iconColor = AutomationUi.mutedColor(context),
+                    end = null,
+                    onClick = { switchMode() }
+                )
+            } else {
+                sheet.row(
+                    title = context.getString(
+                        if (advanced) R.string.condition_tree_mode_advanced
+                        else R.string.condition_tree_mode_basic
+                    ),
+                    subtitle = context.getString(
+                        if (advanced) R.string.condition_tree_mode_advanced_subtitle
+                        else R.string.condition_tree_mode_basic_subtitle
+                    ),
+                    icon = R.drawable.ic_settings_contexts,
+                    iconColor = AutomationUi.mutedColor(context),
+                    onClick = {
+                        advanced = !advanced
+                        render()
+                    }
+                )
+                if (advanced) {
+                    sheet.row(
+                        title = context.getString(R.string.condition_tree_text_editor),
+                        subtitle = context.getString(R.string.condition_tree_text_editor_subtitle),
+                        icon = R.drawable.ic_menu_edit,
+                        iconColor = AutomationUi.mutedColor(context),
+                        end = null,
+                        onClick = { switchMode() }
+                    )
+                }
+            }
             if (textMode) {
                 val status = TextView(context).apply {
                     setTextSize(13f)
@@ -175,7 +220,7 @@ object ConditionTreeUi {
                 sheet.addView(wrapper)
                 input.doAfterTextChanged { editable ->
                     textDraft = editable?.toString().orEmpty()
-                    val parsed = ConditionText.parse(textDraft, groups, allowEmpty)
+                    val parsed = parseDraft(textDraft)
                     if (parsed.node == null) {
                         status.text = context.getString(
                             R.string.condition_tree_invalid,
@@ -189,6 +234,28 @@ object ConditionTreeUi {
                         sheet.binding.autoPrimary.isEnabled = true
                     }
                 }
+                sheet.row(
+                    title = context.getString(R.string.condition_tree_prompt_title),
+                    subtitle = context.getString(R.string.condition_tree_prompt_subtitle),
+                    icon = R.drawable.glyph_copy,
+                    iconColor = AutomationUi.mutedColor(context),
+                    end = null,
+                    onClick = {
+                        val current = parseDraft(textDraft).node ?: root
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(
+                            ClipData.newPlainText(
+                                context.getString(R.string.condition_tree_prompt_title),
+                                ConditionPrompt.build(current, groups, allowEmpty)
+                            )
+                        )
+                        Toast.makeText(
+                            context,
+                            R.string.condition_tree_prompt_copied,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
                 sheet.section(R.string.condition_tree_examples_section)
                 val examples = buildList {
                     add(
@@ -233,7 +300,7 @@ object ConditionTreeUi {
                     onCancel()
                 }
                 sheet.primaryButton(R.string.save) {
-                    val parsed = ConditionText.parse(textDraft, groups, allowEmpty)
+                    val parsed = parseDraft(textDraft)
                     if (parsed.node == null) {
                         Toast.makeText(
                             context,
@@ -246,7 +313,7 @@ object ConditionTreeUi {
                     }
                 }
                 sheet.binding.autoPrimary.isEnabled = false
-                val initial = ConditionText.parse(textDraft, groups, allowEmpty)
+                val initial = parseDraft(textDraft)
                 if (initial.node == null) {
                     status.text = context.getString(
                         R.string.condition_tree_invalid,
@@ -337,24 +404,33 @@ object ConditionTreeUi {
                         render()
                     }
                 }
-                options += context.getString(R.string.condition_tree_wrap_not) to {
-                    root = replaceAt(path, ConditionTrees.not(node))
-                    render()
-                }
-                options += context.getString(R.string.condition_tree_wrap_and) to {
-                    wrapInGroup(path, node, ConditionNodeKind.AND)
-                }
-                options += context.getString(R.string.condition_tree_wrap_or) to {
-                    wrapInGroup(path, node, ConditionNodeKind.OR)
-                }
-                if (canMoveSibling(root, path)) {
-                    options += context.getString(R.string.contextual_dock_move_up) to {
-                        root = moveSibling(root, path, -1)
+                if (isOnlyChildOfNot(root, path)) {
+                    options += context.getString(R.string.condition_tree_include_again) to {
+                        root = replaceAt(path.dropLast(1), node)
                         render()
                     }
-                    options += context.getString(R.string.contextual_dock_move_down) to {
-                        root = moveSibling(root, path, 1)
+                } else {
+                    options += context.getString(R.string.condition_tree_exclude) to {
+                        root = replaceAt(path, ConditionTrees.not(node))
                         render()
+                    }
+                }
+                if (advanced) {
+                    options += context.getString(R.string.condition_tree_wrap_and) to {
+                        wrapInGroup(path, node, ConditionNodeKind.AND)
+                    }
+                    options += context.getString(R.string.condition_tree_wrap_or) to {
+                        wrapInGroup(path, node, ConditionNodeKind.OR)
+                    }
+                    if (canMoveSibling(root, path)) {
+                        options += context.getString(R.string.contextual_dock_move_up) to {
+                            root = moveSibling(root, path, -1)
+                            render()
+                        }
+                        options += context.getString(R.string.contextual_dock_move_down) to {
+                            root = moveSibling(root, path, 1)
+                            render()
+                        }
                     }
                 }
                 options += context.getString(R.string.contextual_dock_remove_condition) to {
@@ -424,22 +500,20 @@ object ConditionTreeUi {
                 val entries = mutableListOf<Pair<String, () -> Unit>>()
                 when (node.kind) {
                     ConditionNodeKind.GROUP -> {
-                        entries += context.getString(R.string.condition_tree_detach_group) to {
-                            val group = groups.firstOrNull { it.id == node.groupId }
-                            if (group == null) {
-                                Toast.makeText(
-                                    context,
-                                    R.string.condition_tree_missing_group_toast,
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                root = replaceAt(path, group.root.copy(id = node.id))
-                                render()
+                        if (advanced) {
+                            entries += context.getString(R.string.condition_tree_detach_group) to {
+                                val group = groups.firstOrNull { it.id == node.groupId }
+                                if (group == null) {
+                                    Toast.makeText(
+                                        context,
+                                        R.string.condition_tree_missing_group_toast,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    root = replaceAt(path, group.root.copy(id = node.id))
+                                    render()
+                                }
                             }
-                        }
-                        entries += context.getString(R.string.condition_tree_wrap_not) to {
-                            root = replaceAt(path, ConditionTrees.not(node))
-                            render()
                         }
                     }
                     ConditionNodeKind.NOT -> {
@@ -462,47 +536,51 @@ object ConditionTreeUi {
                         entries += context.getString(R.string.condition_tree_add_condition) to {
                             addLeaf(path, node)
                         }
-                        entries += context.getString(R.string.condition_tree_add_nested_all) to {
-                            addGroup(path, node, ConditionNodeKind.AND)
-                        }
-                        entries += context.getString(R.string.condition_tree_add_nested_any) to {
-                            addGroup(path, node, ConditionNodeKind.OR)
+                        if (advanced) {
+                            entries += context.getString(R.string.condition_tree_add_nested_all) to {
+                                addGroup(path, node, ConditionNodeKind.AND)
+                            }
+                            entries += context.getString(R.string.condition_tree_add_nested_any) to {
+                                addGroup(path, node, ConditionNodeKind.OR)
+                            }
                         }
                         if (groups.isNotEmpty()) {
                             entries += context.getString(R.string.condition_tree_add_saved_group) to {
                                 pickSavedGroup(path, node)
                             }
                         }
-                        entries += context.getString(R.string.condition_tree_wrap_not) to {
+                    }
+                    ConditionNodeKind.LEAF -> Unit
+                }
+                if (node.kind != ConditionNodeKind.NOT) {
+                    if (isOnlyChildOfNot(root, path)) {
+                        entries += context.getString(R.string.condition_tree_include_again) to {
+                            root = replaceAt(path.dropLast(1), node)
+                            render()
+                        }
+                    } else {
+                        entries += context.getString(R.string.condition_tree_exclude) to {
                             root = replaceAt(path, ConditionTrees.not(node))
                             render()
                         }
                     }
-                    ConditionNodeKind.LEAF -> Unit
                 }
-                if (node.kind != ConditionNodeKind.AND && node.kind != ConditionNodeKind.OR) {
+                if (advanced) {
                     entries += context.getString(R.string.condition_tree_wrap_and) to {
                         wrapInGroup(path, node, ConditionNodeKind.AND)
                     }
                     entries += context.getString(R.string.condition_tree_wrap_or) to {
                         wrapInGroup(path, node, ConditionNodeKind.OR)
                     }
-                } else {
-                    entries += context.getString(R.string.condition_tree_wrap_and) to {
-                        wrapInGroup(path, node, ConditionNodeKind.AND)
-                    }
-                    entries += context.getString(R.string.condition_tree_wrap_or) to {
-                        wrapInGroup(path, node, ConditionNodeKind.OR)
-                    }
-                }
-                if (canMoveSibling(root, path)) {
-                    entries += context.getString(R.string.contextual_dock_move_up) to {
-                        root = moveSibling(root, path, -1)
-                        render()
-                    }
-                    entries += context.getString(R.string.contextual_dock_move_down) to {
-                        root = moveSibling(root, path, 1)
-                        render()
+                    if (canMoveSibling(root, path)) {
+                        entries += context.getString(R.string.contextual_dock_move_up) to {
+                            root = moveSibling(root, path, -1)
+                            render()
+                        }
+                        entries += context.getString(R.string.contextual_dock_move_down) to {
+                            root = moveSibling(root, path, 1)
+                            render()
+                        }
                     }
                 }
                 if (path.isNotEmpty()) {
@@ -597,7 +675,20 @@ object ConditionTreeUi {
             sheet.addRowButton(context.getString(R.string.condition_tree_add_condition)) {
                 addLeaf(emptyList(), root)
             }
-            sheet.note(context.getString(R.string.condition_tree_help))
+            if (groups.isNotEmpty()) {
+                sheet.addRowButton(
+                    title = context.getString(R.string.condition_tree_add_saved_group),
+                    icon = R.drawable.ic_settings_contexts
+                ) {
+                    pickSavedGroup(emptyList(), root)
+                }
+            }
+            sheet.note(
+                context.getString(
+                    if (advanced) R.string.condition_tree_help
+                    else R.string.condition_tree_help_basic
+                )
+            )
             sheet.secondaryButton(R.string.cancel) {
                 sheet.dialog.dismiss()
                 onCancel()
@@ -631,6 +722,15 @@ object ConditionTreeUi {
         }
         return (parent.kind == ConditionNodeKind.AND || parent.kind == ConditionNodeKind.OR) &&
             parent.children.size > 1
+    }
+
+    private fun isOnlyChildOfNot(root: ConditionNode, path: List<Int>): Boolean {
+        if (path.isEmpty()) return false
+        var parent = root
+        path.dropLast(1).forEach { index ->
+            parent = parent.children.getOrNull(index) ?: return false
+        }
+        return parent.kind == ConditionNodeKind.NOT && parent.children.size == 1
     }
 
     private fun moveSibling(root: ConditionNode, path: List<Int>, delta: Int): ConditionNode {

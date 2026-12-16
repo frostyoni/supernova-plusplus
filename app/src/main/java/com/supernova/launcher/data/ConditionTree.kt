@@ -116,6 +116,25 @@ object ConditionTrees {
     fun hasAnyCondition(node: ConditionNode, groups: List<ConditionGroup> = emptyList()): Boolean =
         collectConditions(node, groups).isNotEmpty() || containsGroupRef(node)
 
+    // The basic editor handles flat AND/OR lists with leaves, NOT-wrapped
+    // leaves or saved groups. Anything nested opens in the advanced tree.
+    fun needsAdvancedEditor(node: ConditionNode): Boolean {
+        fun simpleChild(child: ConditionNode): Boolean = when (child.kind) {
+            ConditionNodeKind.LEAF, ConditionNodeKind.GROUP -> true
+            ConditionNodeKind.NOT -> child.children.all {
+                it.kind == ConditionNodeKind.LEAF || it.kind == ConditionNodeKind.GROUP
+            }
+            ConditionNodeKind.AND, ConditionNodeKind.OR -> false
+        }
+        return when (node.kind) {
+            ConditionNodeKind.LEAF, ConditionNodeKind.GROUP -> false
+            ConditionNodeKind.NOT -> node.children.any {
+                it.kind != ConditionNodeKind.LEAF && it.kind != ConditionNodeKind.GROUP
+            }
+            ConditionNodeKind.AND, ConditionNodeKind.OR -> node.children.any { !simpleChild(it) }
+        }
+    }
+
     // Deepest chain of references inside a group's own tree (1 = only leaves).
     fun groupDepth(
         groupId: String,

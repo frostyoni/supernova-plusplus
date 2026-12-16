@@ -7,7 +7,7 @@
 <li>Scenes save your home setup and apply manually, by schedule or from conditions; optional priorities, extra activation/deactivation conditions, expiry, minimum hold and activate/deactivate macros</li>
 <li>Contexts switch dock pages or widget stacks: Bluetooth device by name or MAC, wired headphones, media playing, charging states, calendar keyword, time window or hourly launcher usage</li>
 <li>Manual scene apply pauses automatic scenes until Resume automatic; an implicit baseline is restored when automation ends</li>
-<li>Nested AND/OR/NOT condition trees with a visual tree editor and a parseable text editor (parentheses, AND/OR/NOT, delays), plus reusable named condition groups (live references, duplicate or detach to make variants)</li>
+<li>Nested AND/OR/NOT condition trees with a Basic/Advanced visual editor, parseable text editor (parentheses, AND/OR/NOT, delays, live validation), copyable AI prompt and reusable named condition groups (live references, duplicate or detach to make variants)</li>
 <li>Guided setup for scenes, dock contexts and !shortcuts; condition entry/exit delays; best-effort background wakeups with no permanent foreground service</li>
 </ul>
 

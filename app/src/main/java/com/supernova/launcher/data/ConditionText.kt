@@ -1,4 +1,7 @@
-@file:Suppress("MaxLineLength", "MagicNumber", "ReturnCount", "CyclomaticComplexMethod", "TooManyFunctions", "LongMethod")
+@file:Suppress(
+    "MaxLineLength", "MagicNumber", "ReturnCount", "CyclomaticComplexMethod",
+    "TooManyFunctions", "LongMethod", "NestedBlockDepth", "ComplexCondition"
+)
 
 package com.supernova.launcher.data
 

@@ -1,0 +1,6 @@
+Condition editor polish.
+
+- Basic editor by default for flat rules: AND / OR, NOT, delays and saved groups stay available everywhere
+- Advanced editor adds nested groups, wrap/move controls, text editing and a copyable AI prompt
+- Copy prompt for an AI includes the grammar, exact saved groups and current expression; paste the reply into the validated editor
+- Text validation now blocks empty required rules and empty groups before saving
