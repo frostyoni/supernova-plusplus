@@ -1,4 +1,4 @@
-@file:Suppress("LongMethod", "MagicNumber", "MaxLineLength", "CyclomaticComplexMethod")
+@file:Suppress("LongMethod", "MagicNumber", "MaxLineLength", "CyclomaticComplexMethod", "ComplexCondition")
 
 package com.supernova.launcher.ui.settings
 
@@ -9,10 +9,12 @@ import com.supernova.launcher.automation.BASELINE_KEY
 import com.supernova.launcher.automation.ConditionResult
 import com.supernova.launcher.automation.ContextDecision
 import com.supernova.launcher.automation.ContextStatus
+import com.supernova.launcher.automation.EvaluatedCondition
 import com.supernova.launcher.automation.SceneDecision
 import com.supernova.launcher.automation.SceneInactiveReason
 import com.supernova.launcher.automation.SceneStatus
 import com.supernova.launcher.automation.SuppressionReason
+import com.supernova.launcher.data.ConditionNodeKind
 import com.supernova.launcher.ui.LauncherViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -177,7 +179,8 @@ object AutomationDiagnostics {
                 winner?.name?.ifBlank { winner.ruleId.take(8) } ?: by
             )
         }
-        status.conditions.forEach { cond -> lines += conditionLine(context, cond) }
+        status.conditionTree?.let { lines += treeLines(context, it, root = true) }
+            ?: status.conditions.forEach { cond -> lines += conditionLine(context, cond) }
         sheet.row(
             title = status.name.ifBlank { status.ruleId.take(8) },
             subtitle = lines.joinToString("\n"),
@@ -224,17 +227,33 @@ object AutomationDiagnostics {
             }
             lines += context.getString(R.string.automation_suppressed_by_reason, by, reason)
         }
-        status.activation.forEach { cond -> lines += conditionLine(context, cond) }
+        val activationTree = status.activationTree
+        if (status.activation.isNotEmpty() || (activationTree != null && activationTree.kind != ConditionNodeKind.AND) ||
+            (activationTree?.children?.isNotEmpty() == true)
+        ) {
+            if (activationTree != null) {
+                lines += treeLines(context, activationTree, root = true)
+            } else {
+                status.activation.forEach { cond -> lines += conditionLine(context, cond) }
+            }
+        }
         if (status.scheduled) {
             lines += context.getString(
                 if (status.scheduledFired) R.string.automation_schedule_fired
                 else R.string.automation_schedule_pending
             )
         }
-        if (status.deactivation.isNotEmpty()) {
+        val deactivationTree = status.deactivationTree
+        if (status.deactivation.isNotEmpty() || deactivationTree?.children?.isNotEmpty() == true) {
             lines += context.getString(R.string.automation_exit_conditions)
-            status.deactivation.forEach { cond ->
-                lines += "  " + conditionLine(context, cond)
+            if (deactivationTree != null) {
+                deactivationTree.children.forEach { child ->
+                    lines += treeLines(context, child, root = true).map { "  $it" }
+                }
+            } else {
+                status.deactivation.forEach { cond ->
+                    lines += "  " + conditionLine(context, cond)
+                }
             }
         }
         status.expiredAtMs?.let { expires ->
@@ -244,6 +263,57 @@ object AutomationDiagnostics {
             )
         }
         return lines.joinToString("\n")
+    }
+
+    private fun treeLines(
+        context: Context,
+        eval: EvaluatedCondition,
+        root: Boolean,
+        indent: String = ""
+    ): List<String> = when (eval.kind) {
+        ConditionNodeKind.LEAF -> listOf(
+            indent + (eval.leaf?.let { conditionLine(context, it) }
+                ?: context.getString(R.string.automation_tree_empty_leaf))
+        )
+        ConditionNodeKind.NOT -> {
+            val lines = mutableListOf(indent + context.getString(R.string.automation_tree_not))
+            eval.children.forEach { lines += treeLines(context, it, root = false, indent = "$indent  ") }
+            lines
+        }
+        ConditionNodeKind.AND, ConditionNodeKind.OR -> {
+            val allLeaves = eval.children.all { it.kind == ConditionNodeKind.LEAF }
+            val showHeader = !(root && eval.kind == ConditionNodeKind.AND && allLeaves)
+            val lines = mutableListOf<String>()
+            if (showHeader) {
+                lines += indent + context.getString(
+                    if (eval.kind == ConditionNodeKind.AND) R.string.automation_tree_and
+                    else R.string.automation_tree_or
+                )
+            }
+            val childIndent = if (showHeader) "$indent  " else indent
+            eval.children.forEach { child ->
+                lines += treeLines(context, child, root = false, indent = childIndent)
+            }
+            lines
+        }
+        ConditionNodeKind.GROUP -> {
+            val idLabel = eval.groupId.orEmpty().take(8)
+            val name = eval.groupName?.ifBlank { idLabel }
+                ?: context.getString(R.string.automation_tree_missing_group, idLabel)
+            val status = when {
+                eval.missingGroup -> context.getString(R.string.automation_tree_group_missing)
+                eval.truncated -> context.getString(R.string.automation_tree_group_truncated)
+                eval.stable -> context.getString(R.string.automation_check)
+                else -> context.getString(R.string.automation_cross)
+            }
+            val lines = mutableListOf("$indent$name ($status)")
+            if (!eval.missingGroup && !eval.truncated) {
+                eval.children.forEach { child ->
+                    lines += treeLines(context, child, root = true, indent = "$indent  ")
+                }
+            }
+            lines
+        }
     }
 
     private fun conditionLine(context: Context, cond: ConditionResult): String {

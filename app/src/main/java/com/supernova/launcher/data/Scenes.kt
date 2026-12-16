@@ -41,8 +41,12 @@ data class Scene(
     // deactivation conditions (any match ends it), expiry / minimum hold in
     // minutes, and optional macros run on activation/deactivation.
     val priority: Int = 0,
+    // Flat lists stay for compatibility and simple edits; the optional trees
+    // hold grouped AND/OR/NOT logic when the user builds one.
     val conditions: List<ContextCondition> = emptyList(),
     val deactivateOn: List<ContextCondition> = emptyList(),
+    val activationTree: ConditionNode? = null,
+    val deactivationTree: ConditionNode? = null,
     val expiresAfterMinutes: Int? = null,
     val minDurationMinutes: Int? = null,
     val activateMacroId: String? = null,

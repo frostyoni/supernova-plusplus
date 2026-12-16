@@ -5,6 +5,8 @@ package com.supernova.launcher.automation
 import com.supernova.launcher.data.AudioOutput
 import com.supernova.launcher.data.ChargerFacts
 import com.supernova.launcher.data.ChargingCondition
+import com.supernova.launcher.data.ConditionGroup
+import com.supernova.launcher.data.ConditionTrees
 import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextRule
 import com.supernova.launcher.data.ContextTrigger
@@ -499,6 +501,88 @@ class AutomationEngineTest {
         assertFalse(result.decision.manualOverride)
         assertNull(result.decision.manualBaselineSceneId)
         assertFalse(result.state.manualOverride)
+    }
+
+    @Test
+    fun groupedConditionsSupportNestedAndOrNotAndReusableGroups() {
+        val car = ContextCondition(ContextTrigger.AUDIO_DEVICE, deviceName = "Car")
+        val auto = ContextCondition(ContextTrigger.AUDIO_DEVICE, deviceName = "Android Auto")
+        val weekend = ContextCondition(
+            ContextTrigger.TIME_WINDOW, days = setOf(6, 7), fromMinute = 0, toMinute = 0
+        )
+        val wireless = ContextCondition(ContextTrigger.CHARGING_WIRELESS)
+        val group = ConditionGroup(
+            id = "car-audio",
+            name = "Car audio",
+            root = ConditionTrees.anyOf(
+                listOf(ConditionTrees.leaf(car), ConditionTrees.leaf(auto))
+            )
+        )
+        val root = ConditionTrees.allOf(
+            listOf(
+                ConditionTrees.ref(group.id),
+                ConditionTrees.anyOf(
+                    listOf(
+                        ConditionTrees.leaf(ContextCondition(ContextTrigger.TIME_WINDOW, fromMinute = 0, toMinute = 0)),
+                        ConditionTrees.leaf(weekend)
+                    )
+                ),
+                ConditionTrees.not(ConditionTrees.leaf(wireless))
+            )
+        )
+        val scene = Scene(
+            id = "car-mode",
+            name = "Car mode",
+            priority = 10,
+            conditions = ConditionTrees.collectConditions(root),
+            activationTree = root
+        )
+        val rule = SceneRule.fromScene(scene, 0)
+        val carFacts = facts(nowMs = 1_000, outputs = listOf(AudioOutput(OutputKind.BLUETOOTH, "AA:01", "Car")), charger = ChargerFacts(false, 25f), charging = ChargingCondition.CHARGING)
+        val active = AutomationEngine.evaluateScenes(listOf(rule), carFacts, groups = listOf(group))
+        assertEquals("car-mode", active.decision.effectiveKey)
+        assertNotNull(active.decision.scenes.first().activationTree)
+        val autoFacts = facts(nowMs = 2_000, outputs = listOf(AudioOutput(OutputKind.BLUETOOTH, "AA:02", "Android Auto")), charger = ChargerFacts(false, 25f), charging = ChargingCondition.CHARGING)
+        assertEquals("car-mode", AutomationEngine.evaluateScenes(listOf(rule), autoFacts, groups = listOf(group), previous = active.state).decision.effectiveKey)
+        // Wireless charging makes NOT(wireless) false, so the rule stops matching.
+        val wirelessFacts = facts(nowMs = 3_000, outputs = listOf(AudioOutput(OutputKind.BLUETOOTH, "AA:02", "Android Auto")), charger = ChargerFacts(true, 10f), charging = ChargingCondition.CHARGING)
+        val inactive = AutomationEngine.evaluateScenes(listOf(rule), wirelessFacts, groups = listOf(group), previous = active.state)
+        assertTrue(inactive.decision.effectiveKey != "car-mode")
+        // Missing group references never match silently.
+        val missing = AutomationEngine.evaluateScenes(listOf(rule), carFacts, groups = emptyList())
+        assertEquals(BASELINE_KEY, missing.decision.effectiveKey)
+        assertTrue(missing.decision.scenes.first().activationTree!!.children.any { it.missingGroup || it.children.any { c -> c.missingGroup } })
+    }
+
+    @Test
+    fun groupedContextTreeEvaluatesAndNotIgnoresCycles() {
+        val group = ConditionGroup(
+            id = "weekend",
+            name = "Weekend",
+            root = ConditionTrees.anyOf(
+                listOf(
+                    ConditionTrees.leaf(ContextCondition(ContextTrigger.TIME_WINDOW, days = setOf(6), fromMinute = 0, toMinute = 0)),
+                    ConditionTrees.leaf(ContextCondition(ContextTrigger.TIME_WINDOW, days = setOf(7), fromMinute = 0, toMinute = 0))
+                )
+            )
+        )
+        val rule = ContextRule(
+            id = "weekend-rule",
+            page = 1,
+            trigger = ContextTrigger.WIRED_HEADPHONES,
+            name = "Weekend",
+            conditionTree = ConditionTrees.allOf(
+                listOf(
+                    ConditionTrees.ref("weekend"),
+                    ConditionTrees.not(ConditionTrees.leaf(ContextCondition(ContextTrigger.CHARGING_ANY)))
+                )
+            )
+        )
+        val sat = facts(nowMs = 1_000, day = 6, charging = ChargingCondition.NOT_CHARGING)
+        val active = AutomationEngine.evaluateContexts(listOf(rule), sat, groups = listOf(group))
+        assertEquals("weekend-rule", active.decision.activeRuleId)
+        val weekday = facts(nowMs = 2_000, day = 3, charging = ChargingCondition.NOT_CHARGING)
+        assertNull(AutomationEngine.evaluateContexts(listOf(rule), weekday, groups = listOf(group)).decision.activeRuleId)
     }
 
     @Test

@@ -15,6 +15,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.core.widget.doAfterTextChanged
 import com.supernova.launcher.R
+import com.supernova.launcher.automation.AutomationMacros
 import com.supernova.launcher.data.LaunchableApp
 import com.supernova.launcher.databinding.ActivityLauncherBinding
 import com.supernova.launcher.databinding.ViewSearchOverlayBinding
@@ -80,7 +81,9 @@ class SearchController(
     private val privateSpaceIcon: () -> android.graphics.drawable.Drawable? = { null },
     // !p / !page: null opens the Pages sheet; a 0-based page jumps there.
     private val onBangPage: (Int?) -> Unit = {},
-    // !w / !widget: true when a single home widget was found and opened.
+    // !w / !widget: matching home widgets as (itemId, label), and landing on
+    // one by id. The query is no longer fired while the name is being typed.
+    private val bangWidgetMatches: (String) -> List<Pair<String, String>> = { emptyList() },
     private val onBangWidget: (String) -> Boolean = { false },
     // A user-defined bang macro query: true when one matched (and dismissed
     // the surface), so the text is not treated as a normal search.
@@ -503,66 +506,41 @@ class SearchController(
 
     private fun onQueryChanged(surface: Surface, query: String) {
         val context = binding.root.context
-        if (viewModel.state.value.prefs.searchBangs &&
-            com.supernova.launcher.automation.AutomationMacros.match(context, query) != null
-        ) {
-            surface.dismiss()
-            onRunMacro(query)
-            return
+        if (viewModel.state.value.prefs.searchBangs) {
+            val macro = AutomationMacros.match(context, query)
+            if (macro != null) {
+                val required = AutomationMacros.requiredArguments(macro)
+                if (required > 0) {
+                    showMacroCommand(surface, context, macro, query)
+                } else {
+                    surface.dismiss()
+                    onRunMacro(query)
+                }
+                return
+            }
         }
         val parsed = LocalBang.parse(query, viewModel.state.value.prefs.searchBangs)
         val effective = parsed?.query ?: query
-        if (parsed != null && parsed.bang in setOf(LocalBang.SETTINGS, LocalBang.SCENES)) {
+        if (parsed?.bang == LocalBang.SCENES) {
             surface.dismiss()
             val intent = Intent(context, com.supernova.launcher.SettingsActivity::class.java)
-            if (parsed.bang == LocalBang.SCENES) {
-                intent.putExtra(
+                .putExtra(
                     com.supernova.launcher.SettingsActivity.EXTRA_SECTION_TITLE_RES,
                     R.string.settings_section_scenes
                 )
-            } else {
-                val settingsQuery = parsed.query.trim()
-                if (settingsQuery.isNotEmpty()) {
-                    intent.putExtra(
-                        com.supernova.launcher.SettingsActivity.EXTRA_SEARCH_QUERY,
-                        settingsQuery
-                    )
-                }
-            }
             runLogged("open bang destination") { context.startActivity(intent) }
             return
         }
+        if (parsed?.bang == LocalBang.SETTINGS) {
+            showSettingsCommand(surface, context, parsed.query)
+            return
+        }
         if (parsed?.bang == LocalBang.PAGE) {
-            surface.dismiss()
-            val raw = parsed.query.trim()
-            if (raw.isEmpty()) {
-                onBangPage(null)
-                return
-            }
-            val wanted = raw.toIntOrNull()
-            val pages = viewModel.state.value.model.pageCount.coerceAtLeast(1)
-            if (wanted == null || wanted < 1) {
-                Toast.makeText(context, R.string.bang_page_invalid, Toast.LENGTH_SHORT).show()
-                onBangPage(null)
-                return
-            }
-            val page = (wanted - 1).coerceIn(0, pages - 1)
-            if (wanted > pages) {
-                Toast.makeText(
-                    context, context.getString(R.string.bang_page_clamped, pages, pages), Toast.LENGTH_SHORT
-                ).show()
-            }
-            onBangPage(page)
+            showPageCommands(surface, context, parsed.query)
             return
         }
         if (parsed?.bang == LocalBang.WIDGET) {
-            val q = parsed.query.trim()
-            if (q.isEmpty()) {
-                Toast.makeText(context, R.string.bang_widget_need_name, Toast.LENGTH_SHORT).show()
-                return
-            }
-            // Home widgets are not a search provider; resolve or toast, then stop.
-            if (onBangWidget(q)) surface.dismiss()
+            showWidgetCommands(surface, context, parsed.query)
             return
         }
         if (effective.isBlank()) {
@@ -581,6 +559,209 @@ class SearchController(
                     prefs.searchAppsOneRow
                 )
                 showCompletion(surface, effective, results)
+            }
+        }
+    }
+
+    private fun submitCommands(surface: Surface, commands: List<SearchResult.Command>) {
+        val prefs = viewModel.state.value.prefs
+        styleSurface(surface)
+        surface.orchestrator.cancel()
+        surface.ghost.text = null
+        surface.lastResults = commands
+        surface.adapter.submitCommands(commands, prefs)
+    }
+
+    private fun showMacroCommand(
+        surface: Surface,
+        context: android.content.Context,
+        macro: com.supernova.launcher.automation.AutomationMacro,
+        query: String
+    ) {
+        val args = AutomationMacros.parseArguments(AutomationMacros.argumentText(query))
+        val required = AutomationMacros.requiredArguments(macro)
+        val enough = args.size >= required
+        val friendly = if (macro.name.isNotBlank() && !macro.name.equals(macro.token, ignoreCase = true)) {
+            "${macro.name} (!${macro.token})"
+        } else {
+            "!${macro.token}"
+        }
+        val title = if (enough) {
+            context.getString(R.string.bang_run_macro_title, friendly)
+        } else {
+            context.getString(R.string.bang_macro_needs_args_title, friendly, required)
+        }
+        val subtitle = if (enough) {
+            context.getString(R.string.bang_macro_ready_subtitle, args.size)
+        } else {
+            context.getString(R.string.bang_macro_needs_args_hint, macro.token, required)
+        }
+        submitCommands(
+            surface,
+            listOf(
+                SearchResult.Command(
+                    id = "macro:${macro.id}:${query.trim()}",
+                    command = "macro",
+                    argument = query,
+                    title = title,
+                    subtitle = subtitle,
+                    icon = context.getDrawable(R.drawable.ic_media_play),
+                    enabled = enough
+                )
+            )
+        )
+    }
+
+    private fun showPageCommands(surface: Surface, context: android.content.Context, raw: String) {
+        val pages = viewModel.state.value.model.pageCount.coerceAtLeast(1)
+        val icon = context.getDrawable(R.drawable.ic_menu_home)
+        val text = raw.trim()
+        val commands = mutableListOf<SearchResult.Command>()
+        if (text.isEmpty()) {
+            commands += SearchResult.Command(
+                id = "pages-overview",
+                command = "pages",
+                title = context.getString(R.string.bang_pages_overview),
+                subtitle = context.getString(R.string.bang_pages_overview_subtitle),
+                icon = icon
+            )
+            for (page in 1..pages) {
+                commands += SearchResult.Command(
+                    id = "page:$page",
+                    command = "page",
+                    argument = (page - 1).toString(),
+                    title = context.getString(R.string.bang_page_row, page),
+                    subtitle = context.getString(R.string.bang_page_go),
+                    icon = icon
+                )
+            }
+        } else {
+            val wanted = text.toIntOrNull()
+            if (wanted == null || wanted < 1) {
+                commands += SearchResult.Command(
+                    id = "page:hint",
+                    command = "page",
+                    title = context.getString(R.string.bang_page_invalid),
+                    subtitle = context.getString(R.string.bang_page_hint_short),
+                    icon = icon,
+                    enabled = false
+                )
+            } else {
+                val clamped = wanted.coerceIn(1, pages)
+                commands += SearchResult.Command(
+                    id = "page:$clamped",
+                    command = "page",
+                    argument = (clamped - 1).toString(),
+                    title = context.getString(R.string.bang_page_row, clamped),
+                    subtitle = if (wanted > pages) {
+                        context.getString(R.string.bang_page_clamped, pages, pages)
+                    } else {
+                        context.getString(R.string.bang_page_go)
+                    },
+                    icon = icon
+                )
+            }
+        }
+        submitCommands(surface, commands)
+    }
+
+    private fun showWidgetCommands(surface: Surface, context: android.content.Context, raw: String) {
+        val icon = context.getDrawable(R.drawable.ic_menu_widgets)
+        val q = raw.trim()
+        val commands = if (q.isEmpty()) {
+            listOf(
+                SearchResult.Command(
+                    id = "widget:hint",
+                    command = "widget",
+                    title = context.getString(R.string.bang_widget_need_name),
+                    subtitle = context.getString(R.string.bang_widget_hint_short),
+                    icon = icon,
+                    enabled = false
+                )
+            )
+        } else {
+            val matches = bangWidgetMatches(q)
+            if (matches.isEmpty()) {
+                listOf(
+                    SearchResult.Command(
+                        id = "widget:none",
+                        command = "widget",
+                        title = context.getString(R.string.bang_widget_missing, q),
+                        subtitle = context.getString(R.string.bang_widget_hint_short),
+                        icon = icon,
+                        enabled = false
+                    )
+                )
+            } else {
+                matches.map { (id, label) ->
+                    SearchResult.Command(
+                        id = "widget:$id",
+                        command = "widget",
+                        argument = id,
+                        title = label,
+                        subtitle = context.getString(R.string.bang_widget_subtitle),
+                        icon = icon
+                    )
+                }
+            }
+        }
+        submitCommands(surface, commands)
+    }
+
+    private fun showSettingsCommand(surface: Surface, context: android.content.Context, raw: String) {
+        val q = raw.trim()
+        val title = if (q.isEmpty()) {
+            context.getString(R.string.bang_open_settings)
+        } else {
+            context.getString(R.string.bang_search_settings_for, q)
+        }
+        val subtitle = if (q.isEmpty()) {
+            context.getString(R.string.bang_open_settings_subtitle)
+        } else {
+            context.getString(R.string.bang_settings_query_subtitle)
+        }
+        submitCommands(
+            surface,
+            listOf(
+                SearchResult.Command(
+                    id = "settings:$q",
+                    command = "settings",
+                    argument = q,
+                    title = title,
+                    subtitle = subtitle,
+                    icon = context.getDrawable(R.drawable.ic_menu_settings)
+                )
+            )
+        )
+    }
+
+    private fun executeCommand(surface: Surface, command: SearchResult.Command) {
+        val context = binding.root.context
+        when (command.command) {
+            "pages" -> {
+                surface.dismiss()
+                onBangPage(null)
+            }
+            "page" -> {
+                val page = command.argument.toIntOrNull() ?: return
+                surface.dismiss()
+                onBangPage(page)
+            }
+            "widget" -> {
+                if (onBangWidget(command.argument)) surface.dismiss()
+            }
+            "settings" -> {
+                surface.dismiss()
+                val intent = Intent(context, com.supernova.launcher.SettingsActivity::class.java)
+                val q = command.argument.trim()
+                if (q.isNotEmpty()) {
+                    intent.putExtra(com.supernova.launcher.SettingsActivity.EXTRA_SEARCH_QUERY, q)
+                }
+                runLogged("open bang destination") { context.startActivity(intent) }
+            }
+            "macro" -> {
+                surface.dismiss()
+                onRunMacro(command.argument)
             }
         }
     }
@@ -678,7 +859,13 @@ class SearchController(
     private fun onSearchAction(surface: Surface) {
         val query = surface.input.text?.toString().orEmpty().trim()
         if (query.isEmpty()) return
+        val commandRows = surface.lastResults.filterIsInstance<SearchResult.Command>()
+        if (commandRows.isNotEmpty()) {
+            commandRows.firstOrNull { it.enabled }?.let { executeCommand(surface, it) }
+            return
+        }
         when (val first = SearchResult.firstOpenable(surface.lastResults)) {
+            is SearchResult.Command -> executeCommand(surface, first)
             is SearchResult.App -> {
                 onLaunchApp(null, first.app)
                 surface.afterLaunch()
@@ -746,6 +933,7 @@ class SearchController(
             onOpenFolder(folder)
             surface.dismiss()
         },
+        onCommand = { command -> executeCommand(surface, command) },
         onAppInfo = { app ->
             onAppInfo(app)
             surface.dismiss()

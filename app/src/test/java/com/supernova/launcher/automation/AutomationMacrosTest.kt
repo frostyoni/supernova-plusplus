@@ -36,4 +36,27 @@ class AutomationMacrosTest {
         assertSame(original, AutomationMacros.moveStep(original, 5, 1))
         assertSame(original, AutomationMacros.moveStep(original, 0, 0))
     }
+
+    @Test
+    fun argumentsParseWithQuotesAndSubstituteIntoSteps() {
+        assertEquals(listOf("4"), AutomationMacros.parseArguments("4"))
+        assertEquals(
+            listOf("two words", "car", "it's"),
+            AutomationMacros.parseArguments("\"two words\" car 'it\\'s'")
+        )
+        val param = macro(
+            MacroStep(MacroActionKind.APPLY_SCENE, "{1}"),
+            MacroStep(MacroActionKind.NAVIGATE_PAGE, numberArg = 2),
+            MacroStep(MacroActionKind.WAIT, numberArg = 3)
+        )
+        assertEquals(3, AutomationMacros.requiredArguments(param))
+        assertEquals("car", AutomationMacros.substitute("{1}", listOf("car")))
+        assertEquals("go car", AutomationMacros.substitute("go {1}", listOf("car")))
+        assertEquals(null, AutomationMacros.substitute("{2}", listOf("car")))
+        assertEquals(4, AutomationMacros.resolveNumber(param.steps[1], listOf("car", "4", "10")))
+        assertEquals(10, AutomationMacros.resolveNumber(param.steps[2], listOf("car", "4", "10")))
+        assertEquals(1, AutomationMacros.argumentIndex("{1}"))
+        assertEquals(null, AutomationMacros.argumentIndex("car"))
+        assertEquals("4", AutomationMacros.argumentText("!go 4"))
+    }
 }

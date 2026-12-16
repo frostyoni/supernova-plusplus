@@ -205,6 +205,33 @@ class MacroRuntimeTest {
     }
 
     @Test
+    fun parametersSubstituteTargetsAndNumbers() = runMacroTest {
+        val host = FakeHost()
+        val param = macro(
+            "go",
+            listOf(
+                MacroStep(MacroActionKind.APPLY_SCENE, "{1}"),
+                MacroStep(MacroActionKind.NAVIGATE_PAGE, numberArg = 2)
+            )
+        )
+        var result: Boolean? = null
+        MacroRuntime.runMacro(param, SceneApplySource.MANUAL, host, args = listOf("car", "4"), onDone = { result = it })
+        advanceUntilIdle()
+        assertEquals(true, result)
+        assertEquals(listOf("scene:car", "page:4"), host.actions)
+
+        val missingHost = FakeHost()
+        var missing: Boolean? = null
+        val missingParam = macro("go-missing", param.steps)
+        MacroRuntime.runMacro(missingParam, SceneApplySource.MANUAL, missingHost, args = listOf("car"), onDone = { missing = it })
+        advanceUntilIdle()
+        assertEquals(false, missing)
+        assertTrue(missingHost.detailLogs.any { it.contains("Missing or invalid macro argument") })
+        // The first step ran; execution stopped before the step with the missing argument.
+        assertEquals(listOf("scene:car"), missingHost.actions)
+    }
+
+    @Test
     fun cancelAllCancelsRunningMacroAndLogs() = runMacroTest {
         val host = FakeHost()
         val gate = CompletableDeferred<Boolean>()

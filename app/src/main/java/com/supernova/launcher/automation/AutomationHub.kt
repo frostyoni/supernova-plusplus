@@ -11,6 +11,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import com.supernova.launcher.SupernovaApp
+import com.supernova.launcher.data.ConditionGroup
+import com.supernova.launcher.data.ConditionTrees
 import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextFacts
 import com.supernova.launcher.data.ContextRule
@@ -47,6 +49,7 @@ class AutomationHub(private val app: SupernovaApp) {
 
     private var state: AutomationState = AutomationStore.state(app)
     private var defaults: HysteresisDefaults = AutomationStore.hysteresis(app)
+    private var conditionGroups: List<ConditionGroup> = AutomationStore.conditionGroups(app)
     private var cachedScenes: List<Scene> = emptyList()
     private var lastFacts: AutomationFacts? = null
     private var lastSceneDecision: SceneDecision? = null
@@ -79,20 +82,26 @@ class AutomationHub(private val app: SupernovaApp) {
     fun reloadConfig() {
         defaults = AutomationStore.hysteresis(app)
         state = AutomationStore.state(app)
+        val groups = AutomationStore.conditionGroups(app)
+        val changed = groups != conditionGroups
+        conditionGroups = groups
+        if (changed) lastFacts?.let { evaluateWith(it, "condition groups") }
     }
 
     fun conditionSources(): List<ContextCondition> {
+        val groups = conditionGroups
         val contextConditions = if (ContextualDockStore.isEnabled(app)) {
-            ContextualDockStore.rules(app).filter { it.enabled }.flatMap { it.allConditions() }
+            ContextualDockStore.rules(app).filter { it.enabled }.flatMap {
+                ConditionTrees.contextLeaves(it, groups)
+            }
         } else {
             emptyList()
         }
-        // Map every scene through the same rule builder so legacy charging
-        // and calendar fields count as conditions too; otherwise calendar
-        // keywords/background wakeups would miss older scenes.
+        // Map every scene through the same tree helpers so legacy charging,
+        // calendar fields and reusable condition groups all reach wakeups.
         val sceneConditions = cachedScenes.flatMap { scene ->
-            val rule = SceneRule.fromScene(scene, 0)
-            rule.activation + rule.deactivation
+            ConditionTrees.sceneActivationLeaves(scene, groups) +
+                ConditionTrees.sceneDeactivationLeaves(scene, groups)
         }
         return contextConditions + sceneConditions
     }
@@ -155,9 +164,11 @@ class AutomationHub(private val app: SupernovaApp) {
         } else {
             emptyList()
         }
-        val contextEval = AutomationEngine.evaluateContexts(contextRules, facts, defaults, state)
+        val contextEval = AutomationEngine.evaluateContexts(
+            contextRules, facts, defaults, state, conditionGroups
+        )
         val sceneEval = AutomationEngine.evaluateScenes(
-            AutomationEngine.sceneRules(cachedScenes), facts, defaults, contextEval.state
+            AutomationEngine.sceneRules(cachedScenes), facts, defaults, contextEval.state, conditionGroups
         )
         state = sceneEval.state
         AutomationStore.saveState(app, state)

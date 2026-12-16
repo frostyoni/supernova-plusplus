@@ -8,6 +8,10 @@ package com.supernova.launcher.automation
 import com.supernova.launcher.data.AudioOutput
 import com.supernova.launcher.data.ChargerFacts
 import com.supernova.launcher.data.ChargingCondition
+import com.supernova.launcher.data.ConditionGroup
+import com.supernova.launcher.data.ConditionNode
+import com.supernova.launcher.data.ConditionNodeKind
+import com.supernova.launcher.data.ConditionTrees
 import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextFacts
 import com.supernova.launcher.data.ContextMatcher
@@ -152,6 +156,8 @@ data class SceneRule(
     val days: Set<Int> = emptySet(),
     val activation: List<ContextCondition> = emptyList(),
     val deactivation: List<ContextCondition> = emptyList(),
+    val activationTree: ConditionNode? = null,
+    val deactivationTree: ConditionNode? = null,
     val expiresAfterMs: Long? = null,
     val minDurationMs: Long = 0L,
     val activateMacroId: String? = null,
@@ -160,30 +166,18 @@ data class SceneRule(
 ) {
     companion object {
         fun fromScene(scene: Scene, orderIndex: Int): SceneRule {
-            val legacy = buildList {
-                scene.charging?.let {
-                    add(
-                        ContextCondition(
-                            trigger = when (it) {
-                                ChargingCondition.CHARGING -> ContextTrigger.CHARGING_ANY
-                                ChargingCondition.FULL -> ContextTrigger.CHARGING_FULL
-                                ChargingCondition.NOT_CHARGING -> ContextTrigger.NOT_CHARGING
-                            }
-                        )
-                    )
-                }
-                scene.calendarKeyword?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                    add(ContextCondition(trigger = ContextTrigger.CALENDAR_KEYWORD, keyword = it))
-                }
-            }
+            val activationRoot = ConditionTrees.sceneActivationRoot(scene)
+            val deactivationRoot = ConditionTrees.sceneDeactivationRoot(scene)
             return SceneRule(
                 id = scene.id,
                 name = scene.name,
                 priority = scene.priority,
                 scheduleMinute = scene.triggerMinute,
                 days = scene.days,
-                activation = legacy + scene.conditions,
-                deactivation = scene.deactivateOn,
+                activation = ConditionTrees.collectConditions(activationRoot),
+                deactivation = ConditionTrees.collectConditions(deactivationRoot),
+                activationTree = activationRoot,
+                deactivationTree = deactivationRoot,
                 expiresAfterMs = scene.expiresAfterMinutes?.takeIf { it > 0 }?.times(MINUTE_MS),
                 minDurationMs = scene.minDurationMinutes?.takeIf { it > 0 }?.times(MINUTE_MS) ?: 0L,
                 activateMacroId = scene.activateMacroId?.takeIf { it.isNotBlank() },
@@ -207,8 +201,37 @@ data class ConditionResult(
     val pendingUntilMs: Long?,
     // True when a background snapshot could not observe this condition and
     // the last known state was kept instead.
-    val unknown: Boolean = false
+    val unknown: Boolean = false,
+    val leafId: String = ""
 )
+
+// Evaluated expression tree, kept beside the flattened leaf results for
+// diagnostics that need to show which side of an OR/NOT matched.
+data class EvaluatedCondition(
+    val kind: ConditionNodeKind,
+    val id: String,
+    val stable: Boolean,
+    val raw: Boolean,
+    val unknown: Boolean = false,
+    val pendingUntilMs: Long? = null,
+    val leaf: ConditionResult? = null,
+    val children: List<EvaluatedCondition> = emptyList(),
+    val groupId: String? = null,
+    val groupName: String? = null,
+    val missingGroup: Boolean = false,
+    val truncated: Boolean = false
+) {
+    fun leaves(): List<ConditionResult> = buildList {
+        fun walk(node: EvaluatedCondition) {
+            if (node.leaf != null) {
+                add(node.leaf)
+            } else {
+                node.children.forEach(::walk)
+            }
+        }
+        walk(this@EvaluatedCondition)
+    }
+}
 
 enum class SceneInactiveReason {
     DISABLED,
@@ -236,6 +259,8 @@ data class SceneStatus(
     val activation: List<ConditionResult>,
     val deactivation: List<ConditionResult>,
     val qualified: Boolean,
+    val activationTree: EvaluatedCondition? = null,
+    val deactivationTree: EvaluatedCondition? = null,
     val inactiveReason: SceneInactiveReason? = null,
     val expiredAtMs: Long? = null,
     val suppressedBy: String? = null,
@@ -264,6 +289,7 @@ data class ContextStatus(
     val enabled: Boolean,
     val conditions: List<ConditionResult>,
     val qualified: Boolean,
+    val conditionTree: EvaluatedCondition? = null,
     val suppressedByRuleId: String? = null
 )
 
@@ -289,8 +315,113 @@ private class ConditionEvaluator(
 ) {
     private val contextFacts = facts.toContextFacts()
 
-    fun evaluate(prefix: String, index: Int, condition: ContextCondition): ConditionResult {
-        val key = "$prefix:$index:${condition.hashCode()}"
+    fun evaluateNode(
+        node: ConditionNode,
+        path: String,
+        groups: Map<String, ConditionGroup>,
+        depth: Int = 0,
+        visiting: Set<String> = emptySet()
+    ): EvaluatedCondition {
+        val nodePath = "$path/${node.id.ifBlank { "n" }}"
+        return when (node.kind) {
+            ConditionNodeKind.LEAF -> {
+                val condition = node.condition
+                if (condition == null) {
+                    EvaluatedCondition(ConditionNodeKind.LEAF, node.id, false, false)
+                } else {
+                    val result = evaluate(nodePath, node.id.ifBlank { "leaf" }, condition)
+                    EvaluatedCondition(
+                        kind = ConditionNodeKind.LEAF,
+                        id = node.id,
+                        stable = result.stable,
+                        raw = result.raw,
+                        unknown = result.unknown,
+                        pendingUntilMs = result.pendingUntilMs,
+                        leaf = result
+                    )
+                }
+            }
+            ConditionNodeKind.AND, ConditionNodeKind.OR -> {
+                if (depth >= ConditionTrees.MAX_DEPTH) {
+                    EvaluatedCondition(node.kind, node.id, stable = false, raw = false, truncated = true)
+                } else {
+                    val kids = node.children.mapIndexed { index, child ->
+                        evaluateNode(child, "$nodePath:$index", groups, depth + 1, visiting)
+                    }
+                    val all = node.kind == ConditionNodeKind.AND
+                    EvaluatedCondition(
+                        kind = node.kind,
+                        id = node.id,
+                        stable = if (all) kids.all { it.stable } else kids.any { it.stable },
+                        raw = if (all) kids.all { it.raw } else kids.any { it.raw },
+                        unknown = kids.any { it.unknown },
+                        pendingUntilMs = kids.mapNotNull { it.pendingUntilMs }.minOrNull(),
+                        children = kids
+                    )
+                }
+            }
+            ConditionNodeKind.NOT -> {
+                val child = node.children.firstOrNull()?.let {
+                    evaluateNode(it, "$nodePath:0", groups, depth + 1, visiting)
+                }
+                val broken = child == null || child.missingGroup || child.truncated
+                EvaluatedCondition(
+                    kind = ConditionNodeKind.NOT,
+                    id = node.id,
+                    stable = child != null && !broken && !child.stable,
+                    raw = child != null && !broken && !child.raw,
+                    unknown = child?.unknown == true || child?.missingGroup == true || child?.truncated == true,
+                    pendingUntilMs = child?.pendingUntilMs,
+                    children = listOfNotNull(child)
+                )
+            }
+            ConditionNodeKind.GROUP -> {
+                val group = groups[node.groupId]
+                if (group == null) {
+                    EvaluatedCondition(
+                        kind = ConditionNodeKind.GROUP,
+                        id = node.id,
+                        stable = false,
+                        raw = false,
+                        groupId = node.groupId,
+                        missingGroup = true
+                    )
+                } else if (depth >= ConditionTrees.MAX_DEPTH || node.groupId in visiting) {
+                    EvaluatedCondition(
+                        kind = ConditionNodeKind.GROUP,
+                        id = node.id,
+                        stable = false,
+                        raw = false,
+                        groupId = node.groupId,
+                        groupName = group.name,
+                        truncated = true
+                    )
+                } else {
+                    val child = evaluateNode(
+                        group.root,
+                        "$nodePath:g:${group.id}",
+                        groups,
+                        depth + 1,
+                        visiting + group.id
+                    )
+                    EvaluatedCondition(
+                        kind = ConditionNodeKind.GROUP,
+                        id = node.id,
+                        stable = child.stable,
+                        raw = child.raw,
+                        unknown = child.unknown,
+                        pendingUntilMs = child.pendingUntilMs,
+                        children = listOf(child),
+                        groupId = group.id,
+                        groupName = group.name
+                    )
+                }
+            }
+        }
+    }
+
+    fun evaluate(prefix: String, leafId: String, condition: ContextCondition): ConditionResult {
+        val key = "$prefix:$leafId:${condition.hashCode()}"
         usedKeys += key
         val delays = defaults.forTrigger(condition.trigger)
         val entry = condition.entryDelayMs ?: delays.entryMs
@@ -308,7 +439,8 @@ private class ConditionEvaluator(
                 entryDelayMs = entry,
                 exitDelayMs = exit,
                 pendingUntilMs = null,
-                unknown = true
+                unknown = true,
+                leafId = leafId
             )
         }
         val raw = ContextMatcher.matchesCondition(condition, contextFacts)
@@ -346,7 +478,8 @@ private class ConditionEvaluator(
             stable = next.stable,
             entryDelayMs = entry,
             exitDelayMs = exit,
-            pendingUntilMs = pending?.takeIf { it > now }
+            pendingUntilMs = pending?.takeIf { it > now },
+            leafId = leafId
         )
     }
 }
@@ -365,12 +498,14 @@ object AutomationEngine {
         rules: List<SceneRule>,
         facts: AutomationFacts,
         defaults: HysteresisDefaults = HysteresisDefaults(),
-        previous: AutomationState = AutomationState()
+        previous: AutomationState = AutomationState(),
+        groups: List<ConditionGroup> = emptyList()
     ): SceneEvaluation {
         val now = facts.nowMs
         val hysteresis = previous.hysteresis.toMutableMap()
         val usedKeys = mutableSetOf<String>()
         val evaluator = ConditionEvaluator(facts, defaults, hysteresis, usedKeys)
+        val groupMap = groups.associateBy { it.id }
         val sceneStates = previous.scenes.toMutableMap()
         val examined = ArrayList<Examined>(rules.size)
         val pending = ArrayList<Long>()
@@ -378,19 +513,26 @@ object AutomationEngine {
         // A manual baseline that vanished (scene deleted) is no baseline.
         val baselineId = previous.manualBaselineSceneId?.takeIf { id -> rules.any { it.id == id } }
         for (rule in rules) {
-            val activation = rule.activation.mapIndexed { i, c ->
-                evaluator.evaluate("${SCENE_PREFIX}${rule.id}:act", i, c)
-            }
-            val deactivation = rule.deactivation.mapIndexed { i, c ->
-                evaluator.evaluate("${SCENE_PREFIX}${rule.id}:exit", i, c)
-            }
+            val activationRoot = rule.activationTree
+                ?: ConditionTrees.fromConditions(rule.activation, ConditionNodeKind.AND)
+            val deactivationRoot = rule.deactivationTree
+                ?: ConditionTrees.fromConditions(rule.deactivation, ConditionNodeKind.OR)
+            val activationEval = evaluator.evaluateNode(
+                activationRoot, "${SCENE_PREFIX}${rule.id}:act", groupMap
+            )
+            val deactivationEval = evaluator.evaluateNode(
+                deactivationRoot, "${SCENE_PREFIX}${rule.id}:exit", groupMap
+            )
+            val activation = activationEval.leaves()
+            val deactivation = deactivationEval.leaves()
             activation.mapNotNullTo(pending) { it.pendingUntilMs }
             deactivation.mapNotNullTo(pending) { it.pendingUntilMs }
-            (rule.activation + rule.deactivation).forEach { cond ->
-                nextConditionBoundaryWake(cond, facts)?.let { if (it > now) pending += it }
+            (activation + deactivation).forEach { cond ->
+                nextConditionBoundaryWake(cond.condition, facts)?.let { if (it > now) pending += it }
             }
-            val allActive = activation.all { it.stable }
-            val anyExit = deactivation.any { it.stable }
+            val allActive = activationEval.stable
+            val anyExit = deactivationEval.stable
+            val hasActivation = activation.isNotEmpty() || ConditionTrees.containsGroupRef(activationRoot)
             var rt = sceneStates[rule.id] ?: SceneRuntimeState()
             var qualified = false
             var inactive: SceneInactiveReason? = null
@@ -457,7 +599,7 @@ object AutomationEngine {
                 // conditions) never qualify automatically; applying them is
                 // a user action. Condition-only scenes qualify while every
                 // activation condition is stable true.
-                if (rule.activation.isEmpty()) {
+                if (!hasActivation) {
                     rt = rt.copy(qualifyingSinceMs = 0L, expired = false)
                     inactive = SceneInactiveReason.MANUAL_ONLY
                 } else if (!allActive) {
@@ -493,6 +635,8 @@ object AutomationEngine {
                 rule = rule,
                 activation = activation,
                 deactivation = deactivation,
+                activationTree = activationEval,
+                deactivationTree = deactivationEval,
                 scheduledFired = scheduledFired,
                 qualified = qualified,
                 inactive = inactive,
@@ -567,12 +711,14 @@ object AutomationEngine {
                 activation = item.activation,
                 deactivation = item.deactivation,
                 qualified = item.qualified,
+                activationTree = item.activationTree,
+                deactivationTree = item.deactivationTree,
                 inactiveReason = item.inactive,
                 expiredAtMs = item.expiredAt,
                 suppressedBy = suppressedBy,
                 suppressionReason = suppression,
-                nextEvaluationMs = item.activation.mapNotNull { it.pendingUntilMs }.minOrNull()
-                    ?: item.deactivation.mapNotNull { it.pendingUntilMs }.minOrNull()
+                nextEvaluationMs = item.activationTree.pendingUntilMs
+                    ?: item.deactivationTree.pendingUntilMs
             )
         }
         val nextEvaluation = pending.filter { it > now }.minOrNull()
@@ -603,27 +749,30 @@ object AutomationEngine {
         rules: List<ContextRule>,
         facts: AutomationFacts,
         defaults: HysteresisDefaults = HysteresisDefaults(),
-        previous: AutomationState = AutomationState()
+        previous: AutomationState = AutomationState(),
+        groups: List<ConditionGroup> = emptyList()
     ): ContextEvaluation {
         val hysteresis = previous.hysteresis.toMutableMap()
         val usedKeys = mutableSetOf<String>()
         val evaluator = ConditionEvaluator(facts, defaults, hysteresis, usedKeys)
+        val groupMap = groups.associateBy { it.id }
         val statuses = ArrayList<ContextStatus>(rules.size)
         val pending = ArrayList<Long>()
         for (rule in rules) {
-            val conditions = rule.allConditions().mapIndexed { i, c ->
-                evaluator.evaluate("${CONTEXT_PREFIX}${rule.id}:cond", i, c)
-            }
+            val root = ConditionTrees.contextRoot(rule)
+            val evaluated = evaluator.evaluateNode(root, "${CONTEXT_PREFIX}${rule.id}:cond", groupMap)
+            val conditions = evaluated.leaves()
             conditions.mapNotNullTo(pending) { it.pendingUntilMs }
-            rule.allConditions().forEach { cond ->
-                nextConditionBoundaryWake(cond, facts)?.let { if (it > facts.nowMs) pending += it }
+            conditions.forEach { cond ->
+                nextConditionBoundaryWake(cond.condition, facts)?.let { if (it > facts.nowMs) pending += it }
             }
             statuses += ContextStatus(
                 ruleId = rule.id,
                 name = rule.name,
                 enabled = rule.enabled,
                 conditions = conditions,
-                qualified = rule.enabled && conditions.all { it.stable }
+                qualified = rule.enabled && evaluated.stable,
+                conditionTree = evaluated
             )
         }
         val winner = statuses.firstOrNull { it.qualified }
@@ -655,7 +804,7 @@ object AutomationEngine {
     // and visible in the Why? panel.
     private val SCENE_ORDER: Comparator<Examined> =
         compareByDescending<Examined> { it.rule.priority }
-            .thenByDescending { it.rule.activation.size }
+            .thenByDescending { it.activation.size }
             .thenByDescending { it.activatedAtMs }
             .thenBy { it.rule.orderIndex }
             .thenBy { it.rule.id }
@@ -664,6 +813,8 @@ object AutomationEngine {
         val rule: SceneRule,
         val activation: List<ConditionResult>,
         val deactivation: List<ConditionResult>,
+        val activationTree: EvaluatedCondition,
+        val deactivationTree: EvaluatedCondition,
         val scheduledFired: Boolean,
         val qualified: Boolean,
         val inactive: SceneInactiveReason?,

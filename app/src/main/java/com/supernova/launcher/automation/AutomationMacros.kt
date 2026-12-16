@@ -46,9 +46,12 @@ data class MacroCondition(
 data class MacroStep(
     val action: MacroActionKind,
     // Scene/folder/item id or name, app component, or macro token/id.
+    // May contain {1}, {2} … placeholders supplied when the shortcut runs.
     val target: String = "",
     // Page number (NAVIGATE_PAGE), stack member index, wait seconds.
     val number: Int? = null,
+    // 1-based argument used for the numeric field instead of `number`.
+    val numberArg: Int? = null,
     val onlyIf: MacroCondition? = null
 )
 
@@ -74,7 +77,8 @@ object AutomationMacros {
     private const val PREFS = "automation_macros"
     private const val KEY_JSON = "macros_v1"
     private const val KEY_MIGRATED = "legacy_migrated"
-    const val BACKUP_VERSION = 1
+    const val BACKUP_VERSION = 2
+    private val ARG_PATTERN = Regex("\\{([1-9][0-9]*)\\}")
 
     // Tokens that belong to built-in bangs and cannot be used by macros.
     val RESERVED = setOf(
@@ -183,6 +187,75 @@ object AutomationMacros {
         val token = text.drop(1).substringBefore(' ').lowercase()
         if (token.isBlank()) return null
         return findByToken(context, token)
+    }
+
+    // The text after the !token, parsed as space-separated arguments with
+    // simple single/double quoting. A parameterized macro shows an inline
+    // command row and runs on Enter/tap instead of firing while the token is
+    // being typed.
+    fun argumentText(query: String): String {
+        val text = query.trimStart()
+        if (!text.startsWith('!')) return ""
+        val separator = text.indexOf(' ')
+        return if (separator < 0) "" else text.substring(separator + 1).trim()
+    }
+
+    fun parseArguments(raw: String): List<String> {
+        val out = mutableListOf<String>()
+        val current = StringBuilder()
+        var quote: Char? = null
+        var escaped = false
+        for (ch in raw) {
+            when {
+                escaped -> {
+                    current.append(ch)
+                    escaped = false
+                }
+                ch == '\\' -> escaped = true
+                quote != null -> if (ch == quote) quote = null else current.append(ch)
+                ch == '"' || ch == '\'' -> quote = ch
+                ch.isWhitespace() -> if (current.isNotEmpty()) {
+                    out += current.toString()
+                    current.clear()
+                }
+                else -> current.append(ch)
+            }
+        }
+        if (escaped) current.append('\\')
+        if (current.isNotEmpty()) out += current.toString()
+        return out
+    }
+
+    fun argumentIndex(raw: String): Int? =
+        Regex("^\\{([1-9][0-9]*)\\}$").matchEntire(raw.trim())?.groupValues?.get(1)?.toIntOrNull()
+
+    fun requiredArguments(macro: AutomationMacro): Int = macro.steps.maxOfOrNull { step ->
+        val targetMax = ARG_PATTERN.findAll(step.target)
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
+            .maxOrNull() ?: 0
+        maxOf(targetMax, step.numberArg ?: 0)
+    } ?: 0
+
+    // Returns null when a placeholder refers to an argument that was not
+    // supplied. Text with no placeholders comes back unchanged.
+    fun substitute(text: String, args: List<String>): String? {
+        var missing = false
+        val result = ARG_PATTERN.replace(text) { match ->
+            val index = match.groupValues[1].toIntOrNull()
+            val value = index?.let { args.getOrNull(it - 1) }
+            if (value == null) {
+                missing = true
+                match.value
+            } else {
+                value
+            }
+        }
+        return if (missing) null else result
+    }
+
+    fun resolveNumber(step: MacroStep, args: List<String>): Int? {
+        val argIndex = step.numberArg ?: return step.number
+        return args.getOrNull(argIndex - 1)?.trim()?.toIntOrNull()
     }
 
     // Legacy lines are only scene/folder aliases; they become one-step

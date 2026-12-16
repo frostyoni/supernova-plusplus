@@ -108,6 +108,7 @@ class SearchOrchestrator(
         results.sortedBy(::sectionRank)
 
     private fun sectionRank(result: SearchResult): Int = when (result) {
+        is SearchResult.Command -> 0
         is SearchResult.Calculation -> 0
         is SearchResult.App -> 1
         is SearchResult.Card -> 2

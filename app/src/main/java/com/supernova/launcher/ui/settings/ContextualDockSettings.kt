@@ -28,8 +28,10 @@ import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.AppFormat
 import com.supernova.launcher.R
+import com.supernova.launcher.automation.AutomationStore
 import com.supernova.launcher.data.AutoSurfaceStore
 import com.supernova.launcher.data.ChargerProbe
+import com.supernova.launcher.data.ConditionTrees
 import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextNeed
 import com.supernova.launcher.data.ContextRule
@@ -99,11 +101,14 @@ object ContextualDockSettings {
             }
             rules.forEach { rule ->
                 val mine = SetupConflicts.involving(rule.id, conflicts)
-                val conditions = rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
                 val row = SettingItem.Row(
                     0,
                     titleText = ruleTitle(context, rule),
                     subtitle = {
+                        val groups = AutomationStore.conditionGroups(context)
+                        val conditions = ConditionTreeUi.summary(
+                            context, ConditionTrees.contextRoot(rule), groups
+                        )
                         buildString {
                             append(conditions)
                             append(" · ")
@@ -214,17 +219,19 @@ object ContextualDockSettings {
         val ambiguous = name.isEmpty() ||
             among.count { it.name.trim().equals(name, ignoreCase = true) } > 1
         if (!ambiguous) return title
-        val conditions = rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
+        val groups = AutomationStore.conditionGroups(context)
+        val conditions = ConditionTreeUi.summary(context, ConditionTrees.contextRoot(rule), groups)
         return "$title · $conditions"
     }
 
     private fun ruleStatus(context: Context, rule: ContextRule, dockPages: Int): String {
-        val missing = rule.allConditions().firstNotNullOfOrNull { missing(context, it.trigger) }
+        val leaves = ConditionTrees.contextLeaves(rule, AutomationStore.conditionGroups(context))
+        val missing = leaves.firstNotNullOfOrNull { missing(context, it.trigger) }
         val charger = ChargerProbe.peek(context)
         val ready = when {
             missing != null ->
                 context.getString(R.string.contextual_dock_waiting, context.getString(missing.title))
-            rule.allConditions().any { ChargerProbe.needsPowerReading(it.trigger) } &&
+            leaves.any { ChargerProbe.needsPowerReading(it.trigger) } &&
                 charger != null && charger.watts == null ->
                 context.getString(R.string.contexts_watts_unavailable)
             else -> context.getString(R.string.contextual_dock_ready)
@@ -423,7 +430,8 @@ object ContextualDockSettings {
         onCancel: (() -> Unit)? = null,
         then: (ContextRule) -> Unit
     ) {
-        val conditions = rule.allConditions().joinToString(" + ") { conditionLabel(context, it) }
+        val groups = AutomationStore.conditionGroups(context)
+        val conditions = ConditionTreeUi.summary(context, ConditionTrees.contextRoot(rule), groups)
         val input = EditText(context).apply {
             // Prefill only a name the user already chose — never the condition text.
             setText(rule.name.trim())
@@ -468,7 +476,6 @@ object ContextualDockSettings {
     private fun showRuleSummary(context: Context, viewModel: LauncherViewModel, rule: ContextRule) {
         val allRules = ContextualDockStore.rules(context)
         val index = allRules.indexOfFirst { it.id == rule.id }
-        val conditions = rule.allConditions()
         val dockPages = viewModel.state.value.prefs.dockPages.coerceAtLeast(1)
         val sheet = AutomationUi.sheetText(
             context,
@@ -544,55 +551,53 @@ object ContextualDockSettings {
         )
 
         sheet.section(R.string.context_menu_section_conditions)
-        conditions.forEachIndexed { idx, cond ->
-            sheet.conditionRow(
-                title = context.getString(
-                    R.string.contextual_dock_condition_n, idx + 1, conditionLabel(context, cond)
-                ),
-                delay = conditionDelaySummary(context, cond),
-                onEdit = {
-                    sheet.dialog.dismiss()
-                    pickCondition(
-                        context,
-                        current = cond,
-                        allowRemove = conditions.size > 1,
-                        onRemove = {
-                            val updated = rule.withConditions(
-                                conditions.filterIndexed { i, _ -> i != idx }
-                            )
-                            save(context, updated)
-                            reopen(updated)
-                        }
-                    ) { nextCond ->
-                        val updated = rule.withConditions(
-                            conditions.mapIndexed { i, c -> if (i == idx) nextCond else c }
-                        )
+        val groups = AutomationStore.conditionGroups(context)
+        sheet.row(
+            title = context.getString(R.string.context_menu_section_conditions),
+            subtitle = ConditionTreeUi.summary(context, ConditionTrees.contextRoot(rule), groups),
+            icon = R.drawable.ic_settings_contexts,
+            iconColor = AutomationUi.mutedColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                ConditionTreeUi.edit(
+                    context = context,
+                    title = ruleTitle(context, rule),
+                    initial = ConditionTrees.contextRoot(rule),
+                    groups = groups,
+                    allowEmpty = false,
+                    onSave = { tree ->
+                        val updated = rule.withConditionTree(tree)
                         save(context, updated)
                         reopen(updated)
-                    }
-                },
-                onDelays = {
-                    sheet.dialog.dismiss()
-                    askDelays(context, cond) { delayed ->
-                        val updated = rule.withConditions(
-                            conditions.mapIndexed { i, c -> if (i == idx) delayed else c }
-                        )
-                        save(context, updated)
-                        reopen(updated)
-                    }
-                }
-            )
-        }
-        sheet.addRowButton(context.getString(R.string.contextual_dock_add_condition)) {
-            sheet.dialog.dismiss()
-            pickCondition(context, current = null, allowRemove = false) { extra ->
-                val updated = rule.withConditions(conditions + extra)
-                save(context, updated)
-                reopen(updated)
+                    },
+                    onCancel = { reopen(rule) }
+                )
             }
-        }
+        )
 
         sheet.section(R.string.context_menu_section_manage)
+        sheet.row(
+            title = context.getString(R.string.scene_duplicate),
+            subtitle = context.getString(R.string.context_duplicate_subtitle),
+            icon = R.drawable.ic_menu_paste,
+            iconColor = AutomationUi.mutedColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                val copyName = uniqueContextCopyName(context, ruleTitle(context, rule))
+                val copy = rule.copy(
+                    id = UUID.randomUUID().toString(),
+                    name = copyName,
+                    enabled = false
+                )
+                save(context, copy)
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.context_duplicated, copyName),
+                    Toast.LENGTH_SHORT
+                ).show()
+                showRuleSummary(context, viewModel, copy)
+            }
+        )
         if (index > 0) {
             sheet.row(
                 title = context.getString(R.string.contextual_dock_move_up),
@@ -631,6 +636,16 @@ object ContextualDockSettings {
         )
         sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
         sheet.show()
+    }
+
+    private fun uniqueContextCopyName(context: Context, original: String): String {
+        val base = original.ifBlank { context.getString(R.string.contexts_unnamed) }
+        val copy = context.getString(R.string.context_copy_name, base)
+        val taken = ContextualDockStore.rules(context).map { it.name.trim().lowercase() }.toSet()
+        if (copy.lowercase() !in taken) return copy
+        var n = 2
+        while ("$copy $n".lowercase() in taken) n++
+        return "$copy $n"
     }
 
     private fun moveRule(context: Context, id: String, delta: Int) {

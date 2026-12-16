@@ -59,6 +59,7 @@ class SearchResultsAdapter(
         val onCopyCalculation: (String) -> Unit,
         val onFrequentApp: (View, LaunchableApp) -> Unit,
         val onFolder: (SearchResult.Folder) -> Unit,
+        val onCommand: (SearchResult.Command) -> Unit = {},
         // The top hit's gear.
         val onAppInfo: (LaunchableApp) -> Unit,
         // Long-presses on an app, an app shortcut, or a drawer folder: the
@@ -169,6 +170,7 @@ class SearchResultsAdapter(
             is SearchResult.App -> "app/${result.app.userSerial}/${result.app.packageName}/${result.app.className}"
             is SearchResult.Web -> "web"
             is SearchResult.ProviderChips -> "chips"
+            is SearchResult.Command -> "command/${result.id}"
         }
     }
 
@@ -198,6 +200,7 @@ class SearchResultsAdapter(
     ) {
         this.prefs = prefs
         rows.clear()
+        results.filterIsInstance<SearchResult.Command>().mapTo(rows) { Row.Result(it) }
         results.filterIsInstance<SearchResult.Calculation>().mapTo(rows) { Row.Result(it) }
         if (topHit != null) rows.add(Row.Top(topHit))
         val apps = results.filterIsInstance<SearchResult.App>()
@@ -225,6 +228,15 @@ class SearchResultsAdapter(
         } else {
             rows.addAll(webRows)
         }
+        notifyRowsChanged()
+    }
+
+    // Bang and macro command rows only: no web/provider footer, since the
+    // query is a command being typed rather than a search string.
+    fun submitCommands(commands: List<SearchResult.Command>, prefs: LauncherPrefs) {
+        this.prefs = prefs
+        rows.clear()
+        commands.mapTo(rows) { Row.Result(it) }
         notifyRowsChanged()
     }
 
@@ -324,6 +336,7 @@ class SearchResultsAdapter(
                 is SearchResult.Folder -> (holder as RowHolder).bindFolder(result)
                 is SearchResult.Card -> (holder as CardHolder).bind(result)
                 is SearchResult.Web -> (holder as RowHolder).bindWeb(result)
+                is SearchResult.Command -> (holder as RowHolder).bindCommand(result)
                 is SearchResult.App, is SearchResult.ProviderChips -> Unit
             }
         }
@@ -651,6 +664,31 @@ class SearchResultsAdapter(
             binding.resultLabel.text =
                 binding.root.context.getString(R.string.search_web_for, web.provider.name, web.query)
             binding.root.setOnClickListener { callbacks.onWeb(web) }
+        }
+
+        fun bindCommand(command: SearchResult.Command) {
+            reset()
+            if (command.icon != null) {
+                binding.resultIcon.setImageDrawable(command.icon)
+            } else {
+                binding.resultIcon.setImageResource(R.drawable.ic_menu_info)
+                tintIcon()
+            }
+            binding.resultLabel.text = command.title
+            val subtitle = command.subtitle?.takeIf { it.isNotBlank() }
+            binding.resultApp.text = subtitle
+            binding.resultApp.setTextColor(
+                androidx.core.graphics.ColorUtils.setAlphaComponent(textColor, APP_NAME_ALPHA)
+            )
+            binding.resultApp.visibility = if (subtitle != null) View.VISIBLE else View.GONE
+            binding.root.contentDescription = listOfNotNull(command.title, subtitle).joinToString(", ")
+            if (command.enabled) {
+                binding.root.alpha = 1f
+                binding.root.setOnClickListener { callbacks.onCommand(command) }
+            } else {
+                binding.root.alpha = 0.6f
+                binding.root.setOnClickListener(null)
+            }
         }
 
         fun bindFolder(folder: SearchResult.Folder) {

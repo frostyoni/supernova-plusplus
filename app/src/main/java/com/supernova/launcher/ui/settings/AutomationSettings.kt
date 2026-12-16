@@ -26,6 +26,7 @@ import com.supernova.launcher.automation.AutomationStore
 import com.supernova.launcher.automation.HysteresisDefaults
 import com.supernova.launcher.automation.HysteresisDelays
 import com.supernova.launcher.automation.PerformanceHistory
+import com.supernova.launcher.data.ConditionTrees
 import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextTrigger
 import com.supernova.launcher.data.ContextualDockStore
@@ -112,6 +113,25 @@ object AutomationSettings {
                 onClick = { MacroSettings.show(context, viewModel, actions.refreshSettings) },
                 look = SettingItem.RowLook(icon = R.drawable.ic_menu_edit)
             ).describedBy(R.string.automation_macros_summary)
+        )
+        add(
+            SettingItem.Row(
+                R.string.automation_condition_groups,
+                subtitle = {
+                    val count = AutomationStore.conditionGroups(context).size
+                    if (count == 0) context.getString(R.string.automation_condition_groups_summary)
+                    else context.resources.getQuantityString(
+                        R.plurals.automation_condition_groups_count, count, count
+                    )
+                },
+                onClick = {
+                    ConditionGroupSettings.show(context) {
+                        actions.refreshSettings()
+                        hub(context)?.reloadConfig()
+                    }
+                },
+                look = SettingItem.RowLook(icon = R.drawable.ic_settings_contexts)
+            ).describedBy(R.string.automation_condition_groups_summary)
         )
         add(
             SettingItem.Row(
@@ -542,15 +562,17 @@ object AutomationSettings {
             val owners = usage.getOrPut(permission) { mutableListOf() }
             if (label !in owners) owners += label
         }
+        val groups = AutomationStore.conditionGroups(context)
         viewModel.scenes.value.forEach { scene ->
             val owner = scene.name.ifBlank { context.getString(R.string.guides_scene_value) }
-            if (!scene.calendarKeyword.isNullOrBlank()) record(LabsPermission.CALENDAR, owner)
-            (scene.conditions + scene.deactivateOn).forEach { condition ->
+            val conditions = ConditionTrees.sceneActivationLeaves(scene, groups) +
+                ConditionTrees.sceneDeactivationLeaves(scene, groups)
+            conditions.forEach { condition ->
                 record(permissionFor(condition), owner)
             }
         }
         ContextualDockStore.rules(context).forEach { rule ->
-            rule.allConditions().forEach { condition ->
+            ConditionTrees.contextLeaves(rule, groups).forEach { condition ->
                 record(permissionFor(condition), ContextualDockSettings.ruleTitle(context, rule))
             }
         }

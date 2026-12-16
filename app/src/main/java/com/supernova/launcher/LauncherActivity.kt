@@ -459,6 +459,7 @@ class LauncherActivity :
 
     // Settings' shortcut tester: run this macro once the launcher is ready.
     private var pendingRunMacroId: String? = null
+    private var pendingRunMacroArgs: List<String> = emptyList()
 
     // When the launcher's window last gained focus (uptime ms): a home press
     // only counts as made on the home screen once it has held focus a moment.
@@ -594,7 +595,13 @@ class LauncherActivity :
         }
 
         override fun launchMacroApp(target: String): Boolean {
-            val parts = target.split('/', limit = 2)
+            val resolved = if (!target.contains('/')) {
+                viewModel.visibleApps().firstOrNull { it.label.equals(target, ignoreCase = true) }
+                    ?.let { "${it.packageName}/${it.className}" } ?: target
+            } else {
+                target
+            }
+            val parts = resolved.split('/', limit = 2)
             val intent = if (parts.size == 2 && parts[1].isNotBlank()) {
                 val cls = if (parts[1].startsWith(".")) parts[0] + parts[1] else parts[1]
                 Intent().setComponent(android.content.ComponentName(parts[0], cls))
@@ -1104,7 +1111,13 @@ class LauncherActivity :
             ?: com.supernova.launcher.ui.ExternalActions.read(intent.takeIf { savedInstanceState == null })
         pendingRunMacroId = savedInstanceState?.getString(STATE_RUN_MACRO)
             ?: intent.getStringExtra(EXTRA_RUN_MACRO_ID)?.takeIf { savedInstanceState == null }
-        if (savedInstanceState == null) intent.removeExtra(EXTRA_RUN_MACRO_ID)
+        pendingRunMacroArgs = savedInstanceState?.getStringArrayList(STATE_RUN_MACRO_ARGS)?.toList()
+            ?: intent.getStringArrayListExtra(EXTRA_RUN_MACRO_ARGS)?.toList().orEmpty()
+                .takeIf { savedInstanceState == null }.orEmpty()
+        if (savedInstanceState == null) {
+            intent.removeExtra(EXTRA_RUN_MACRO_ID)
+            intent.removeExtra(EXTRA_RUN_MACRO_ARGS)
+        }
     }
 
     // Short-and-wide window. Read from the live configuration rather than
@@ -1487,6 +1500,7 @@ class LauncherActivity :
             )
         }
         pendingRunMacroId?.let { outState.putString(STATE_RUN_MACRO, it) }
+        outState.putStringArrayList(STATE_RUN_MACRO_ARGS, ArrayList(pendingRunMacroArgs))
     }
 
     override fun onStart() {
@@ -2449,7 +2463,8 @@ class LauncherActivity :
             onBangPage = { page ->
                 if (page == null) desktopPreviews.show() else landOnPage(page, allowHidden = true)
             },
-            onBangWidget = ::bangLandOnWidget,
+            bangWidgetMatches = ::bangWidgetMatches,
+            onBangWidget = ::bangLandOnWidgetById,
             onRunMacro = ::runUserMacro
         )
         search.appActions = { drawerAppActions(it) }
@@ -3059,13 +3074,16 @@ class LauncherActivity :
         val state = viewModel.state.value
         if (!state.loaded || !state.iconsReady) return
         pendingRunMacroId = null
+        val args = pendingRunMacroArgs.toList()
+        pendingRunMacroArgs = emptyList()
         com.supernova.launcher.ui.OpenDialogs.dismissAll(this)
         resetToHome(animate = false, keepDrawer = false, keepPage = true)
         com.supernova.launcher.automation.MacroRuntime.runById(
             this,
             macroId,
             com.supernova.launcher.automation.SceneApplySource.MANUAL,
-            macroHost
+            macroHost,
+            args
         ) { ok ->
             Toast.makeText(
                 this,
@@ -4203,6 +4221,8 @@ class LauncherActivity :
         if (macroId != null) {
             intent.removeExtra(EXTRA_RUN_MACRO_ID)
             pendingRunMacroId = macroId
+            pendingRunMacroArgs = intent.getStringArrayListExtra(EXTRA_RUN_MACRO_ARGS)?.toList().orEmpty()
+            intent.removeExtra(EXTRA_RUN_MACRO_ARGS)
             runPendingMacro()
             return
         }
@@ -5723,36 +5743,31 @@ class LauncherActivity :
         if (::editMode.isInitialized) editMode.onPageChanged()
     }
 
-    // !w / !widget: land on a single matching home widget; false when none
-    // or several match so search can keep listing hits.
-    private fun bangLandOnWidget(query: String): Boolean {
+    // !w / !widget: candidate home widgets for the live command list, then
+    // land on the chosen id. Search does the showing; no toast per keystroke.
+    private fun homeWidgetName(item: LauncherItem): String {
+        val fromHost = item.appWidgetId?.let(widgets::label)?.takeIf { it.isNotBlank() }
+        return fromHost ?: item.label.takeIf { it.isNotBlank() }
+            ?: item.widgetProvider?.substringAfterLast('/')?.substringAfterLast('.')
+            ?: item.widgetProvider.orEmpty()
+    }
+
+    fun bangWidgetMatches(query: String): List<Pair<String, String>> {
         val model = viewModel.state.value.model
         val fuzzy = viewModel.state.value.prefs.searchFuzzy
         val homeWidgets = model.items.filter {
             it.itemType == ItemType.WIDGET && it.container == ContainerType.WORKSPACE
         }
-        fun widgetName(item: LauncherItem): String {
-            val fromHost = item.appWidgetId?.let(widgets::label)?.takeIf { it.isNotBlank() }
-            return fromHost ?: item.label.takeIf { it.isNotBlank() }
-                ?: item.widgetProvider?.substringAfterLast('/')?.substringAfterLast('.')
-                ?: item.widgetProvider.orEmpty()
-        }
-        val matches = com.supernova.launcher.search.AppMatcher.filter(homeWidgets, query, fuzzy, ::widgetName)
-        when {
-            matches.isEmpty() -> {
-                Toast.makeText(
-                    this, getString(R.string.bang_widget_missing, query), Toast.LENGTH_SHORT
-                ).show()
-                return false
-            }
-            matches.size > 1 -> {
-                Toast.makeText(
-                    this, getString(R.string.bang_widget_ambiguous, query), Toast.LENGTH_SHORT
-                ).show()
-                return false
-            }
-        }
-        val item = matches.first()
+        return com.supernova.launcher.search.AppMatcher
+            .filter(homeWidgets, query, fuzzy, ::homeWidgetName)
+            .map { it.id to homeWidgetName(it) }
+    }
+
+    fun bangLandOnWidgetById(itemId: String): Boolean {
+        val model = viewModel.state.value.model
+        val item = model.items.firstOrNull {
+            it.id == itemId && it.itemType == ItemType.WIDGET
+        } ?: return false
         landOnPage(
             item.page.coerceIn(0, (model.pageCount - 1).coerceAtLeast(0)),
             allowHidden = true
@@ -8023,6 +8038,7 @@ class LauncherActivity :
         private const val STATE_PAGE = "workspace_page"
         private const val STATE_EXTERNAL_ACTION = "pending_external_action"
         private const val STATE_RUN_MACRO = "pending_run_macro"
+        private const val STATE_RUN_MACRO_ARGS = "pending_run_macro_args"
 
         // Every live launcher activity, for closeOtherLaunchers. Main thread
         // only.
@@ -8037,6 +8053,7 @@ class LauncherActivity :
 
         // Settings' shortcut tester: run this macro when Home comes forward.
         const val EXTRA_RUN_MACRO_ID = "extra_run_macro_id"
+        const val EXTRA_RUN_MACRO_ARGS = "extra_run_macro_args"
 
         // Same vertical bias the gesture detector uses for swipe-up/down.
         private const val DRAWER_PULL_BIAS = 1.2f

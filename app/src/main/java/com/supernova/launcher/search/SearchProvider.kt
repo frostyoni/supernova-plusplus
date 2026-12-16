@@ -55,12 +55,26 @@ sealed class SearchResult {
     data class Web(val query: String, val provider: WebEngine) : SearchResult()
     data class ProviderChips(val query: String) : SearchResult()
 
+    // A command row shown while typing an argument-taking bang or a
+    // parameterized !macro. Enter/tap executes it; disabled rows are inline
+    // hints (missing argument, no matching widget) and never fire.
+    data class Command(
+        val id: String,
+        val command: String,
+        val argument: String = "",
+        val title: String,
+        val subtitle: String? = null,
+        val icon: android.graphics.drawable.Drawable? = null,
+        val enabled: Boolean = true
+    ) : SearchResult()
+
     companion object {
         // What Enter opens: the first row the results list shows that one tap
         // opens, in the list's own order. A calculation only copies, and a
         // card's actions are its own.
         fun firstOpenable(results: List<SearchResult>): SearchResult? =
-            results.firstOrNull { it is App }
+            results.firstOrNull { it is Command && it.enabled }
+                ?: results.firstOrNull { it is App }
                 ?: results.firstOrNull { it is Folder }
                 ?: results.firstOrNull { it is Shortcut }
                 ?: results.firstOrNull { it is Contact }

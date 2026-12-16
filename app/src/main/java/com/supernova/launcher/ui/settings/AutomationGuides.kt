@@ -21,6 +21,8 @@ import com.supernova.launcher.automation.AutomationMacros
 import com.supernova.launcher.automation.MacroActionKind
 import com.supernova.launcher.automation.MacroStep
 import com.supernova.launcher.data.ChargingCondition
+import com.supernova.launcher.data.ConditionNodeKind
+import com.supernova.launcher.data.ConditionTrees
 import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextRule
 import com.supernova.launcher.data.ContextTrigger
@@ -126,10 +128,21 @@ object AutomationGuides {
                 updatedAt = now
             )
             is SceneTrigger.Charging -> scene.copy(charging = trigger.condition, updatedAt = now)
-            is SceneTrigger.Condition -> scene.copy(
-                conditions = scene.conditions + trigger.condition,
-                updatedAt = now
-            )
+            is SceneTrigger.Condition -> {
+                val tree = scene.activationTree
+                val leaf = ConditionTrees.leaf(trigger.condition)
+                val nextTree = when {
+                    tree == null -> null
+                    tree.kind == ConditionNodeKind.AND || tree.kind == ConditionNodeKind.OR ->
+                        tree.copy(children = tree.children + leaf)
+                    else -> ConditionTrees.allOf(listOf(tree, leaf))
+                }
+                scene.copy(
+                    conditions = scene.conditions + trigger.condition,
+                    activationTree = nextTree,
+                    updatedAt = now
+                )
+            }
             SceneTrigger.Manual -> scene
         }
     }
@@ -331,8 +344,10 @@ object AutomationGuides {
                 }
             )
             val untriggered = viewModel.scenes.value.filter {
+                val extra = it.activationTree?.let { tree -> ConditionTrees.hasAnyCondition(tree) }
+                    ?: it.conditions.isNotEmpty()
                 it.triggerMinute == null && it.charging == null &&
-                    it.calendarKeyword.isNullOrBlank() && it.conditions.isEmpty()
+                    it.calendarKeyword.isNullOrBlank() && !extra
             }
             if (untriggered.isNotEmpty()) {
                 sheet.section(R.string.guides_scene_saved_section)

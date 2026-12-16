@@ -1,6 +1,6 @@
 @file:Suppress(
     "LongMethod", "MagicNumber", "MaxLineLength", "ReturnCount",
-    "CyclomaticComplexMethod", "TooManyFunctions", "NestedBlockDepth"
+    "CyclomaticComplexMethod", "TooManyFunctions", "NestedBlockDepth", "LargeClass"
 )
 
 package com.supernova.launcher.ui.settings
@@ -99,8 +99,35 @@ object MacroSettings {
             Toast.makeText(context, R.string.macro_detail_empty, Toast.LENGTH_SHORT).show()
             return
         }
+        val required = AutomationMacros.requiredArguments(macro)
+        if (required > 0) {
+            val input = EditText(context).apply {
+                setSingleLine()
+                hint = context.getString(R.string.macro_args_hint, required)
+            }
+            MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.macro_args_title)
+                .setMessage(context.getString(R.string.macro_args_message, required))
+                .setView(DialogField.wrap(input))
+                .setPositiveButton(R.string.run_now) { _, _ ->
+                    val args = AutomationMacros.parseArguments(input.text?.toString().orEmpty())
+                    if (args.size < required) {
+                        Toast.makeText(context, R.string.macro_args_missing, Toast.LENGTH_SHORT).show()
+                    } else {
+                        launchMacroNow(context, macro, args)
+                    }
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+            return
+        }
+        launchMacroNow(context, macro, emptyList())
+    }
+
+    private fun launchMacroNow(context: Context, macro: AutomationMacro, args: List<String>) {
         val intent = Intent(context, LauncherActivity::class.java)
             .putExtra(LauncherActivity.EXTRA_RUN_MACRO_ID, macro.id)
+            .putStringArrayListExtra(LauncherActivity.EXTRA_RUN_MACRO_ARGS, ArrayList(args))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
             .onSuccess { (context as? Activity)?.finish() }
@@ -151,6 +178,16 @@ object MacroSettings {
                     }
                 }
             )
+            sheet.row(
+                title = context.getString(R.string.scene_duplicate),
+                subtitle = context.getString(R.string.macro_duplicate_subtitle),
+                icon = R.drawable.ic_menu_paste,
+                iconColor = AutomationUi.mutedColor(context),
+                onClick = {
+                    sheet.dialog.dismiss()
+                    duplicateMacro(context, viewModel, current, onChanged)
+                }
+            )
             sheet.section(R.string.macro_edit_step)
             if (current.steps.isEmpty()) {
                 sheet.note(context.getString(R.string.macro_detail_empty))
@@ -176,6 +213,7 @@ object MacroSettings {
             if (current.steps.dropLast(1).any { it.action == MacroActionKind.LAUNCH_APP }) {
                 sheet.note(context.getString(R.string.macro_launch_order_warning))
             }
+            sheet.note(context.getString(R.string.macro_args_help))
             sheet.addRowButton(context.getString(R.string.macro_add_step)) {
                 addStep(context, viewModel, current) { step ->
                     val updated = current.copy(steps = current.steps + step)
@@ -329,6 +367,44 @@ object MacroSettings {
         dialog.show()
     }
 
+    private fun duplicateMacro(
+        context: Context,
+        viewModel: LauncherViewModel,
+        macro: AutomationMacro,
+        onChanged: () -> Unit
+    ) {
+        val existing = AutomationMacros.list(context)
+        val taken = existing.map { it.token.lowercase() }.toSet()
+        val token = AutomationMacros.uniqueToken(macro.token, taken)
+        val copy = AutomationMacro(
+            id = java.util.UUID.randomUUID().toString(),
+            token = token,
+            name = context.getString(
+                R.string.macro_copy_name,
+                macro.name.ifBlank { macro.token }
+            ),
+            steps = macro.steps
+        )
+        save(context, existing + copy)
+        onChanged()
+        Toast.makeText(
+            context,
+            context.getString(R.string.macro_duplicated, "!${copy.token}"),
+            Toast.LENGTH_SHORT
+        ).show()
+        editMacro(context, viewModel, copy, onChanged)
+    }
+
+    private fun pickArgument(context: Context, then: (String) -> Unit) {
+        val labels = (1..4).map { "{$it}" }.toTypedArray()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.macro_pick_argument)
+            .setMessage(R.string.macro_pick_argument_help)
+            .setItems(labels) { _, which -> then(labels[which]) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun addStep(context: Context, viewModel: LauncherViewModel, macro: AutomationMacro, then: (MacroStep) -> Unit) {
         val actions = MacroActionKind.entries
         val labels = actions.map { context.getString(actionLabel(it)) }.toTypedArray()
@@ -336,9 +412,17 @@ object MacroSettings {
             .setTitle(R.string.macro_pick_action)
             .setItems(labels) { _, which ->
                 val action = actions[which]
-                pickTarget(context, viewModel, action, macro.id) { target, number ->
+                pickTarget(context, viewModel, action, macro.id) { target, number, numberArg ->
                     pickCondition(context, viewModel) { condition ->
-                        then(MacroStep(action = action, target = target, number = number, onlyIf = condition))
+                        then(
+                            MacroStep(
+                                action = action,
+                                target = target,
+                                number = number,
+                                numberArg = numberArg,
+                                onlyIf = condition
+                            )
+                        )
                     }
                 }
             }
@@ -351,19 +435,24 @@ object MacroSettings {
         viewModel: LauncherViewModel,
         action: MacroActionKind,
         macroId: String?,
-        then: (String, Int?) -> Unit
+        then: (String, Int?, Int?) -> Unit
     ) {
+        val argLabel = context.getString(R.string.macro_use_argument)
         when (action) {
-            MacroActionKind.RELEASE_MANUAL_OVERRIDE -> then("", null)
+            MacroActionKind.RELEASE_MANUAL_OVERRIDE -> then("", null, null)
             MacroActionKind.APPLY_SCENE -> {
                 val scenes = viewModel.scenes.value
                 if (scenes.isEmpty()) {
                     Toast.makeText(context, R.string.scene_none, Toast.LENGTH_SHORT).show()
                     return
                 }
+                val labels = scenes.map { it.name } + argLabel
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_scene)
-                    .setItems(scenes.map { it.name }.toTypedArray()) { _, which -> then(scenes[which].id, null) }
+                    .setItems(labels.toTypedArray()) { _, which ->
+                        if (which == scenes.size) pickArgument(context) { then(it, null, null) }
+                        else then(scenes[which].id, null, null)
+                    }
                     .setNegativeButton(R.string.cancel, null)
                     .show()
             }
@@ -373,11 +462,15 @@ object MacroSettings {
                     Toast.makeText(context, R.string.guides_no_apps, Toast.LENGTH_SHORT).show()
                     return
                 }
+                val labels = apps.map { it.label } + argLabel
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_app)
-                    .setItems(apps.map { it.label }.toTypedArray()) { _, which ->
-                        val app = apps[which]
-                        then("${app.packageName}/${app.className}", null)
+                    .setItems(labels.toTypedArray()) { _, which ->
+                        if (which == apps.size) pickArgument(context) { then(it, null, null) }
+                        else {
+                            val app = apps[which]
+                            then("${app.packageName}/${app.className}", null, null)
+                        }
                     }
                     .setNegativeButton(R.string.cancel, null)
                     .show()
@@ -388,10 +481,12 @@ object MacroSettings {
                     Toast.makeText(context, R.string.macro_no_popup_widgets, Toast.LENGTH_SHORT).show()
                     return
                 }
+                val labels = items.map { it.label.ifBlank { it.id } } + argLabel
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_popup_widget)
-                    .setItems(items.map { it.label.ifBlank { it.id } }.toTypedArray()) { _, which ->
-                        then(items[which].id, null)
+                    .setItems(labels.toTypedArray()) { _, which ->
+                        if (which == items.size) pickArgument(context) { then(it, null, null) }
+                        else then(items[which].id, null, null)
                     }
                     .setNegativeButton(R.string.cancel, null)
                     .show()
@@ -402,16 +497,17 @@ object MacroSettings {
                     Toast.makeText(context, R.string.macro_no_stacks, Toast.LENGTH_SHORT).show()
                     return
                 }
+                val labels = items.map { it.label.ifBlank { it.id } }
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_stack)
-                    .setItems(items.map { it.label.ifBlank { it.id } }.toTypedArray()) { _, which ->
+                    .setItems(labels.toTypedArray()) { _, which ->
                         val item = items[which]
                         val members = WidgetStacks.order(item)
                         MaterialAlertDialogBuilder(context)
                             .setTitle(R.string.macro_target_stack_member)
                             .setItems(members.mapIndexed { index, member ->
                                 "${index + 1}. ${member.provider.substringBefore('/').ifBlank { member.appWidgetId?.toString() ?: "Widget" }}"
-                            }.toTypedArray()) { _, memberWhich -> then(item.id, memberWhich) }
+                            }.toTypedArray()) { _, memberWhich -> then(item.id, memberWhich, null) }
                             .setNegativeButton(R.string.cancel, null)
                             .show()
                     }
@@ -421,8 +517,8 @@ object MacroSettings {
             MacroActionKind.NAVIGATE_PAGE -> {
                 val pages = viewModel.state.value.model.pageCount.coerceAtLeast(1)
                 val input = EditText(context).apply {
-                    inputType = InputType.TYPE_CLASS_NUMBER
-                    hint = context.getString(R.string.macro_page_hint, pages)
+                    inputType = InputType.TYPE_CLASS_TEXT
+                    hint = context.getString(R.string.macro_page_hint_arg, pages)
                     setSingleLine()
                 }
                 val dialog = MaterialAlertDialogBuilder(context)
@@ -433,12 +529,19 @@ object MacroSettings {
                     .create()
                 dialog.setOnShowListener {
                     dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                        val n = input.text?.toString()?.trim()?.toIntOrNull()
-                        if (n != null && n in 1..pages) {
-                            dialog.dismiss()
-                            then("", n)
-                        } else {
-                            Toast.makeText(context, R.string.macro_page_invalid, Toast.LENGTH_SHORT).show()
+                        val raw = input.text?.toString()?.trim().orEmpty()
+                        val arg = AutomationMacros.argumentIndex(raw)
+                        val n = raw.toIntOrNull()
+                        when {
+                            arg != null -> {
+                                dialog.dismiss()
+                                then("", null, arg)
+                            }
+                            n != null && n in 1..pages -> {
+                                dialog.dismiss()
+                                then("", n, null)
+                            }
+                            else -> Toast.makeText(context, R.string.macro_page_invalid_arg, Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -452,10 +555,12 @@ object MacroSettings {
                     Toast.makeText(context, R.string.macro_no_widgets, Toast.LENGTH_SHORT).show()
                     return
                 }
+                val labels = items.map { it.label.ifBlank { it.id } } + argLabel
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_widget)
-                    .setItems(items.map { it.label.ifBlank { it.id } }.toTypedArray()) { _, which ->
-                        then(items[which].id, null)
+                    .setItems(labels.toTypedArray()) { _, which ->
+                        if (which == items.size) pickArgument(context) { then(it, null, null) }
+                        else then(items[which].id, null, null)
                     }
                     .setNegativeButton(R.string.cancel, null)
                     .show()
@@ -466,18 +571,20 @@ object MacroSettings {
                     Toast.makeText(context, R.string.guides_no_folders, Toast.LENGTH_SHORT).show()
                     return
                 }
+                val labels = folders.map { it.label.ifBlank { it.id } } + argLabel
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_folder)
-                    .setItems(folders.map { it.label.ifBlank { it.id } }.toTypedArray()) { _, which ->
-                        then(folders[which].id, null)
+                    .setItems(labels.toTypedArray()) { _, which ->
+                        if (which == folders.size) pickArgument(context) { then(it, null, null) }
+                        else then(folders[which].id, null, null)
                     }
                     .setNegativeButton(R.string.cancel, null)
                     .show()
             }
             MacroActionKind.WAIT -> {
                 val input = EditText(context).apply {
-                    inputType = InputType.TYPE_CLASS_NUMBER
-                    hint = context.getString(R.string.macro_wait_hint)
+                    inputType = InputType.TYPE_CLASS_TEXT
+                    hint = context.getString(R.string.macro_wait_hint_arg)
                     setSingleLine()
                 }
                 val dialog = MaterialAlertDialogBuilder(context)
@@ -488,12 +595,19 @@ object MacroSettings {
                     .create()
                 dialog.setOnShowListener {
                     dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                        val seconds = input.text?.toString()?.trim()?.toIntOrNull()
-                        if (seconds != null && seconds in 0..30) {
-                            dialog.dismiss()
-                            then("", seconds)
-                        } else {
-                            Toast.makeText(context, R.string.macro_wait_invalid, Toast.LENGTH_SHORT).show()
+                        val raw = input.text?.toString()?.trim().orEmpty()
+                        val arg = AutomationMacros.argumentIndex(raw)
+                        val seconds = raw.toIntOrNull()
+                        when {
+                            arg != null -> {
+                                dialog.dismiss()
+                                then("", null, arg)
+                            }
+                            seconds != null && seconds in 0..30 -> {
+                                dialog.dismiss()
+                                then("", seconds, null)
+                            }
+                            else -> Toast.makeText(context, R.string.macro_wait_invalid_arg, Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -505,10 +619,12 @@ object MacroSettings {
                     Toast.makeText(context, R.string.macro_no_others, Toast.LENGTH_SHORT).show()
                     return
                 }
+                val labels = others.map { "!${it.token}" } + argLabel
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.macro_target_macro)
-                    .setItems(others.map { "!${it.token}" }.toTypedArray()) { _, which ->
-                        then(others[which].id, null)
+                    .setItems(labels.toTypedArray()) { _, which ->
+                        if (which == others.size) pickArgument(context) { then(it, null, null) }
+                        else then(others[which].id, null, null)
                     }
                     .setNegativeButton(R.string.cancel, null)
                     .show()
@@ -572,8 +688,8 @@ object MacroSettings {
                 val member = step.number?.let { (it + 1).toString() } ?: "?"
                 "$label #$member"
             }
-            MacroActionKind.WAIT -> "${step.number ?: 0}s"
-            MacroActionKind.NAVIGATE_PAGE -> "${step.number ?: "?"}"
+            MacroActionKind.WAIT -> step.numberArg?.let { "{${it}}s" } ?: "${step.number ?: 0}s"
+            MacroActionKind.NAVIGATE_PAGE -> step.numberArg?.let { "{${it}}" } ?: "${step.number ?: "?"}"
             MacroActionKind.RUN_MACRO -> AutomationMacros.list(context).firstOrNull { it.id == step.target }?.let { "!${it.token}" } ?: step.target
             MacroActionKind.RELEASE_MANUAL_OVERRIDE -> ""
         }

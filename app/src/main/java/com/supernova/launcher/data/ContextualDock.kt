@@ -96,7 +96,9 @@ data class ContextRule(
     val exitDelayMs: Long? = null,
     val minLaunches: Int = 1,
     // Additional conditions that must also hold at the same time (AND).
-    val extraConditions: List<ContextCondition> = emptyList()
+    val extraConditions: List<ContextCondition> = emptyList(),
+    // Grouped AND/OR/NOT logic. Null keeps the legacy flat AND list above.
+    val conditionTree: ConditionNode? = null
 ) {
     fun primaryCondition(): ContextCondition =
         ContextCondition(
@@ -112,7 +114,13 @@ data class ContextRule(
             minLaunches = minLaunches
         )
 
-    fun allConditions(): List<ContextCondition> = listOf(primaryCondition()) + extraConditions
+    fun legacyConditions(): List<ContextCondition> = listOf(primaryCondition()) + extraConditions
+
+    fun allConditions(): List<ContextCondition> =
+        conditionTree?.let { ConditionTrees.collectConditions(it) } ?: legacyConditions()
+
+    fun allConditions(groups: List<ConditionGroup>): List<ContextCondition> =
+        conditionTree?.let { ConditionTrees.collectConditions(it, groups) } ?: legacyConditions()
 
     fun withConditions(conditions: List<ContextCondition>): ContextRule {
         val first = conditions.first()
@@ -127,7 +135,28 @@ data class ContextRule(
             entryDelayMs = first.entryDelayMs,
             exitDelayMs = first.exitDelayMs,
             minLaunches = first.minLaunches,
-            extraConditions = conditions.drop(1)
+            extraConditions = conditions.drop(1),
+            conditionTree = null
+        )
+    }
+
+    fun withConditionTree(tree: ConditionNode?): ContextRule {
+        if (tree == null) return copy(conditionTree = null)
+        val leaves = ConditionTrees.collectConditions(tree)
+        val first = leaves.firstOrNull() ?: primaryCondition()
+        return copy(
+            trigger = first.trigger,
+            deviceAddress = first.deviceAddress,
+            deviceName = first.deviceName,
+            keyword = first.keyword,
+            days = first.days,
+            fromMinute = first.fromMinute,
+            toMinute = first.toMinute,
+            entryDelayMs = first.entryDelayMs,
+            exitDelayMs = first.exitDelayMs,
+            minLaunches = first.minLaunches,
+            extraConditions = if (leaves.isEmpty()) emptyList() else leaves.drop(1),
+            conditionTree = tree
         )
     }
 }
@@ -225,7 +254,16 @@ object ContextMatcher {
         }
 
     fun matches(rule: ContextRule, facts: ContextFacts): Boolean =
-        rule.allConditions().all { matchesCondition(it, facts) }
+        matchesNode(ConditionTrees.contextRoot(rule), facts)
+
+    private fun matchesNode(node: ConditionNode, facts: ContextFacts): Boolean = when (node.kind) {
+        ConditionNodeKind.LEAF -> node.condition?.let { matchesCondition(it, facts) } ?: false
+        ConditionNodeKind.AND -> node.children.all { matchesNode(it, facts) }
+        ConditionNodeKind.OR -> node.children.any { matchesNode(it, facts) }
+        ConditionNodeKind.NOT -> node.children.firstOrNull()?.let { !matchesNode(it, facts) } ?: false
+        // Group definitions are resolved by the engine; a bare matcher has no store.
+        ConditionNodeKind.GROUP -> false
+    }
 
     fun matchesCondition(condition: ContextCondition, facts: ContextFacts): Boolean = when (condition.trigger) {
         ContextTrigger.WIRED_HEADPHONES -> facts.outputs.any { it.kind == OutputKind.WIRED }
@@ -298,7 +336,7 @@ data class ContextualDockBackup(
 
 // Rules and backups as they are kept on disk.
 object ContextRules {
-    const val BACKUP_VERSION = 1
+    const val BACKUP_VERSION = 2
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val serializer = ListSerializer(ContextRule.serializer())
 

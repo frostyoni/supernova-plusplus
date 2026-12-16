@@ -22,7 +22,10 @@ import androidx.core.content.ContextCompat
 import com.supernova.launcher.AppFormat
 import com.supernova.launcher.SupernovaApp
 import com.supernova.launcher.automation.AutomationMacros
+import com.supernova.launcher.automation.AutomationStore
 import com.supernova.launcher.data.ChargingCondition
+import com.supernova.launcher.data.ConditionNodeKind
+import com.supernova.launcher.data.ConditionTrees
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.R
 import com.supernova.launcher.data.Scene
@@ -181,11 +184,11 @@ object SceneSettings {
         ) { configureConditions(context, viewModel, scene) }
         item(
             R.string.scene_activation_conditions,
-            conditionListSummary(context, scene.conditions)
+            conditionTreeSummary(context, scene, deactivate = false)
         ) { editConditionList(context, viewModel, scene, deactivate = false) }
         item(
             R.string.scene_deactivation_conditions,
-            conditionListSummary(context, scene.deactivateOn)
+            conditionTreeSummary(context, scene, deactivate = true)
         ) { editConditionList(context, viewModel, scene, deactivate = true) }
         item(
             R.string.scene_expiry_min_duration,
@@ -264,12 +267,14 @@ object SceneSettings {
         return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
 
-    private fun conditionListSummary(
-        context: Context,
-        conditions: List<com.supernova.launcher.data.ContextCondition>
-    ): String = conditions.takeIf { it.isNotEmpty() }
-        ?.joinToString(", ") { ContextualDockSettings.conditionLabel(context, it) }
-        ?: context.getString(R.string.scene_menu_none)
+    private fun conditionTreeSummary(context: Context, scene: Scene, deactivate: Boolean): String {
+        val groups = AutomationStore.conditionGroups(context)
+        val tree = if (deactivate) scene.deactivationTree else scene.activationTree
+        if (tree != null) return ConditionTreeUi.summary(context, tree, groups)
+        val flat = if (deactivate) scene.deactivateOn else scene.conditions
+        return if (flat.isEmpty()) context.getString(R.string.scene_menu_none)
+        else flat.joinToString(", ") { ContextualDockSettings.conditionLabel(context, it) }
+    }
 
     private fun timingSummary(context: Context, scene: Scene): String {
         val parts = buildList {
@@ -397,6 +402,7 @@ object SceneSettings {
         )
         save(viewModel, viewModel.scenes.value + copy)
         Toast.makeText(context, context.getString(R.string.scene_saved, copy.values.size), Toast.LENGTH_SHORT).show()
+        showSceneMenu(context, viewModel, copy)
     }
 
     private fun toggleTransitionPin(context: Context, viewModel: LauncherViewModel, scene: Scene) {
@@ -556,12 +562,26 @@ object SceneSettings {
         val parts = mutableListOf<String>()
         scheduleSummary(context, scene)?.let(parts::add)
         legacyConditionSummary(context, scene)?.let(parts::add)
-        if (scene.conditions.isNotEmpty()) {
+        val groups = AutomationStore.conditionGroups(context)
+        val activationTree = scene.activationTree
+        if (activationTree != null) {
+            if (ConditionTrees.hasAnyCondition(activationTree, groups)) {
+                parts += ConditionTreeUi.summary(context, activationTree, groups)
+            }
+        } else if (scene.conditions.isNotEmpty()) {
             parts += scene.conditions.joinToString(", ") {
                 ContextualDockSettings.conditionLabel(context, it)
             }
         }
-        if (scene.deactivateOn.isNotEmpty()) {
+        val deactivationTree = scene.deactivationTree
+        if (deactivationTree != null) {
+            if (ConditionTrees.hasAnyCondition(deactivationTree, groups)) {
+                parts += context.getString(
+                    R.string.scene_subtitle_ends,
+                    ConditionTreeUi.summary(context, deactivationTree, groups)
+                )
+            }
+        } else if (scene.deactivateOn.isNotEmpty()) {
             parts += context.getString(
                 R.string.scene_subtitle_ends,
                 scene.deactivateOn.joinToString(" / ") {
@@ -668,86 +688,48 @@ object SceneSettings {
         scene: Scene,
         deactivate: Boolean
     ) {
-        var current = scene
-        var allScenes = viewModel.scenes.value
-        val sheet = AutomationUi.sheet(
-            context,
-            if (deactivate) R.string.scene_deactivation_conditions else R.string.scene_activation_conditions,
-            context.getString(
-                if (deactivate) R.string.scene_deactivation_conditions_help
-                else R.string.scene_activation_conditions_help
+        val groups = AutomationStore.conditionGroups(context)
+        val initial = if (deactivate) {
+            scene.deactivationTree ?: ConditionTrees.fromConditions(
+                scene.deactivateOn, ConditionNodeKind.OR
             )
-        )
-        fun conditions(): List<com.supernova.launcher.data.ContextCondition> =
-            if (deactivate) current.deactivateOn else current.conditions
-        var refresh: () -> Unit = {}
-
-        fun persist(updated: Scene) {
-            current = updated
-            allScenes = if (allScenes.any { it.id == updated.id }) {
-                allScenes.map { if (it.id == updated.id) updated else it }
-            } else {
-                allScenes + updated
-            }
-            save(viewModel, allScenes)
-            refresh()
-        }
-
-        fun replaceConditions(next: List<com.supernova.launcher.data.ContextCondition>) {
-            persist(
-                if (deactivate) current.copy(deactivateOn = next, updatedAt = System.currentTimeMillis())
-                else current.copy(conditions = next, updatedAt = System.currentTimeMillis())
+        } else {
+            scene.activationTree ?: ConditionTrees.fromConditions(
+                scene.conditions, ConditionNodeKind.AND
             )
         }
-
-        refresh = {
-            sheet.clear()
-            val list = conditions()
-            if (list.isEmpty()) {
-                sheet.note(
-                    context.getString(
-                        if (deactivate) R.string.scene_deactivation_none
-                        else R.string.scene_activation_none
+        ConditionTreeUi.edit(
+            context = context,
+            title = context.getString(
+                if (deactivate) R.string.scene_deactivation_conditions else R.string.scene_activation_conditions
+            ),
+            initial = initial,
+            groups = groups,
+            allowEmpty = true,
+            editingGroupId = null,
+            onSave = { tree ->
+                val has = ConditionTrees.hasAnyCondition(tree, groups)
+                val updated = if (deactivate) {
+                    scene.copy(
+                        deactivationTree = if (has) tree else null,
+                        deactivateOn = ConditionTrees.collectConditions(tree),
+                        updatedAt = System.currentTimeMillis()
                     )
-                )
-            }
-            list.forEachIndexed { index, condition ->
-                sheet.conditionRow(
-                    title = context.getString(
-                        R.string.scene_condition_n,
-                        index + 1,
-                        ContextualDockSettings.conditionLabel(context, condition)
-                    ),
-                    delay = ContextualDockSettings.conditionDelaySummary(context, condition),
-                    onEdit = {
-                        ContextualDockSettings.pickCondition(
-                            context,
-                            current = condition,
-                            allowRemove = true,
-                            onRemove = {
-                                replaceConditions(conditions().filterIndexed { i, _ -> i != index })
-                            }
-                        ) { updated ->
-                            replaceConditions(conditions().mapIndexed { i, c -> if (i == index) updated else c })
-                        }
-                    },
-                    onDelays = {
-                        ContextualDockSettings.askDelays(context, condition) { delayed ->
-                            replaceConditions(conditions().mapIndexed { i, c -> if (i == index) delayed else c })
-                        }
-                    }
-                )
-            }
-            sheet.addRowButton(context.getString(R.string.scene_add_condition)) {
-                ContextualDockSettings.pickCondition(context, current = null, allowRemove = false) { added ->
-                    replaceConditions(conditions() + added)
+                } else {
+                    scene.copy(
+                        activationTree = if (has) tree else null,
+                        conditions = ConditionTrees.collectConditions(tree),
+                        updatedAt = System.currentTimeMillis()
+                    )
                 }
-            }
-            sheet.refit()
-        }
-        refresh()
-        sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
-        sheet.show()
+                save(
+                    viewModel,
+                    viewModel.scenes.value.map { if (it.id == scene.id) updated else it }
+                )
+                showSceneMenu(context, viewModel, updated)
+            },
+            onCancel = { showSceneMenu(context, viewModel, scene) }
+        )
     }
 
     private fun editAutomationTiming(context: Context, viewModel: LauncherViewModel, scene: Scene) {

@@ -1695,6 +1695,7 @@ class SettingsActivity : AppCompatActivity() {
         val labels = if (builtIn) {
             arrayOf(
                 getString(R.string.theme_apply),
+                getString(R.string.scene_duplicate),
                 getString(R.string.theme_copy_json)
             )
         } else {
@@ -1702,6 +1703,7 @@ class SettingsActivity : AppCompatActivity() {
                 getString(R.string.theme_apply),
                 getString(R.string.theme_update_from_current),
                 getString(R.string.theme_rename),
+                getString(R.string.scene_duplicate),
                 getString(R.string.theme_copy_json),
                 getString(R.string.theme_delete)
             )
@@ -1715,7 +1717,8 @@ class SettingsActivity : AppCompatActivity() {
                             viewModel.setAll(theme.toPrefWrites())
                             Toast.makeText(this, getString(R.string.theme_applied, theme.name), Toast.LENGTH_SHORT).show()
                         }
-                        1 -> {
+                        1 -> duplicateTheme(theme)
+                        2 -> {
                             val clipboard = getSystemService(android.content.ClipboardManager::class.java)
                             clipboard?.setPrimaryClip(
                                 android.content.ClipData.newPlainText(
@@ -1759,7 +1762,8 @@ class SettingsActivity : AppCompatActivity() {
                             .setNegativeButton(R.string.cancel, null)
                             .show()
                     }
-                    3 -> {
+                    3 -> duplicateTheme(theme)
+                    4 -> {
                         val clipboard = getSystemService(android.content.ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(
                             android.content.ClipData.newPlainText(
@@ -1769,7 +1773,7 @@ class SettingsActivity : AppCompatActivity() {
                         )
                         Toast.makeText(this, R.string.theme_copied, Toast.LENGTH_SHORT).show()
                     }
-                    4 -> {
+                    5 -> {
                         com.supernova.launcher.data.ThemeStore.delete(this, theme.id)
                         render()
                     }
@@ -1777,6 +1781,25 @@ class SettingsActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    private fun duplicateTheme(theme: com.supernova.launcher.data.SavedTheme) {
+        val taken = com.supernova.launcher.data.ThemeStore.list(this)
+            .map { it.name.trim().lowercase() }.toSet()
+        val base = getString(R.string.theme_copy_name, theme.name)
+        var name = base
+        var n = 2
+        while (name.lowercase() in taken) {
+            name = "$base $n"
+            n++
+        }
+        val copy = theme.copy(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name
+        )
+        com.supernova.launcher.data.ThemeStore.save(this, copy)
+        Toast.makeText(this, getString(R.string.theme_duplicated, name), Toast.LENGTH_SHORT).show()
+        render()
     }
 
     private fun showPaletteSourcePicker() {

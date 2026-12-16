@@ -1,4 +1,4 @@
-@file:Suppress("MagicNumber", "ReturnCount", "CyclomaticComplexMethod", "TooManyFunctions")
+@file:Suppress("MagicNumber", "ReturnCount", "CyclomaticComplexMethod", "TooManyFunctions", "LongParameterList")
 
 package com.supernova.launcher.automation
 
@@ -55,7 +55,15 @@ object MacroRuntime {
         onDone: ((Boolean) -> Unit)? = null
     ): Boolean {
         val macro = AutomationMacros.match(context, query) ?: return false
-        runMacro(macro, origin, host, resolveMacro = { findByIdOrToken(context, it) }, onDone = onDone)
+        val args = AutomationMacros.parseArguments(AutomationMacros.argumentText(query))
+        runMacro(
+            macro,
+            origin,
+            host,
+            resolveMacro = { findByIdOrToken(context, it) },
+            args = args,
+            onDone = onDone
+        )
         return true
     }
 
@@ -64,6 +72,7 @@ object MacroRuntime {
         macroIdOrToken: String,
         origin: SceneApplySource,
         host: MacroHost,
+        args: List<String> = emptyList(),
         onDone: ((Boolean) -> Unit)? = null
     ) {
         val macro = findByIdOrToken(context, macroIdOrToken)
@@ -72,7 +81,14 @@ object MacroRuntime {
             onDone?.invoke(false)
             return
         }
-        runMacro(macro, origin, host, resolveMacro = { findByIdOrToken(context, it) }, onDone = onDone)
+        runMacro(
+            macro,
+            origin,
+            host,
+            resolveMacro = { findByIdOrToken(context, it) },
+            args = args,
+            onDone = onDone
+        )
     }
 
     private fun findByIdOrToken(context: Context, target: String): AutomationMacro? =
@@ -90,6 +106,7 @@ object MacroRuntime {
         origin: SceneApplySource,
         host: MacroHost,
         resolveMacro: (String) -> AutomationMacro? = { null },
+        args: List<String> = emptyList(),
         onDone: ((Boolean) -> Unit)? = null
     ) {
         val key = macro.id.ifBlank { macro.token }
@@ -108,11 +125,21 @@ object MacroRuntime {
         lastStartedAt[key] = now
         val job = scope.launch(start = CoroutineStart.LAZY) {
             var ok = false
+            var failure: String? = null
             var cancelled = false
             try {
-                ok = withTimeoutOrNull(MAX_TOTAL_MS) {
-                    execute(resolveMacro, macro, origin, host)
-                } ?: false
+                val outcome = withTimeoutOrNull(MAX_TOTAL_MS) {
+                    execute(resolveMacro, macro, origin, host, args)
+                }
+                if (outcome == null) {
+                    // Timed out: withTimeoutOrNull only returns null for the
+                    // cancellation; execute reports success as an empty string.
+                    failure = "Macro failed or timed out"
+                    ok = false
+                } else {
+                    ok = outcome.isEmpty()
+                    failure = outcome.ifEmpty { null }
+                }
             } catch (cancel: CancellationException) {
                 cancelled = true
                 throw cancel
@@ -124,7 +151,7 @@ object MacroRuntime {
                     host.logMacro(
                         if (ok) AutomationEventType.APPLIED else AutomationEventType.FAILED,
                         macroLabel(macro),
-                        if (ok) "Macro finished" else "Macro failed or timed out"
+                        if (ok) "Macro finished" else failure ?: "Macro failed or timed out"
                     )
                 }
                 onDone?.invoke(ok)
@@ -137,38 +164,49 @@ object MacroRuntime {
     private fun macroLabel(macro: AutomationMacro): String =
         macro.name.ifBlank { "!${macro.token}" }
 
+    // Returns an empty string on success, or the failure reason for the
+    // history log. Callers use timeout wrapper's null to tell timeout apart.
     private suspend fun execute(
         resolveMacro: (String) -> AutomationMacro?,
         macro: AutomationMacro,
         origin: SceneApplySource,
-        host: MacroHost
-    ): Boolean {
-        if (macro.steps.isEmpty()) return false
+        host: MacroHost,
+        args: List<String>
+    ): String {
+        if (macro.steps.isEmpty()) return "Macro has no steps"
         for (step in macro.steps.take(MAX_STEPS)) {
             if (!conditionHolds(step.onlyIf, host)) continue
+            val target = AutomationMacros.substitute(step.target, args)
+                ?: return "Missing macro argument in target"
+            val number = if (step.numberArg != null) {
+                AutomationMacros.resolveNumber(step, args)
+                    ?: return "Missing or invalid macro argument {${step.numberArg}}"
+            } else {
+                step.number
+            }
             val ok = when (step.action) {
-                MacroActionKind.APPLY_SCENE -> applyScene(step.target, origin, host)
+                MacroActionKind.APPLY_SCENE -> applyScene(target, origin, host)
                 MacroActionKind.RELEASE_MANUAL_OVERRIDE -> {
                     host.releaseManualOverride()
                     true
                 }
-                MacroActionKind.LAUNCH_APP -> host.launchMacroApp(step.target)
-                MacroActionKind.SHOW_POPUP_WIDGET -> host.showMacroPopupWidget(step.target)
+                MacroActionKind.LAUNCH_APP -> host.launchMacroApp(target)
+                MacroActionKind.SHOW_POPUP_WIDGET -> host.showMacroPopupWidget(target)
                 MacroActionKind.SELECT_WIDGET_STACK_MEMBER ->
-                    host.selectMacroStackMember(step.target, step.number)
-                MacroActionKind.NAVIGATE_PAGE -> host.navigateMacroPage(step.number)
-                MacroActionKind.NAVIGATE_WIDGET -> host.navigateMacroWidget(step.target)
-                MacroActionKind.OPEN_FOLDER -> host.openMacroFolder(step.target)
-                MacroActionKind.RUN_MACRO -> runNested(resolveMacro, host, step.target, origin)
+                    host.selectMacroStackMember(target, number)
+                MacroActionKind.NAVIGATE_PAGE -> host.navigateMacroPage(number)
+                MacroActionKind.NAVIGATE_WIDGET -> host.navigateMacroWidget(target)
+                MacroActionKind.OPEN_FOLDER -> host.openMacroFolder(target)
+                MacroActionKind.RUN_MACRO -> runNested(resolveMacro, host, target, origin, args)
                 MacroActionKind.WAIT -> {
-                    val seconds = (step.number ?: 0).coerceIn(0, MAX_WAIT_SECONDS)
+                    val seconds = (number ?: 0).coerceIn(0, MAX_WAIT_SECONDS)
                     if (seconds > 0) delay(seconds * 1_000L)
                     true
                 }
             }
-            if (!ok) return false
+            if (!ok) return "Macro step failed"
         }
-        return true
+        return ""
     }
 
     private suspend fun applyScene(target: String, origin: SceneApplySource, host: MacroHost): Boolean =
@@ -182,11 +220,12 @@ object MacroRuntime {
         resolveMacro: (String) -> AutomationMacro?,
         host: MacroHost,
         target: String,
-        origin: SceneApplySource
+        origin: SceneApplySource,
+        args: List<String>
     ): Boolean {
         val macro = resolveMacro(target) ?: return false
         val deferred = CompletableDeferred<Boolean>()
-        runMacro(macro, origin, host, resolveMacro) { deferred.complete(it) }
+        runMacro(macro, origin, host, resolveMacro, args) { deferred.complete(it) }
         return deferred.await()
     }
 

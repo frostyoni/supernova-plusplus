@@ -3,7 +3,9 @@
 package com.supernova.launcher.automation
 
 import android.content.Context
+import com.supernova.launcher.data.ConditionGroup
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -32,18 +34,21 @@ object AutomationStore {
         val refreshOnSystemEvents: Boolean = true
     )
 
-    const val BACKUP_VERSION = 1
+    const val BACKUP_VERSION = 2
 
     @Serializable
     data class Backup(
         val version: Int = BACKUP_VERSION,
         val hysteresis: HysteresisDefaults = HysteresisDefaults(),
-        val widgetRefresh: WidgetRefreshPolicy = WidgetRefreshPolicy()
+        val widgetRefresh: WidgetRefreshPolicy = WidgetRefreshPolicy(),
+        val conditionGroups: List<ConditionGroup> = emptyList()
     )
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val lock = Any()
     private const val KEY_WIDGET_POLICY = "widget_refresh_v1"
+    private const val KEY_CONDITION_GROUPS = "condition_groups_v1"
+    private val groupSerializer = ListSerializer(ConditionGroup.serializer())
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -74,6 +79,21 @@ object AutomationStore {
         synchronized(lock) {
             prefs(context).edit()
                 .putString(KEY_WIDGET_POLICY, json.encodeToString(WidgetRefreshPolicy.serializer(), policy))
+                .apply()
+        }
+    }
+
+    fun conditionGroups(context: Context): List<ConditionGroup> =
+        synchronized(lock) {
+            prefs(context).getString(KEY_CONDITION_GROUPS, null)
+                ?.let { raw -> runCatching { json.decodeFromString(groupSerializer, raw) }.getOrNull() }
+                ?: emptyList()
+        }
+
+    fun saveConditionGroups(context: Context, groups: List<ConditionGroup>) {
+        synchronized(lock) {
+            prefs(context).edit()
+                .putString(KEY_CONDITION_GROUPS, json.encodeToString(groupSerializer, groups))
                 .apply()
         }
     }
@@ -128,7 +148,8 @@ object AutomationStore {
             Backup(
                 version = BACKUP_VERSION,
                 hysteresis = hysteresis(context),
-                widgetRefresh = widgetRefreshPolicy(context)
+                widgetRefresh = widgetRefreshPolicy(context),
+                conditionGroups = conditionGroups(context)
             )
         )
 
@@ -151,6 +172,7 @@ object AutomationStore {
         val backup = decodeBackup(raw) ?: return false
         saveHysteresis(context, backup.hysteresis)
         saveWidgetRefreshPolicy(context, backup.widgetRefresh)
+        saveConditionGroups(context, backup.conditionGroups)
         return true
     }
 }

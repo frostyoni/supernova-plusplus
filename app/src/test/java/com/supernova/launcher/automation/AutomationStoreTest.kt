@@ -79,13 +79,13 @@ class AutomationStoreTest {
         assertEquals(backup, json.decodeFromString(AutomationStore.Backup.serializer(), json.encodeToString(AutomationStore.Backup.serializer(), backup)))
         // Older backup without the new fields still decodes.
         val minimal = json.decodeFromString(AutomationStore.Backup.serializer(), "{}")
-        assertEquals(1, minimal.version)
+        assertEquals(AutomationStore.BACKUP_VERSION, minimal.version)
         assertEquals(HysteresisDefaults(), minimal.hysteresis)
     }
 
     @Test
-    fun newerAutomationAndMacroBackupsAreRejectedWhileV1Decodes() {
-        val futureAutomation = """{"version":2,"hysteresis":{"bluetooth":{"entryMs":9999,"exitMs":9999}}}"""
+    fun newerAutomationAndMacroBackupsAreRejectedWhileOlderVersionsDecode() {
+        val futureAutomation = """{"version":3,"hysteresis":{"bluetooth":{"entryMs":9999,"exitMs":9999}}}"""
         assertEquals(null, AutomationStore.decodeBackup(futureAutomation))
         val v1Automation = """{"version":1,"hysteresis":{"bluetooth":{"entryMs":5000,"exitMs":15000}}}"""
         val decoded = AutomationStore.decodeBackup(v1Automation)!!
@@ -96,12 +96,36 @@ class AutomationStoreTest {
         val noVersion = """{"hysteresis":{"charging":{"entryMs":10000,"exitMs":10000}}}"""
         assertEquals(10_000L, AutomationStore.decodeBackup(noVersion)!!.hysteresis.charging.entryMs)
 
-        val futureMacros = """{"version":2,"macros":[{"id":"m","token":"x"}]}"""
+        val futureMacros = """{"version":3,"macros":[{"id":"m","token":"x"}]}"""
         assertEquals(null, AutomationMacros.decodeBackup(futureMacros))
         val v1Macros = """{"version":1,"macros":[{"id":"m","token":"work","steps":[{"action":"WAIT","number":2}]}]}"""
         val macro = AutomationMacros.decodeBackup(v1Macros)!!.macros.single()
         assertEquals("work", macro.token)
         assertEquals(MacroActionKind.WAIT, macro.steps.single().action)
+    }
+
+    @Test
+    fun conditionGroupsTravelInAutomationBackupAndOlderBackupsDecodeEmpty() {
+        val groups = listOf(
+            com.supernova.launcher.data.ConditionGroup(
+                id = "car-mode",
+                name = "Car mode",
+                root = com.supernova.launcher.data.ConditionTrees.anyOf(
+                    listOf(
+                        com.supernova.launcher.data.ConditionTrees.leaf(
+                            com.supernova.launcher.data.ContextCondition(com.supernova.launcher.data.ContextTrigger.AUDIO_DEVICE, deviceName = "Car")
+                        ),
+                        com.supernova.launcher.data.ConditionTrees.leaf(
+                            com.supernova.launcher.data.ContextCondition(com.supernova.launcher.data.ContextTrigger.AUDIO_DEVICE, deviceName = "Android Auto")
+                        )
+                    )
+                )
+            )
+        )
+        val backup = AutomationStore.Backup(conditionGroups = groups)
+        val raw = json.encodeToString(AutomationStore.Backup.serializer(), backup)
+        assertEquals(groups, json.decodeFromString(AutomationStore.Backup.serializer(), raw).conditionGroups)
+        assertEquals(emptyList<com.supernova.launcher.data.ConditionGroup>(), AutomationStore.decodeBackup("""{"version":1}""")!!.conditionGroups)
     }
 
     @Test

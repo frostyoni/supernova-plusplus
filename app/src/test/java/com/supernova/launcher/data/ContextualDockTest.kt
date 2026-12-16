@@ -214,7 +214,7 @@ class ContextualDockTest {
         )
         val raw = ContextRules.encodeBackup(backup)
         assertEquals(backup, ContextRules.parseBackup(raw))
-        val future = """{"version":2,"enabled":true,"rules":[]}"""
+        val future = """{"version":3,"enabled":true,"rules":[]}"""
         assertNull(ContextRules.parseBackup(future))
         val legacyNoVersion = """{"enabled":true,"autoTurn":false,"rules":[]}"""
         assertEquals(true, ContextRules.parseBackup(legacyNoVersion)?.enabled)
