@@ -1,18 +1,21 @@
 <p>Supernova++ is a local-first Android launcher built on Supernova. No ads, tracking, accounts or internet permission.</p>
 
-<p>It adds full home Scenes, contextual automation, guided setup, multi-action !shortcuts, nested folders, custom transitions, widget stacks, pop-up widgets, the native Device status widget and backup-driven migration.</p>
+<p>It adds full home Scenes, contextual automation, grouped AND/OR/NOT rules, reusable condition groups, parameterized multi-action !shortcuts, cloning, nested folders, custom transitions, widget stacks, pop-up widgets, the native Device status widget and backup-driven migration.</p>
 
 <p><b>Automation, scenes and contexts</b></p>
 <ul>
 <li>Scenes save your home setup and apply manually, by schedule or from conditions; optional priorities, extra activation/deactivation conditions, expiry, minimum hold and activate/deactivate macros</li>
 <li>Contexts switch dock pages or widget stacks: Bluetooth device by name or MAC, wired headphones, media playing, charging states, calendar keyword, time window or hourly launcher usage</li>
 <li>Manual scene apply pauses automatic scenes until Resume automatic; an implicit baseline is restored when automation ends</li>
+<li>Nested AND/OR/NOT condition trees plus reusable named condition groups (live references, duplicate or detach to make variants)</li>
 <li>Guided setup for scenes, dock contexts and !shortcuts; condition entry/exit delays; best-effort background wakeups with no permanent foreground service</li>
 </ul>
 
 <p><b>Macros and diagnostics</b></p>
 <ul>
-<li>Structured multi-action !shortcuts: apply scene, release override, launch app, pop-up widget, stack member, page/widget navigation, folder, wait, nested macro; per-step conditions, step reordering and Run now</li>
+<li>Structured multi-action !shortcuts: apply scene, release override, launch app, pop-up widget, stack member, page/widget navigation, folder, wait, nested macro; per-step conditions, step reordering, Run now and {1} parameter placeholders with quoted arguments</li>
+<li>Inline command rows for !p pages, !w widgets and !settings search; tap or press Enter to run, with no per-keystroke toast spam</li>
+<li>Duplicate scenes, contexts, macros, saved themes and condition groups to experiment on a copy</li>
 <li>What is automation doing?, Why is this scene active?, conflict view and local 500-event / 7-day history</li>
 <li>Permission health, Home widgets monitor with fix actions, built-in widget refresh policy and App health (feature dependency map + local performance history)</li>
 </ul>

@@ -76,6 +76,9 @@ Packaging and extending the existing chip language — Feel packs, drawer open t
 - Multi-action structured macros with per-step conditions, step reordering, Run now, loop/cooldown bounds and legacy bang migration.
 - Automation diagnostics, conflict visualizer, local event history, permission health, Home widgets monitor with fix actions, built-in widget refresh policy, backup compatibility checks and **App health** (feature dependency map + bounded performance history).
 - `!settings` value search by name, synonym, category and known values.
+- Grouped condition trees with nested AND/OR/NOT and reusable named condition groups (live references, duplicate/detach, cycle/missing handling).
+- Parameterized `!shortcuts` with `{1}` placeholders, quoted arguments, inline required-argument hints and Run-now argument prompts; inline command rows for argument-taking bangs (`!p`, `!w`, `!settings`) with no per-keystroke toasts.
+- Clone actions everywhere: scenes (duplicate and open copy), contexts (copy starts off), macros (unique token), saved themes and condition groups.
 
 ### Parked hard
 

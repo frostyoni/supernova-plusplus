@@ -24,7 +24,7 @@ The public package is now **`com.frostyoni.supernovaplusplus`**. Android treats 
 - Per-package widget state.
 - Shortcuts may need re-pinning.
 
-The launcher layout, folders, widget stacks, scenes, scene priorities/conditions, contexts, condition delay defaults, macros, widget refresh policies, scene wallpapers, custom fonts and transitions are carried in the app's manual **Export backup** file. Automation event history, the current manual scene override and pending runtime timers are intentionally not carried; after import, automatic scenes may evaluate and apply anew. Android's own device/cloud backup is partial: it includes app files but not every shared-preference store, so use Export backup for a complete move.
+The launcher layout, folders, widget stacks, scenes, scene priorities, grouped condition trees, reusable condition groups, contexts, condition delay defaults, parameterized macros, widget refresh policies, scene wallpapers, custom fonts and transitions are carried in the app's manual **Export backup** file. Automation backup is version 2, contextual dock backup is version 2 and macro backup is version 2 for the grouped-logic and parameter releases; older Supernova++ builds reject those newer sections instead of partially dropping them, so restore with v1.1.9 or newer. Automation event history, the current manual scene override and pending runtime timers are intentionally not carried; after import, automatic scenes may evaluate and apply anew. Android's own device/cloud backup is partial: it includes app files but not every shared-preference store, so use Export backup for a complete move.
 
 ## Reverting
 

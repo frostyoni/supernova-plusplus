@@ -1,6 +1,6 @@
 # Supernova++
 
-A local-first, privacy-first **Android launcher with contextual automation** built on [Supernova](https://github.com/tanujnotes/Supernova) — scenes, contexts, multi-action macros, authored motion, nested folders, widget stacks, a contextual dock, liquid glass, and a full settings surface you can actually finish reading.
+A local-first, privacy-first **Android launcher with contextual automation** built on [Supernova](https://github.com/tanujnotes/Supernova) — scenes, contexts, grouped AND/OR/NOT rules, reusable condition groups, parameterized multi-action macros, authored motion, nested folders, widget stacks, a contextual dock, liquid glass, and a full settings surface you can actually finish reading.
 
 **No ads. No tracking. No accounts. No in-app internet permission.**
 
@@ -49,9 +49,12 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 - **Scene arbitration** — explicit numeric priority, extra activation conditions, deactivation conditions, expiry after minutes, minimum active duration, and activate/deactivate macros. Timed scenes latch until exit/expiry or a newer scheduled occurrence; ties prefer more conditions, then the most recently fired schedule, then list order
 - **Manual baseline** — applying a scene yourself protects it from automatic scenes until you choose **Resume automatic**; a Scenes banner shows when automation is paused and lets you resume in one tap. Without a manual scene, the layout before the first automatic scene is saved as an implicit baseline and restored when automation ends
 - **Shared condition engine** — Bluetooth/device by name or MAC, wired headphones, media playing, charging states (any/full/cable/wireless/fast/slow/not charging), calendar keyword, time window, and hourly launcher usage (counts only apps opened from this launcher during the current clock hour — never Android Usage Access)
+- **Grouped conditions (AND / OR / NOT)** — build nested condition trees instead of only flat AND lists: e.g. `(Bluetooth = Car OR Bluetooth = Android Auto) AND (Weekend OR time window) AND NOT(wireless charging)`. Tap any row to edit a condition, flip a group between match all (AND) and match any (OR), add nested groups, wrap a condition or group in NOT, or remove it. Leaves keep their individual entry/exit delays; diagnostics render the same tree with ✓/✗/waiting states
+- **Reusable condition groups** — save a named condition set (e.g. “Car mode” or “Weekend”) in Settings → Automation → Condition groups and reference it live from any Scene activation/deactivation tree or Context. Editing the group updates every rule that references it; duplicate a group or detach a reference to make a variant. Missing or cyclic references are shown clearly and never match silently
 - **Condition delays (hysteresis)** — configurable entry and exit delays per condition with global defaults for Bluetooth, charging and other conditions (all off by default). Boundary and pending-state deadlines use best-effort inexact alarms; no foreground service and no continuous polling
 - **Guided setup** — plain-language wizards in Settings → Automation, Scenes and Contexts: build a scene from your current home screen with a simple trigger, build a dock context (asking switch automatically vs show a hint arrow), or create a `!command` shortcut. Done screens offer preview/test, run now and edit actions. A “How automation works” sheet explains the model
-- **Multi-action macros** — a structured builder, no scripting language: Apply scene, Release manual override, Launch app, Show popup widget, Select widget-stack member, Navigate to page/widget, Open folder, Wait, Run another macro. Optional per-step condition, step reordering, rename/token validation, launch-order warning and **Run shortcut now** from the editor. Legacy single-line scene/folder bang macros migrate automatically. Execution is bounded (60 s, 64 steps, re-entrancy/cooldown guards); automation-run macros cannot override scene arbitration
+- **Multi-action macros** — a structured builder, no scripting language: Apply scene, Release manual override, Launch app, Show popup widget, Select widget-stack member, Navigate to page/widget, Open folder, Wait, Run another macro. Optional per-step condition, step reordering, rename/token validation, launch-order warning and **Run shortcut now** from the editor. **Parameterized shortcuts** let steps use `{1}`, `{2}` … placeholders in targets or numeric fields; run `!shortcut value` (quotes keep spaces together), with inline required-argument hints and an argument prompt for Run now. Legacy single-line scene/folder bang macros migrate automatically. Execution is bounded (60 s, 64 steps, re-entrancy/cooldown guards); automation-run macros cannot override scene arbitration
+- **Duplicate and tweak** — scenes have Duplicate (copies layout, triggers, priorities, macros and style, then opens the copy’s menu); contexts duplicate with conditions and dock binding (the copy starts off); macros duplicate with a fresh unique `!token`; saved themes and condition groups duplicate too
 - **Automation diagnostics** — “What is automation doing?” and “Why is this scene active?” show active/suppressed/inactive reasons, condition ✓/✗/waiting states (including the time a pending delay ends), expiry, next evaluation and plain-language summaries. A conflict visualizer lists overlapping scenes and contexts
 - **Local event history** — 500 events / 7 days kept on this phone and excluded from backups; records trigger, check, match, chosen, applied, failed and skipped events with source and detail. View, clear or share from Settings → Automation
 - **Permission health** — derives required permissions from configured scenes and contexts, shows which rules use each permission, marks unused ones as optional, and keeps unrelated launcher permissions under Settings → Permissions
@@ -107,7 +110,8 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 - Dragging search results keeps the keyboard up so rows under the IME stay reachable
 - Recent searches; private keyboard; contact cards
 - Local bangs: `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`, `!p` / `!page`, `!w` / `!widget`, `!settings`, `!scenes`
-- **Multi-step macros** as `!name` commands: build, reorder, condition and test-run them in Settings → Automation (also reachable from Search settings). Legacy single-line bang macros such as `!work scene:Work` still import and work
+- **Argument-taking bangs show inline command rows** while you type instead of firing early: `!p` lists all home pages and filters to a page as you type `4` (Enter/tap opens Pages or jumps); `!w` lists matching home widgets live with no queued ambiguity toasts (Enter/tap lands); `!settings` lets you finish the setting query before opening Settings search
+- **Multi-step macros** as `!name` commands: build, reorder, condition, parameterize and test-run them in Settings → Automation (also reachable from Search settings). Legacy single-line bang macros such as `!work scene:Work` still import and work
 - **Settings search by value** — `!settings animation speed` or `!settings dark mode` jumps directly when there is one visible match, otherwise opens the matching results list; value searches need a setting-name anchor
 
 ### Feed
@@ -144,10 +148,10 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 
 - **Scenes** save pages, folders, widgets, wallpaper, settings, motion timelines and theme; apply manually or automatically
 - Sectioned scene menu (Use, When it runs, Look and motion, Manage) showing current schedule, conditions, priority, timing, macro, theme and “Why” summaries inline
-- Schedule by weekday / time; extra activation conditions and deactivation conditions; expiry and minimum active duration; numeric priority for arbitration; activate/deactivate macros
+- Schedule by weekday / time; grouped AND/OR/NOT activation conditions and deactivation conditions (with reusable condition groups); expiry and minimum active duration; numeric priority for arbitration; activate/deactivate macros
 - Pin a custom page transition and/or a saved theme into a scene
 - **Apply** for keeps; **Test** for a two-minute preview with a quiet notification (**Revert** / **Keep**) and the same wipe as Apply — works for scenes and for context dock previews. Applying a scene yourself pauses automatic switching until **Resume automatic**
-- Guided scene wizard, update from current, duplicate, rename, delete
+- Guided scene wizard, update from current, duplicate & tweak (opens the copy’s menu), rename, delete
 - **Saved themes** with four built-ins (OLED Pitch, Frosted Glass, Warm Paper, Monochrome); save / apply / update / rename / delete / JSON
 - Theme mode (light / dark / system / schedule), palette from wallpaper / custom / system, accent colour
 - Per-surface style for Home, Drawer, Dock, Folder, Popup, Cards, Search bars and Settings
@@ -168,9 +172,9 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 
 ### Backups & setup
 
-- Export / import / share full backups (layout, prefs, scenes and priorities, contexts, hysteresis defaults, macros, widget refresh policy, themes, custom font, page transitions, drawer / folder / unlock motion timelines, contextual dock)
+- Export / import / share full backups (layout, prefs, scenes and priorities, grouped condition trees, reusable condition groups, contexts, hysteresis defaults, parameterized macros, widget refresh policy, themes, custom font, page transitions, drawer / folder / unlock motion timelines, contextual dock)
 - Automation runtime state is excluded from backups: event history, current manual override, pending delays/timers and volatile evaluation state stay on the phone
-- Backup compatibility inspection names unknown or future versions/sections/settings before restoring; newer automation and contextual dock backup formats are rejected instead of partially restored
+- Backup compatibility inspection names unknown or future versions/sections/settings before restoring; newer automation, contextual dock and macro backup formats are rejected instead of partially restored
 - Upstream Supernova and compatible third-party backups: folder window look, icon sizes/labels/pack, and more come over when present; unknown fields are ignored; missing apps drop and sparse folders dissolve cleanly
 - Blank or unreadable settings with automatic snapshots restore the newest readable backup instead of wiping the home screen
 - An unfinished first run no longer replants the default layout over a home screen already in use
@@ -208,6 +212,9 @@ A few combinations that feel greater than their parts — steal freely:
 - **Pop-up widget + KWGT** — bind a KWGT (or any widget) to an app icon’s swipe. The icon stays clean; a swipe peeks the widget, resizable, with change/remove. Chef’s kiss.
 - **Drag widgets into a stack** — drop one widget onto another (source must be a single widget). One cell, swipe between them; Manage stack for reorder / front.
 - **Guided setup first** — Settings → Automation → Guided setup builds a scene, dock context or `!shortcut` in a few taps, then lets you preview, run or fine-tune it.
+- **Car mode with grouped logic** — create a reusable “Car audio” group `(Bluetooth = Car OR Bluetooth = Android Auto)`, then in a Car scene use `Match all`: that group AND `(Weekend OR time window)` AND `NOT(wireless charging)`.
+- **Parameterized shortcut** — build `!go` with `Apply scene: {1}` and `Navigate to page: {2}`, then type `!go Work 2` in search and press Enter; the editor shows the needed argument count and prompts for values on Run now.
+- **Clone to experiment** — duplicate a scene, context, macro, theme or condition group, tweak the copy, and keep the original untouched (context copies start off so they do not compete).
 - **Contexts + dock + auto-surface stacks** — one “Headphones” context; the dock can turn to a page and a music stack can surface the player you use (or the member linked to that context).
 - **Charging / calendar Scenes** — “Evening” when plugged in after 21:00; “Meeting” when the calendar keyword matches. Add priority, expiry/minimum hold and activation macros as needed.
 - **Multi-step morning shortcut** — `!morning` applies a scene, waits a couple of seconds, opens a folder or page, then launches your first app — with step conditions and reordering in the macro editor.
@@ -239,14 +246,14 @@ A few combinations that feel greater than their parts — steal freely:
 Download the latest APK from [Releases](https://github.com/frostyoni/supernova-plusplus/releases).
 
 - Package: `com.frostyoni.supernovaplusplus`
-- Current release: **v1.1.8.2**
+- Current release: **v1.1.9**
 - Installs alongside upstream Supernova and older Supernova++ test builds
 - Coming from the legacy `com.abrah.supernova` package? Follow [docs/MIGRATION.md](docs/MIGRATION.md): export a backup, install the new app, then import it
 - Set Supernova++ as your default home app after installing; Android does not switch it automatically
 
 ## Your data stays here
 
-Supernova++ has **no internet permission** and does not fetch RSS, run web bangs or contact an AI service. Web search and provider rows hand a URL to another app; that app may use its own network. Layouts, settings, backups, scenes, wallpapers, automation rules, macros, local event history, launcher-originated hourly launch counts and performance samples stay in the app’s private storage on the phone. Automation history and current manual override/runtime timers are not included in backups. Hourly usage counts only apps opened from this launcher; Supernova++ never requests Android Usage Access and does not use location.
+Supernova++ has **no internet permission** and does not fetch RSS, run web bangs or contact an AI service. Web search and provider rows hand a URL to another app; that app may use its own network. Layouts, settings, backups, scenes, wallpapers, grouped condition trees, reusable condition groups, automation rules, parameterized macros, local event history, launcher-originated hourly launch counts and performance samples stay in the app’s private storage on the phone. Automation history and current manual override/runtime timers are not included in backups. Hourly usage counts only apps opened from this launcher; Supernova++ never requests Android Usage Access and does not use location.
 
 Optional permissions are requested only for the features that need them: notification access for badges, media and the media-playing automation condition, contacts for contact search, calendar for events and calendar-keyword automation conditions, nearby devices for Bluetooth/device automation conditions, accessibility / device admin for screen locking (Root lock uses `su` only when you pick that method), and private-space access for Android 15+ profiles. See [PRIVACY.md](PRIVACY.md).
 
@@ -270,10 +277,11 @@ Open search and type:
 - `!s chat` — shortcuts only
 - `!card weather` — cards only
 - `!calc 12*8` — calculator only
-- `!p 2` / `!page 2` — go to page 2 (clamps to the last page; empty `!p` opens the Pages sheet)
-- `!w clock` / `!widget clock` — land on a single matching home widget (ambiguous names toast instead of guessing)
-- `!settings` / `!scenes` — jump to those surfaces
-- `!morning` — any custom shortcut macro you built in Settings → Automation (types `!name`)
+- `!p` — shows all pages inline; keep typing `!p 2` to narrow to page 2, then press Enter or tap (empty Enter opens the Pages overview; out-of-range clamps to the last page)
+- `!w clock` / `!widget clock` — matching home widgets appear inline as you type; press Enter or tap the right one (no toast per keystroke)
+- `!settings dark mode` — type the query, then Enter or tap the Settings search row; `!settings` alone opens Settings
+- `!scenes` — jump to Scenes
+- `!morning` / `!go Work 2` — any custom shortcut macro you built in Settings → Automation (with optional arguments)
 
 An explicit bang works even when that provider is disabled in normal search. Unknown bangs are treated as ordinary text. Legacy single-line macros like `!work scene:Work` are migrated into the structured macro editor automatically.
 

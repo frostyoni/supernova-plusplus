@@ -1,6 +1,6 @@
 # Privacy policy
 
-Effective 15 December 2026. Applies to the Supernova++ launcher app
+Effective 16 December 2026. Applies to the Supernova++ launcher app
 (`com.frostyoni.supernovaplusplus`) wherever it is installed from, including GitHub
 releases and locally built APKs.
 
@@ -39,8 +39,8 @@ Uninstalling Supernova++, or clearing its storage, deletes them.
 
 Automation data is also local only:
 
-- **Persistent configuration:** scenes and their priorities/conditions, contexts and dock/widget bindings, condition delay defaults, structured macros and widget refresh policies. These can be included in a backup you export yourself.
-- **Local runtime data:** the current manual baseline/override, pending delay timers and evaluation state, a bounded event history (up to 500 events kept for 7 days), local launcher-originated launch counts for the hourly-usage condition, and bounded performance samples (PSS and startup times). Event history is not included in backups. Hourly usage counts only launches made from this launcher during the current clock hour; Supernova++ never requests Android Usage Access and does not collect general device or app usage, location or screen content.
+- **Persistent configuration:** scenes and their priorities and grouped AND/OR/NOT conditions, reusable named condition groups, contexts and dock/widget bindings, condition delay defaults, structured parameterized macros and widget refresh policies. These can be included in a backup you export yourself. Condition groups contain only the same condition settings (device names/MACs, calendar keywords, time windows, charging/media/usage thresholds) already described above; macro placeholders contain no user data until you supply arguments at run time.
+- **Local runtime data:** the current manual baseline/override, pending delay timers and evaluation state, a bounded event history (up to 500 events kept for 7 days), local launcher-originated launch counts for the hourly-usage condition, and bounded performance samples (PSS and startup times). Event history is not included in backups. Macro command arguments typed into search are not stored by automation (normal search history settings apply to queries). Hourly usage counts only launches made from this launcher during the current clock hour; Supernova++ never requests Android Usage Access and does not collect general device or app usage, location or screen content.
 - **Automation history export:** sharing automation history sends a plain-text file or text through Android's share sheet to the app you choose. Nothing is sent unless you choose it.
 
 ## When something leaves your phone

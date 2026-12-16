@@ -1,0 +1,8 @@
+Grouped conditions, reusable groups, parameterized shortcuts and cloning.
+
+- Nested AND/OR/NOT condition trees with an editor for scenes and contexts
+- Reusable named condition groups: edit once, referenced live; duplicate or detach
+- Inline command rows for !p, !w and !settings: no early firing or toast spam; Enter/tap commits
+- Parameterized !shortcuts with {1} args and Run-now prompts
+- Duplicate scenes, contexts, macros, themes and condition groups
+- Grouped diagnostics, v2 backups
