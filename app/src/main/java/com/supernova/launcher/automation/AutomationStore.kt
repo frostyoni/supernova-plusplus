@@ -162,8 +162,8 @@ object AutomationStore {
         val version = root["version"]?.jsonPrimitive?.intOrNull ?: BACKUP_VERSION
         if (version !in 1..BACKUP_VERSION) return null
         val decoded = runCatching { json.decodeFromString(Backup.serializer(), raw) }.getOrNull() ?: return null
-        // Version 1 is the current schema; future versions step old data
-        // forward here before returning a current Backup.
+        // Versions 1..BACKUP_VERSION step forward here before returning a
+        // current Backup; future versions were rejected above.
         return decoded.copy(version = BACKUP_VERSION)
     }
 

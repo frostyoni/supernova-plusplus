@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions", "ComplexCondition", "ReturnCount", "MaxLineLength", "MagicNumber")
+
 package com.supernova.launcher.data
 
 // Quiet setup lint: overlapping scenes or contexts. Never disables anything;
@@ -11,13 +13,16 @@ object SetupConflicts {
         val subjectIds: Set<String>
     )
 
-    fun scenes(scenes: List<Scene>): List<Item> {
+    fun scenes(
+        scenes: List<Scene>,
+        groups: List<ConditionGroup> = emptyList()
+    ): List<Item> {
         val out = mutableListOf<Item>()
         for (i in scenes.indices) {
             for (j in i + 1 until scenes.size) {
                 val a = scenes[i]
                 val b = scenes[j]
-                overlapScenes(a, b)?.let { detail ->
+                overlapScenes(a, b, groups)?.let { detail ->
                     out += Item(
                         id = "scene:${a.id}:${b.id}",
                         title = "${a.name} ↔ ${b.name}",
@@ -30,14 +35,17 @@ object SetupConflicts {
         return out
     }
 
-    fun contexts(rules: List<ContextRule>): List<Item> {
+    fun contexts(
+        rules: List<ContextRule>,
+        groups: List<ConditionGroup> = emptyList()
+    ): List<Item> {
         val out = mutableListOf<Item>()
         val enabled = rules.filter { it.enabled }
         for (i in enabled.indices) {
             for (j in i + 1 until enabled.size) {
                 val higher = enabled[i]
                 val lower = enabled[j]
-                overlapContexts(higher, lower)?.let { detail ->
+                overlapContexts(higher, lower, groups)?.let { detail ->
                     out += Item(
                         id = "ctx:${higher.id}:${lower.id}",
                         title = "${label(higher)} ↔ ${label(lower)}",
@@ -56,11 +64,15 @@ object SetupConflicts {
     private fun label(rule: ContextRule): String =
         rule.name.trim().ifEmpty { "context ${rule.id.take(8)}" }
 
-    private fun overlapScenes(a: Scene, b: Scene): String? {
+    private fun overlapScenes(
+        a: Scene,
+        b: Scene,
+        groups: List<ConditionGroup>
+    ): String? {
         val aTimed = a.triggerMinute != null
         val bTimed = b.triggerMinute != null
         if (aTimed && bTimed && a.triggerMinute == b.triggerMinute && daysOverlap(a.days, b.days)) {
-            val sameConditions = activationOf(a) == activationOf(b)
+            val sameConditions = activationOf(a, groups) == activationOf(b, groups)
             return if (sameConditions) {
                 "Same time, days and conditions; both can qualify. Priority, then more conditions, newest schedule and list order decide."
             } else {
@@ -68,8 +80,8 @@ object SetupConflicts {
             }
         }
         if (!aTimed && !bTimed) {
-            val aConds = activationOf(a)
-            val bConds = activationOf(b)
+            val aConds = activationOf(a, groups)
+            val bConds = activationOf(b, groups)
             if (aConds.isNotEmpty() && aConds == bConds) {
                 return "Same activation conditions. Priority, then more conditions and list order decide."
             }
@@ -80,29 +92,18 @@ object SetupConflicts {
         return null
     }
 
-    // Legacy charging/calendar fields plus the new extra activation list,
-    // mapped the same way the automation evaluator maps them.
-    private fun activationOf(scene: Scene): List<ContextCondition> = buildList {
-        scene.charging?.let {
-            add(
-                ContextCondition(
-                    trigger = when (it) {
-                        ChargingCondition.CHARGING -> ContextTrigger.CHARGING_ANY
-                        ChargingCondition.FULL -> ContextTrigger.CHARGING_FULL
-                        ChargingCondition.NOT_CHARGING -> ContextTrigger.NOT_CHARGING
-                    }
-                )
-            )
-        }
-        scene.calendarKeyword?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            add(ContextCondition(ContextTrigger.CALENDAR_KEYWORD, keyword = it))
-        }
-        addAll(scene.conditions)
-    }
+    // Legacy charging/calendar fields, extra activation list and grouped tree
+    // leaves, expanded through saved groups the same way the evaluator does.
+    private fun activationOf(scene: Scene, groups: List<ConditionGroup>): List<ContextCondition> =
+        ConditionTrees.sceneActivationLeaves(scene, groups)
 
-    private fun overlapContexts(higher: ContextRule, lower: ContextRule): String? {
-        val a = higher.allConditions()
-        val b = lower.allConditions()
+    private fun overlapContexts(
+        higher: ContextRule,
+        lower: ContextRule,
+        groups: List<ConditionGroup>
+    ): String? {
+        val a = higher.allConditions(groups)
+        val b = lower.allConditions(groups)
         if (a == b) {
             return "Identical conditions. “${label(higher)}” is higher in the list, so it wins whenever both would match."
         }
@@ -113,18 +114,20 @@ object SetupConflicts {
             return "“${label(lower)}” is broader than “${label(higher)}”. When both match, the higher list entry still wins."
         }
         // Same primary trigger family with same key params — likely to co-fire.
-        if (sameFamily(higher.primaryCondition(), lower.primaryCondition())) {
+        val higherPrimary = a.firstOrNull() ?: higher.primaryCondition()
+        val lowerPrimary = b.firstOrNull() ?: lower.primaryCondition()
+        if (sameFamily(higherPrimary, lowerPrimary)) {
             return "Similar primary triggers. List order decides: “${label(higher)}” wins when both match."
         }
         // Cable/wireless vs fast/slow can all be true together (e.g. cable + 25 W).
-        if (chargingCanCoFire(chargingOf(higher), chargingOf(lower))) {
+        if (chargingCanCoFire(chargingOf(higher, groups), chargingOf(lower, groups))) {
             return "Charging conditions can be true at the same time. List order decides: “${label(higher)}” wins when both match."
         }
         return null
     }
 
-    private fun chargingOf(rule: ContextRule): Set<ContextTrigger> =
-        rule.allConditions().map { it.trigger }.filter { it in CHARGING }.toSet()
+    private fun chargingOf(rule: ContextRule, groups: List<ConditionGroup>): Set<ContextTrigger> =
+        rule.allConditions(groups).map { it.trigger }.filter { it in CHARGING }.toSet()
 
     // True when some plugged state can satisfy both charging sets (not cable↔wireless or fast↔slow).
     private fun chargingCanCoFire(a: Set<ContextTrigger>, b: Set<ContextTrigger>): Boolean {

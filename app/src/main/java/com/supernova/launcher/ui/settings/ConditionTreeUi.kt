@@ -26,6 +26,7 @@ import com.supernova.launcher.data.ConditionNodeKind
 import com.supernova.launcher.data.ConditionPrompt
 import com.supernova.launcher.data.ConditionText
 import com.supernova.launcher.data.ConditionTrees
+import com.supernova.launcher.data.CopyNames
 import com.supernova.launcher.ui.dp
 import java.util.UUID
 
@@ -41,7 +42,7 @@ object ConditionTreeUi {
         depth: Int = 0,
         visiting: Set<String> = emptySet()
     ): String {
-        if (depth > ConditionTrees.MAX_DEPTH) return "…"
+        if (depth > ConditionTrees.MAX_EVAL_DEPTH) return "…"
         val byId = groups.associateBy { it.id }
         fun walk(current: ConditionNode, level: Int, seen: Set<String>): String = when (current.kind) {
             ConditionNodeKind.LEAF -> current.condition?.let {
@@ -98,7 +99,7 @@ object ConditionTreeUi {
         val sheet = AutomationUi.sheetText(context, title)
 
         fun parseDraft(draft: String): ConditionText.ParseResult {
-            val parsed = ConditionText.parse(draft, groups, allowEmpty)
+            val parsed = ConditionText.parse(draft, groups, allowEmpty, reuseIdsFrom = root)
             val node = parsed.node ?: return parsed
             if (!allowEmpty && !ConditionTrees.hasAnyCondition(node, groups)) {
                 return ConditionText.ParseResult(
@@ -345,24 +346,7 @@ object ConditionTreeUi {
                 }
                 return replaceAt(path.dropLast(1), parent.copy(children = next))
             }
-            fun removeAt(path: List<Int>): ConditionNode {
-                if (path.isEmpty()) return root
-                val parentPath = path.dropLast(1)
-                val index = path.last()
-                val parent = nodeAt(parentPath)
-                val next = parent.children.filterIndexed { i, _ -> i != index }
-                return if (next.isEmpty() && parentPath.isNotEmpty()) {
-                    if (parent.kind == ConditionNodeKind.NOT) {
-                        removeAt(parentPath)
-                    } else {
-                        replaceAt(parentPath, parent.copy(children = next))
-                    }
-                } else if (parent.kind == ConditionNodeKind.NOT && next.isEmpty()) {
-                    removeAt(parentPath)
-                } else {
-                    replaceAt(parentPath, parent.copy(children = next))
-                }
-            }
+            fun removeAt(path: List<Int>): ConditionNode = ConditionTrees.removeAt(root, path)
 
             fun leafTitle(condition: com.supernova.launcher.data.ContextCondition): String =
                 ContextualDockSettings.conditionLabel(context, condition)
@@ -449,7 +433,12 @@ object ConditionTreeUi {
             fun pickSavedGroup(path: List<Int>, node: ConditionNode) {
                 val candidates = groups.filter { ConditionTrees.canReference(editingGroupId, it.id, groups) }
                 if (candidates.isEmpty()) {
-                    Toast.makeText(context, R.string.condition_tree_no_groups, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        if (groups.isEmpty()) R.string.condition_tree_no_groups
+                        else R.string.condition_tree_no_available_groups,
+                        Toast.LENGTH_SHORT
+                    ).show()
                     return
                 }
                 val labels = candidates.map { group ->
@@ -805,10 +794,18 @@ object ConditionGroupSettings {
         }
         sheet.addRowButton(context.getString(R.string.condition_group_new)) {
             sheet.dialog.dismiss()
-            askName(context, "") { name ->
+            askName(context, "") { typed ->
                 val id = UUID.randomUUID().toString()
                 val initial = ConditionNode(kind = ConditionNodeKind.AND, id = "root")
                 val all = AutomationStore.conditionGroups(context)
+                val name = uniqueGroupName(typed, all, excludingId = null)
+                if (name != typed) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.condition_group_name_taken, name),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
                 ConditionTreeUi.edit(
                     context = context,
                     title = name,
@@ -845,10 +842,19 @@ object ConditionGroupSettings {
             iconColor = AutomationUi.mutedColor(context),
             onClick = {
                 sheet.dialog.dismiss()
-                askName(context, group.name) { name ->
-                    save(context, groups.map { if (it.id == group.id) it.copy(name = name) else it })
+                askName(context, group.name) { typed ->
+                    val name = uniqueGroupName(typed, groups, excludingId = group.id)
+                    if (name != typed) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.condition_group_name_taken, name),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    val renamed = group.copy(name = name)
+                    save(context, groups.map { if (it.id == group.id) renamed else it })
                     onChanged()
-                    editGroup(context, group.copy(name = name), onChanged)
+                    editGroup(context, renamed, onChanged)
                 }
             }
         )
@@ -945,10 +951,22 @@ object ConditionGroupSettings {
 
     private fun uniqueCopyName(context: Context, original: String, groups: List<ConditionGroup>): String {
         val base = original.ifBlank { context.getString(R.string.condition_group_unnamed) }
-        val copy = context.getString(R.string.condition_group_copy_name, base)
-        if (groups.none { it.name.equals(copy, ignoreCase = true) }) return copy
+        return CopyNames.unique(
+            context.getString(R.string.condition_group_copy_name, base),
+            groups.map { it.name }
+        )
+    }
+
+    private fun uniqueGroupName(
+        desired: String,
+        groups: List<ConditionGroup>,
+        excludingId: String?
+    ): String {
+        val taken = groups.filter { it.id != excludingId }.map { it.name.trim() }
+        val clean = desired.trim()
+        if (taken.none { it.equals(clean, ignoreCase = true) }) return clean
         var n = 2
-        while (groups.any { it.name.equals("$copy $n", ignoreCase = true) }) n++
-        return "$copy $n"
+        while (taken.any { it.equals("$clean $n", ignoreCase = true) }) n++
+        return "$clean $n"
     }
 }

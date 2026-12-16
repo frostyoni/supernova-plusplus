@@ -60,7 +60,7 @@ object ContextualDockSettings {
         actions: SettingsCatalogue.Actions = SettingsCatalogue.Actions()
     ): List<SettingItem> {
         val rules = ContextualDockStore.rules(context)
-        val conflicts = SetupConflicts.contexts(rules)
+        val conflicts = SetupConflicts.contexts(rules, AutomationStore.conditionGroups(context))
         val dockPages = viewModel.state.value.prefs.dockPages.coerceAtLeast(1)
         val masterOff: (LauncherPrefs) -> Boolean = { !ContextualDockStore.isEnabled(context) }
         return buildList {
@@ -640,12 +640,10 @@ object ContextualDockSettings {
 
     private fun uniqueContextCopyName(context: Context, original: String): String {
         val base = original.ifBlank { context.getString(R.string.contexts_unnamed) }
-        val copy = context.getString(R.string.context_copy_name, base)
-        val taken = ContextualDockStore.rules(context).map { it.name.trim().lowercase() }.toSet()
-        if (copy.lowercase() !in taken) return copy
-        var n = 2
-        while ("$copy $n".lowercase() in taken) n++
-        return "$copy $n"
+        return com.supernova.launcher.data.CopyNames.unique(
+            context.getString(R.string.context_copy_name, base),
+            ContextualDockStore.rules(context).map { it.name }
+        )
     }
 
     private fun moveRule(context: Context, id: String, delta: Int) {

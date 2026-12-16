@@ -38,7 +38,10 @@ data class ConditionGroup(
 )
 
 object ConditionTrees {
+    // Maximum chain of reusable saved groups (A -> B -> ...), and the safety
+    // limit for ordinary boolean/group tree depth in the evaluator.
     const val MAX_DEPTH = 8
+    const val MAX_EVAL_DEPTH = 64
 
     fun newId(): String = UUID.randomUUID().toString()
 
@@ -71,22 +74,29 @@ object ConditionTrees {
     )
 
     // Flattens every leaf under the expression, expanding saved groups when
-    // supplied. Missing groups and cycles contribute no leaves.
+    // supplied. Missing groups and cycles contribute no leaves. Uses the same
+    // depth accounting as the evaluator: every composite node (including a
+    // GROUP reference and its group root) takes one level.
     fun collectConditions(
         node: ConditionNode,
         groups: List<ConditionGroup> = emptyList(),
-        maxDepth: Int = MAX_DEPTH
+        maxDepth: Int = MAX_EVAL_DEPTH
     ): List<ContextCondition> {
         val byId = groups.associateBy { it.id }
         val out = mutableListOf<ContextCondition>()
         fun walk(current: ConditionNode, depth: Int, visiting: Set<String>) {
-            if (depth > maxDepth) return
             when (current.kind) {
                 ConditionNodeKind.LEAF -> current.condition?.let(out::add)
-                ConditionNodeKind.AND, ConditionNodeKind.OR ->
+                ConditionNodeKind.AND, ConditionNodeKind.OR -> {
+                    if (depth >= maxDepth) return
                     current.children.forEach { walk(it, depth + 1, visiting) }
-                ConditionNodeKind.NOT -> current.children.firstOrNull()?.let { walk(it, depth + 1, visiting) }
+                }
+                ConditionNodeKind.NOT -> {
+                    if (depth >= maxDepth) return
+                    current.children.firstOrNull()?.let { walk(it, depth + 1, visiting) }
+                }
                 ConditionNodeKind.GROUP -> {
+                    if (depth >= maxDepth) return
                     val group = byId[current.groupId] ?: return
                     if (current.groupId in visiting) return
                     walk(group.root, depth + 1, visiting + current.groupId)
@@ -168,7 +178,77 @@ object ConditionTrees {
         if (fromGroupId == targetGroupId) return false
         val target = groups.firstOrNull { it.id == targetGroupId } ?: return false
         if (fromGroupId != null && references(target.root, fromGroupId, groups, emptySet())) return false
-        return groupDepth(targetGroupId, groups) <= MAX_DEPTH
+        val targetDepth = groupDepth(targetGroupId, groups)
+        if (targetDepth > MAX_DEPTH) return false
+        if (fromGroupId != null) {
+            val from = groups.firstOrNull { it.id == fromGroupId } ?: return false
+            val currentDepth = groupDepth(fromGroupId, groups)
+            if (maxOf(currentDepth, 1 + targetDepth) > MAX_DEPTH) return false
+            val prospective = allOf(listOf(from.root, ref(targetGroupId)))
+            if (exceedsEvaluationDepth(prospective, groups)) return false
+        } else if (exceedsEvaluationDepth(ref(targetGroupId), groups)) {
+            return false
+        }
+        return true
+    }
+
+    // True when any composite node would sit at or past MAX_EVAL_DEPTH, matching
+    // the evaluator's truncation rule. Missing groups and cycles are handled by
+    // the evaluator and do not count as depth overflow here.
+    fun exceedsEvaluationDepth(
+        node: ConditionNode,
+        groups: List<ConditionGroup>,
+        maxDepth: Int = MAX_EVAL_DEPTH
+    ): Boolean {
+        val byId = groups.associateBy { it.id }
+        fun walk(current: ConditionNode, depth: Int, visiting: Set<String>): Boolean = when (current.kind) {
+            ConditionNodeKind.LEAF -> false
+            ConditionNodeKind.AND, ConditionNodeKind.OR ->
+                depth >= maxDepth || current.children.any { walk(it, depth + 1, visiting) }
+            ConditionNodeKind.NOT ->
+                depth >= maxDepth || current.children.any { walk(it, depth + 1, visiting) }
+            ConditionNodeKind.GROUP -> when {
+                depth >= maxDepth -> true
+                current.groupId in visiting -> false
+                else -> byId[current.groupId]?.let { walk(it.root, depth + 1, visiting + current.groupId) } ?: false
+            }
+        }
+        return walk(node, 0, emptySet())
+    }
+
+    // Removes the node at path, reusing the UI editor's rules: an emptied
+    // nested group is dropped, a root NOT whose only child was removed becomes
+    // an empty AND (the editor's "no conditions" root), and paths out of range
+    // leave the tree unchanged.
+    fun removeAt(root: ConditionNode, path: List<Int>): ConditionNode {
+        fun nodeAt(path: List<Int>): ConditionNode {
+            var node = root
+            path.forEach { index -> node = node.children.getOrNull(index) ?: return node }
+            return node
+        }
+        fun replaceAt(path: List<Int>, replacement: ConditionNode): ConditionNode {
+            if (path.isEmpty()) return replacement
+            val parent = nodeAt(path.dropLast(1))
+            val index = path.last()
+            val next = parent.children.toMutableList()
+            if (index in next.indices) next[index] = replacement else next += replacement
+            return replaceAt(path.dropLast(1), parent.copy(children = next))
+        }
+        fun remove(path: List<Int>): ConditionNode {
+            if (path.isEmpty()) return root
+            val parentPath = path.dropLast(1)
+            val index = path.last()
+            val parent = nodeAt(parentPath)
+            if (index !in parent.children.indices) return root
+            val next = parent.children.filterIndexed { i, _ -> i != index }
+            return when {
+                next.isEmpty() && parent.kind == ConditionNodeKind.NOT ->
+                    if (parentPath.isEmpty()) ConditionNode(ConditionNodeKind.AND, id = parent.id)
+                    else remove(parentPath)
+                else -> replaceAt(parentPath, parent.copy(children = next))
+            }
+        }
+        return remove(path)
     }
 
     fun sceneLegacyActivation(scene: Scene): List<ContextCondition> = buildList {

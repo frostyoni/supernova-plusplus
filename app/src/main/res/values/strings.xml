@@ -2003,6 +2003,10 @@
     <string name="scene_macro_on_activate_value">Run macro on activation: %1$s</string>
     <string name="scene_macro_on_deactivate_value">Run macro on deactivation: %1$s</string>
     <string name="scene_macro_missing">Missing macro</string>
+    <string name="scene_copy_name">%1$s copy</string>
+    <string name="scene_macro_needs_args_value">%1$s (needs arguments)</string>
+    <string name="scene_macro_needs_args_option">%1$s — needs arguments (unavailable)</string>
+    <string name="scene_macro_needs_args_toast">This shortcut needs arguments, so it cannot run automatically from a scene.</string>
     <string name="macro_manage">Manage macros…</string>
     <string name="scene_macro_none">None</string>
     <string name="scene_why">Why is this scene active?</string>
@@ -2064,6 +2068,8 @@
     <string name="macro_no_popup_widgets">No icons have a popup widget bound.</string>
     <string name="macro_no_stacks">No widget stacks on Home.</string>
     <string name="macro_no_others">No other macros to call.</string>
+    <string name="macro_no_others_runnable">No other shortcuts that run without arguments are available.</string>
+    <string name="macro_nested_args_warning">Runs a shortcut that needs arguments; it fails unless this shortcut is given enough arguments for both.</string>
     <string name="automation_widget_refresh">Built-in widget refresh</string>
     <string name="automation_widget_refresh_summary">Applies to Supernova\'s built-in widgets. Third-party widgets stay provider-driven.</string>
     <string name="automation_widget_refresh_note">Tap each row to turn it on or off. Third-party widgets always follow their provider\'s schedule.</string>
@@ -2450,6 +2456,7 @@
     <string name="condition_tree_add_saved_group">Add saved group…</string>
     <string name="condition_tree_pick_group">Choose a saved group</string>
     <string name="condition_tree_no_groups">No saved condition groups yet. Create one in Settings → Automation → Condition groups.</string>
+    <string name="condition_tree_no_available_groups">No other condition groups are available to add here.</string>
     <string name="condition_tree_detach_group">Detach to inline copy</string>
     <string name="condition_tree_edit_group">Edit group</string>
     <string name="condition_tree_edit_conditions">Edit conditions</string>
@@ -2487,6 +2494,7 @@
     <string name="condition_group_name_title">Name this condition group</string>
     <string name="condition_group_name_hint">e.g. Car mode, Weekend, Focus</string>
     <string name="condition_group_copy_name">%1$s copy</string>
+    <string name="condition_group_name_taken">Name already in use — using %1$s</string>
     <string name="condition_group_duplicated">Duplicated as %1$s</string>
     <string name="condition_group_delete_title">Delete condition group?</string>
     <string name="condition_group_delete_message">Delete “%1$s”? Rules that reference it will show a missing-group warning and will not match until you remove or replace the reference.</string>

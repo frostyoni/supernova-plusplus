@@ -221,7 +221,7 @@ class SearchResultsAdapter(
         // Only Google has a mark among them, so another engine keeps its row.
         val webRows = results.filterIsInstance<SearchResult.Web>().map { Row.Result(it) }
         if (SearchMarks.hasProviders(prefs)) {
-            val engine = prefs?.searchWebProvider ?: com.supernova.launcher.search.WebProvider.GOOGLE
+            val engine = prefs.searchWebProvider
             if (engine != com.supernova.launcher.search.WebProvider.GOOGLE) rows.addAll(webRows)
             rows.add(Row.Header(R.string.search_with))
             rows.add(Row.ProviderIcons(query))
@@ -672,8 +672,8 @@ class SearchResultsAdapter(
                 binding.resultIcon.setImageDrawable(command.icon)
             } else {
                 binding.resultIcon.setImageResource(R.drawable.ic_menu_info)
-                tintIcon()
             }
+            tintIcon()
             binding.resultLabel.text = command.title
             val subtitle = command.subtitle?.takeIf { it.isNotBlank() }
             binding.resultApp.text = subtitle

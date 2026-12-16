@@ -1,0 +1,7 @@
+Condition editor fixes.
+
+- Text round-trips and reordering keep node IDs and pending delays; duplicate group names use group IDs and names stay unique
+- Saved-group chains up to 8 levels evaluate reliably; cycles/missing groups never match, even inside NOT
+- NOT media no longer matches on unknown background state
+- Parameterized shortcuts are unavailable for scene/nested calls; stack member args are 1-based
+- Tree-aware conflicts, locale-safe times, unique copy names, tinted command icons

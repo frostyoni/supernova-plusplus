@@ -1,4 +1,4 @@
-@file:Suppress("MaxLineLength", "LongParameterList")
+@file:Suppress("MaxLineLength", "LongParameterList", "LargeClass")
 
 package com.supernova.launcher.automation
 
@@ -6,6 +6,8 @@ import com.supernova.launcher.data.AudioOutput
 import com.supernova.launcher.data.ChargerFacts
 import com.supernova.launcher.data.ChargingCondition
 import com.supernova.launcher.data.ConditionGroup
+import com.supernova.launcher.data.ConditionNode
+import com.supernova.launcher.data.ConditionNodeKind
 import com.supernova.launcher.data.ConditionTrees
 import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextRule
@@ -59,7 +61,9 @@ class AutomationEngineTest {
         expiresAfterMs: Long? = null,
         minDurationMs: Long = 0L,
         order: Int = 0,
-        enabled: Boolean = true
+        enabled: Boolean = true,
+        activationTree: ConditionNode? = null,
+        deactivationTree: ConditionNode? = null
     ) = SceneRule(
         id = id,
         name = id,
@@ -69,6 +73,8 @@ class AutomationEngineTest {
         days = days,
         activation = activation,
         deactivation = deactivation,
+        activationTree = activationTree,
+        deactivationTree = deactivationTree,
         expiresAfterMs = expiresAfterMs,
         minDurationMs = minDurationMs,
         orderIndex = order
@@ -555,7 +561,7 @@ class AutomationEngineTest {
     }
 
     @Test
-    fun groupedContextTreeEvaluatesAndNotIgnoresCycles() {
+    fun groupedContextTreeEvaluatesRuleAndNotCondition() {
         val group = ConditionGroup(
             id = "weekend",
             name = "Weekend",
@@ -583,6 +589,142 @@ class AutomationEngineTest {
         assertEquals("weekend-rule", active.decision.activeRuleId)
         val weekday = facts(nowMs = 2_000, day = 3, charging = ChargingCondition.NOT_CHARGING)
         assertNull(AutomationEngine.evaluateContexts(listOf(rule), weekday, groups = listOf(group)).decision.activeRuleId)
+    }
+
+    @Test
+    fun missingGroupsAndCyclesNeverMatchEvenInsideNot() {
+        val cycleA = ConditionGroup(id = "a", name = "A", root = ConditionTrees.ref("b"))
+        val cycleB = ConditionGroup(id = "b", name = "B", root = ConditionTrees.ref("a"))
+        val cycleRule = rule(
+            "cycle",
+            priority = 10,
+            activationTree = ConditionTrees.not(ConditionTrees.ref("a"), "not-cycle")
+        )
+        val cycleResult = AutomationEngine.evaluateScenes(
+            listOf(cycleRule), facts(nowMs = 1_000), groups = listOf(cycleA, cycleB)
+        )
+        assertEquals(BASELINE_KEY, cycleResult.decision.effectiveKey)
+        val cycleTree = cycleResult.decision.scenes.single().activationTree!!
+        assertEquals(ConditionNodeKind.NOT, cycleTree.kind)
+        assertFalse(cycleTree.stable)
+        assertTrue(cycleTree.unknown)
+        assertTrue(cycleTree.children.single().leaves().isEmpty())
+
+        val missingRule = rule(
+            "missing",
+            priority = 10,
+            activationTree = ConditionTrees.not(ConditionTrees.ref("gone"), "not-missing")
+        )
+        val missingResult = AutomationEngine.evaluateScenes(
+            listOf(missingRule), facts(nowMs = 1_000), groups = listOf(cycleA, cycleB)
+        )
+        assertEquals(BASELINE_KEY, missingResult.decision.effectiveKey)
+        val missingTree = missingResult.decision.scenes.single().activationTree!!
+        assertFalse(missingTree.stable)
+        assertTrue(missingTree.children.single().missingGroup)
+    }
+
+    @Test
+    fun deepSavedGroupChainEvaluatesWhenAllowed() {
+        val leaf = ConditionTrees.leaf(ContextCondition(ContextTrigger.CHARGING_ANY), "leaf")
+        val groups = mutableListOf<ConditionGroup>()
+        var childId: String? = null
+        for (depth in 8 downTo 1) {
+            val id = "g$depth"
+            val root = if (childId == null) leaf else ConditionTrees.ref(childId)
+            groups += ConditionGroup(id = id, name = "Group $depth", root = root)
+            childId = id
+        }
+        val sceneRule = rule("grouped", priority = 10, activationTree = ConditionTrees.ref("g1"))
+        val result = AutomationEngine.evaluateScenes(
+            listOf(sceneRule),
+            facts(nowMs = 1_000, charging = ChargingCondition.CHARGING),
+            groups = groups
+        )
+        assertEquals("grouped", result.decision.effectiveKey)
+        assertTrue(result.decision.scenes.single().qualified)
+    }
+
+    @Test
+    fun notMediaIsNotTrueOnUnknownBackgroundWithoutPriorState() {
+        val mediaLeaf = ContextCondition(ContextTrigger.MEDIA_PLAYING)
+        val notMedia = ConditionTrees.not(ConditionTrees.leaf(mediaLeaf, "not-media"), "not")
+        val rules = listOf(rule("x", priority = 10, activationTree = notMedia))
+        val background = facts(nowMs = 1_000, media = false, mediaKnown = false)
+        val first = AutomationEngine.evaluateScenes(rules, background)
+        assertEquals(BASELINE_KEY, first.decision.effectiveKey)
+        val eval = first.decision.scenes.single().activationTree!!
+        assertFalse(eval.stable)
+        assertFalse(eval.certain)
+        assertTrue(eval.unknown)
+
+        // With a previous known "not playing" state, NOT media keeps that
+        // last known state during a background snapshot.
+        val mediaRule = rule(
+            "x",
+            priority = 10,
+            activationTree = ConditionTrees.leaf(mediaLeaf, "m")
+        )
+        val known = AutomationEngine.evaluateScenes(
+            listOf(mediaRule),
+            facts(nowMs = 1_000, media = false, mediaKnown = true)
+        )
+        val preserved = AutomationEngine.evaluateScenes(
+            rules,
+            facts(nowMs = 2_000, media = false, mediaKnown = false),
+            previous = known.state
+        )
+        assertTrue(preserved.decision.scenes.single().qualified)
+        assertTrue(preserved.decision.scenes.single().activationTree!!.stable)
+    }
+
+    @Test
+    fun hysteresisDelaysSurviveNodeIdChangesAndSiblingReordering() {
+        val chargingLeaf = ContextCondition(ContextTrigger.CHARGING_ANY)
+        val wiredLeaf = ContextCondition(ContextTrigger.WIRED_HEADPHONES)
+        val wiredOutput = AudioOutput(OutputKind.WIRED, "", "Wired")
+        val defaults = HysteresisDefaults(charging = HysteresisDelays(entryMs = 5_000, exitMs = 5_000))
+        val firstTree = ConditionTrees.allOf(
+            listOf(
+                ConditionTrees.leaf(chargingLeaf, "old-charge"),
+                ConditionTrees.leaf(wiredLeaf, "old-wired")
+            ),
+            "old-root"
+        )
+        val firstRule = rule("stable", priority = 10, activationTree = firstTree)
+        val first = AutomationEngine.evaluateScenes(
+            listOf(firstRule),
+            facts(nowMs = 1_000, charging = ChargingCondition.CHARGING, outputs = listOf(wiredOutput)),
+            defaults
+        )
+        assertFalse(first.decision.scenes.single().qualified)
+        assertEquals(6_000L, first.decision.scenes.single().nextEvaluationMs)
+
+        // Reordered siblings and fresh node IDs still refer to the same
+        // condition, so the pending entry delay continues from 1_000 ms.
+        val nextTree = ConditionTrees.allOf(
+            listOf(
+                ConditionTrees.leaf(wiredLeaf, "new-wired"),
+                ConditionTrees.leaf(chargingLeaf, "new-charge")
+            ),
+            "new-root"
+        )
+        val nextRule = rule("stable", priority = 10, activationTree = nextTree)
+        val mid = AutomationEngine.evaluateScenes(
+            listOf(nextRule),
+            facts(nowMs = 2_000, charging = ChargingCondition.CHARGING, outputs = listOf(wiredOutput)),
+            defaults,
+            first.state
+        )
+        assertFalse(mid.decision.scenes.single().qualified)
+        assertEquals(6_000L, mid.decision.scenes.single().nextEvaluationMs)
+        val ready = AutomationEngine.evaluateScenes(
+            listOf(nextRule),
+            facts(nowMs = 6_000, charging = ChargingCondition.CHARGING, outputs = listOf(wiredOutput)),
+            defaults,
+            mid.state
+        )
+        assertTrue(ready.decision.scenes.single().qualified)
     }
 
     @Test

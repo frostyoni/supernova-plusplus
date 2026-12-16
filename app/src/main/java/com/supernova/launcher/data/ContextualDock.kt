@@ -253,17 +253,47 @@ object ContextMatcher {
             it.enabled && it.page != null && it.page in 0 until pages && matches(it, facts)
         }
 
-    fun matches(rule: ContextRule, facts: ContextFacts): Boolean =
-        matchesNode(ConditionTrees.contextRoot(rule), facts)
+    private data class NodeMatch(val value: Boolean, val certain: Boolean)
 
-    private fun matchesNode(node: ConditionNode, facts: ContextFacts): Boolean = when (node.kind) {
-        ConditionNodeKind.LEAF -> node.condition?.let { matchesCondition(it, facts) } ?: false
-        ConditionNodeKind.AND -> node.children.all { matchesNode(it, facts) }
-        ConditionNodeKind.OR -> node.children.any { matchesNode(it, facts) }
-        ConditionNodeKind.NOT -> node.children.firstOrNull()?.let { !matchesNode(it, facts) } ?: false
-        // Group definitions are resolved by the engine; a bare matcher has no store.
-        ConditionNodeKind.GROUP -> false
+    fun matches(
+        rule: ContextRule,
+        facts: ContextFacts,
+        groups: List<ConditionGroup> = emptyList()
+    ): Boolean = matchesNode(ConditionTrees.contextRoot(rule), facts, groups.associateBy { it.id }, emptySet()).value
+
+    private fun matchesNode(
+        node: ConditionNode,
+        facts: ContextFacts,
+        groups: Map<String, ConditionGroup>,
+        visiting: Set<String>
+    ): NodeMatch = when (node.kind) {
+        ConditionNodeKind.LEAF -> NodeMatch(
+            node.condition?.let { matchesCondition(it, facts) } ?: false,
+            certain = node.condition != null
+        )
+        ConditionNodeKind.AND -> andMatch(node.children.map { matchesNode(it, facts, groups, visiting) })
+        ConditionNodeKind.OR -> orMatch(node.children.map { matchesNode(it, facts, groups, visiting) })
+        ConditionNodeKind.NOT -> {
+            val child = node.children.firstOrNull()?.let { matchesNode(it, facts, groups, visiting) }
+            if (child == null || !child.certain) NodeMatch(false, false)
+            else NodeMatch(!child.value, true)
+        }
+        ConditionNodeKind.GROUP -> {
+            val group = groups[node.groupId]
+            if (group == null || node.groupId in visiting) NodeMatch(false, false)
+            else matchesNode(group.root, facts, groups, visiting + node.groupId)
+        }
     }
+
+    private fun andMatch(kids: List<NodeMatch>): NodeMatch = NodeMatch(
+        kids.all { it.value },
+        kids.all { it.certain } || kids.any { it.certain && !it.value }
+    )
+
+    private fun orMatch(kids: List<NodeMatch>): NodeMatch = NodeMatch(
+        kids.any { it.value },
+        kids.all { it.certain } || kids.any { it.certain && it.value }
+    )
 
     fun matchesCondition(condition: ContextCondition, facts: ContextFacts): Boolean = when (condition.trigger) {
         ContextTrigger.WIRED_HEADPHONES -> facts.outputs.any { it.kind == OutputKind.WIRED }

@@ -232,6 +232,20 @@ class MacroRuntimeTest {
     }
 
     @Test
+    fun parameterizedStackMemberArgumentIsOneBasedMemberNumber() = runMacroTest {
+        val host = FakeHost()
+        val param = macro(
+            "stack",
+            listOf(MacroStep(MacroActionKind.SELECT_WIDGET_STACK_MEMBER, "stack-item", numberArg = 1))
+        )
+        var result: Boolean? = null
+        MacroRuntime.runMacro(param, SceneApplySource.MANUAL, host, args = listOf("2"), onDone = { result = it })
+        advanceUntilIdle()
+        assertEquals(true, result)
+        assertEquals(listOf("stack:stack-item:1"), host.actions)
+    }
+
+    @Test
     fun cancelAllCancelsRunningMacroAndLogs() = runMacroTest {
         val host = FakeHost()
         val gate = CompletableDeferred<Boolean>()

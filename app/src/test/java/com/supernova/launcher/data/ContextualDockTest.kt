@@ -237,6 +237,34 @@ class ContextualDockTest {
     }
 
     @Test
+    fun contextMatcherResolvesSavedGroupsAndRejectsCycles() {
+        val wiredGroup = ConditionGroup(
+            id = "wired",
+            name = "Wired",
+            root = ConditionTrees.leaf(ContextCondition(ContextTrigger.WIRED_HEADPHONES), "leaf")
+        )
+        val wiredRule = ContextRule(
+            id = "r", page = 1, trigger = ContextTrigger.MEDIA_PLAYING,
+            conditionTree = ConditionTrees.ref("wired")
+        )
+        assertTrue(ContextMatcher.matches(wiredRule, facts(listOf(wired)), listOf(wiredGroup)))
+        assertFalse(ContextMatcher.matches(wiredRule, facts(listOf(buds)), listOf(wiredGroup)))
+
+        val notWired = wiredRule.copy(
+            conditionTree = ConditionTrees.not(ConditionTrees.ref("wired"))
+        )
+        assertTrue(ContextMatcher.matches(notWired, facts(listOf(buds)), listOf(wiredGroup)))
+        assertFalse(ContextMatcher.matches(notWired, facts(listOf(wired)), listOf(wiredGroup)))
+
+        val cycleA = ConditionGroup(id = "a", name = "A", root = ConditionTrees.ref("b"))
+        val cycleB = ConditionGroup(id = "b", name = "B", root = ConditionTrees.ref("a"))
+        val cycleRule = wiredRule.copy(conditionTree = ConditionTrees.ref("a"))
+        assertFalse(ContextMatcher.matches(cycleRule, facts(listOf(wired)), listOf(cycleA, cycleB)))
+        val notCycleRule = wiredRule.copy(conditionTree = ConditionTrees.not(ConditionTrees.ref("a")))
+        assertFalse(ContextMatcher.matches(notCycleRule, facts(listOf(wired)), listOf(cycleA, cycleB)))
+    }
+
+    @Test
     fun multiConditionRuleRequiresAllConditionsAndRoundTrips() {
         val combined = rule("bedside", ContextTrigger.CHARGING_CABLE, page = 1).copy(
             extraConditions = listOf(

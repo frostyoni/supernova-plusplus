@@ -2,6 +2,7 @@ package com.supernova.launcher.automation
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AutomationMacrosTest {
@@ -56,7 +57,12 @@ class AutomationMacrosTest {
         assertEquals(4, AutomationMacros.resolveNumber(param.steps[1], listOf("car", "4", "10")))
         assertEquals(10, AutomationMacros.resolveNumber(param.steps[2], listOf("car", "4", "10")))
         assertEquals(1, AutomationMacros.argumentIndex("{1}"))
+        assertEquals(null, AutomationMacros.argumentIndex("{0}"))
         assertEquals(null, AutomationMacros.argumentIndex("car"))
         assertEquals("4", AutomationMacros.argumentText("!go 4"))
+        assertTrue(AutomationMacros.runnableWithoutArguments(macro(MacroStep(MacroActionKind.WAIT, number = 1))))
+        assertEquals(false, AutomationMacros.runnableWithoutArguments(param))
+        assertEquals(emptyList<String>(), AutomationMacros.parseArguments("   "))
+        assertEquals(listOf("a b"), AutomationMacros.parseArguments("'a b"))
     }
 }

@@ -1,6 +1,7 @@
 @file:Suppress(
     "MaxLineLength", "MagicNumber", "ReturnCount", "CyclomaticComplexMethod",
-    "TooManyFunctions", "LongMethod", "NestedBlockDepth", "ComplexCondition"
+    "TooManyFunctions", "LongMethod", "NestedBlockDepth", "ComplexCondition",
+    "ThrowsCount", "LoopWithTooManyJumpStatements"
 )
 
 package com.supernova.launcher.data
@@ -45,25 +46,54 @@ object ConditionText {
     fun parse(
         text: String,
         groups: List<ConditionGroup>,
-        allowEmpty: Boolean = false
+        allowEmpty: Boolean = false,
+        reuseIdsFrom: ConditionNode? = null
     ): ParseResult = try {
         val tokens = lex(text)
         val parser = Parser(tokens, groups)
         if (parser.atEnd()) {
             if (allowEmpty) {
-                ParseResult(ConditionNode(kind = ConditionNodeKind.AND, id = ConditionTrees.newId()), null)
+                val node = ConditionNode(kind = ConditionNodeKind.AND, id = ConditionTrees.newId())
+                ParseResult(reuseIdsFrom?.let { copyIds(node, it) } ?: node, null)
             } else {
                 ParseResult(null, "Add a condition expression")
             }
         } else {
-            ParseResult(parser.parseExpression(), null)
+            val node = parser.parseExpression()
+            ParseResult(reuseIdsFrom?.let { copyIds(node, it) } ?: node, null)
         }
     } catch (error: ParseError) {
         ParseResult(null, "${error.message} (at character ${error.pos + 1})")
     }
 
+    // Gives parsed nodes the IDs of existing nodes at matching pre-order
+    // positions/kinds so a text round-trip (or a small text edit) does not
+    // churn node IDs and reset pending hysteresis timers.
+    private fun copyIds(parsed: ConditionNode, existing: ConditionNode): ConditionNode {
+        val old = mutableListOf<ConditionNode>()
+        fun collect(node: ConditionNode) {
+            old += node
+            node.children.forEach(::collect)
+        }
+        collect(existing)
+        var cursor = 0
+        val used = mutableSetOf<String>()
+        fun rebuild(node: ConditionNode): ConditionNode {
+            val oldNode = old.getOrNull(cursor++)
+            val candidate = oldNode?.takeIf { it.kind == node.kind && it.id.isNotBlank() }?.id
+            val id = when {
+                candidate != null && used.add(candidate) -> candidate
+                node.id.isNotBlank() && used.add(node.id) -> node.id
+                else -> ConditionTrees.newId().also(used::add)
+            }
+            return node.copy(id = id, children = node.children.map(::rebuild))
+        }
+        return rebuild(parsed)
+    }
+
     fun format(node: ConditionNode, groups: List<ConditionGroup>): String {
         val byId = groups.associateBy { it.id }
+        val nameCounts = groups.groupingBy { it.name.trim().lowercase() }.eachCount()
         fun quote(value: String): String = buildString {
             append('"')
             value.forEach { ch ->
@@ -99,7 +129,9 @@ object ConditionText {
         }
         fun clock(minute: Int): String {
             val safe = minute.coerceIn(0, 23 * 60 + 59)
-            return "%02d:%02d".format(safe / 60, safe % 60)
+            val hour = (safe / 60).toString().padStart(2, '0')
+            val minutePart = (safe % 60).toString().padStart(2, '0')
+            return "$hour:$minutePart"
         }
         fun leafText(condition: ContextCondition): String {
             val base = when (condition.trigger) {
@@ -173,7 +205,7 @@ object ConditionText {
             ConditionNodeKind.GROUP -> {
                 val group = byId[node.groupId]
                 val name = group?.name?.trim().orEmpty()
-                if (name.isNotEmpty()) "group ${quote(name)}"
+                if (name.isNotEmpty() && nameCounts[name.lowercase()] == 1) "group ${quote(name)}"
                 else "group id ${quote(node.groupId)}"
             }
         }

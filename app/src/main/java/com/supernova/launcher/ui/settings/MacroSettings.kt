@@ -105,20 +105,25 @@ object MacroSettings {
                 setSingleLine()
                 hint = context.getString(R.string.macro_args_hint, required)
             }
-            MaterialAlertDialogBuilder(context)
+            val dialog = MaterialAlertDialogBuilder(context)
                 .setTitle(R.string.macro_args_title)
                 .setMessage(context.getString(R.string.macro_args_message, required))
                 .setView(DialogField.wrap(input))
-                .setPositiveButton(R.string.run_now) { _, _ ->
+                .setPositiveButton(R.string.run_now, null)
+                .setNegativeButton(R.string.cancel, null)
+                .create()
+            dialog.setOnShowListener {
+                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                     val args = AutomationMacros.parseArguments(input.text?.toString().orEmpty())
                     if (args.size < required) {
                         Toast.makeText(context, R.string.macro_args_missing, Toast.LENGTH_SHORT).show()
                     } else {
+                        dialog.dismiss()
                         launchMacroNow(context, macro, args)
                     }
                 }
-                .setNegativeButton(R.string.cancel, null)
-                .show()
+            }
+            dialog.show()
             return
         }
         launchMacroNow(context, macro, emptyList())
@@ -212,6 +217,15 @@ object MacroSettings {
             }
             if (current.steps.dropLast(1).any { it.action == MacroActionKind.LAUNCH_APP }) {
                 sheet.note(context.getString(R.string.macro_launch_order_warning))
+            }
+            val macros = AutomationMacros.list(context)
+            if (current.steps.any { step ->
+                    step.action == MacroActionKind.RUN_MACRO &&
+                        macros.firstOrNull { it.id == step.target }
+                            ?.let { !AutomationMacros.runnableWithoutArguments(it) } == true
+                }
+            ) {
+                sheet.note(context.getString(R.string.macro_nested_args_warning))
             }
             sheet.note(context.getString(R.string.macro_args_help))
             sheet.addRowButton(context.getString(R.string.macro_add_step)) {
@@ -614,9 +628,15 @@ object MacroSettings {
                 dialog.show()
             }
             MacroActionKind.RUN_MACRO -> {
-                val others = AutomationMacros.list(context).filter { it.id != macroId }
+                val allOthers = AutomationMacros.list(context).filter { it.id != macroId }
+                val others = allOthers.filter { AutomationMacros.runnableWithoutArguments(it) }
                 if (others.isEmpty()) {
-                    Toast.makeText(context, R.string.macro_no_others, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        if (allOthers.isEmpty()) R.string.macro_no_others
+                        else R.string.macro_no_others_runnable,
+                        Toast.LENGTH_SHORT
+                    ).show()
                     return
                 }
                 val labels = others.map { "!${it.token}" } + argLabel
@@ -685,7 +705,9 @@ object MacroSettings {
                 viewModel.state.value.model.items.firstOrNull { it.id == step.target }?.label ?: step.target
             MacroActionKind.SELECT_WIDGET_STACK_MEMBER -> {
                 val label = viewModel.state.value.model.items.firstOrNull { it.id == step.target }?.label ?: step.target
-                val member = step.number?.let { (it + 1).toString() } ?: "?"
+                val member = step.numberArg?.let { "{$it}" }
+                    ?: step.number?.let { (it + 1).toString() }
+                    ?: "?"
                 "$label #$member"
             }
             MacroActionKind.WAIT -> step.numberArg?.let { "{${it}}s" } ?: "${step.number ?: 0}s"

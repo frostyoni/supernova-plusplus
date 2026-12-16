@@ -65,7 +65,7 @@ data class AutomationMacro(
 
 @Serializable
 data class MacroBackup(
-    val version: Int = 1,
+    val version: Int = AutomationMacros.BACKUP_VERSION,
     val macros: List<AutomationMacro> = emptyList()
 )
 
@@ -121,8 +121,9 @@ object AutomationMacros {
             MacroBackup(version = BACKUP_VERSION, macros = list(context))
         )
 
-    // Version-gated decode: newer backups are ignored rather than restoring
-    // steps/actions this build cannot run. Version 1 is the current format.
+    // Version-gated decode: versions 1..BACKUP_VERSION are accepted and
+    // returned as the current version; newer backups are rejected rather than
+    // restoring steps/actions this build cannot run.
     fun decodeBackup(raw: String): MacroBackup? {
         val root = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
         val version = root["version"]?.jsonPrimitive?.intOrNull ?: BACKUP_VERSION
@@ -257,6 +258,11 @@ object AutomationMacros {
         val argIndex = step.numberArg ?: return step.number
         return args.getOrNull(argIndex - 1)?.trim()?.toIntOrNull()
     }
+
+    // True when the macro can run without user-supplied arguments (safe for
+    // scene activate/deactivate macros and nested steps with no argument UI).
+    fun runnableWithoutArguments(macro: AutomationMacro): Boolean =
+        requiredArguments(macro) == 0
 
     // Legacy lines are only scene/folder aliases; they become one-step
     // macros with the same tokens, so existing !work and !photos keep working.

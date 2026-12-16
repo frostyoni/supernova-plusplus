@@ -184,6 +184,15 @@ object MacroRuntime {
             } else {
                 step.number
             }
+            // Stack member is stored 0-based; a supplied argument is typed as
+            // the 1-based member number shown in the picker/labels.
+            val stackIndex = if (step.action == MacroActionKind.SELECT_WIDGET_STACK_MEMBER &&
+                step.numberArg != null
+            ) {
+                number?.minus(1)
+            } else {
+                number
+            }
             val ok = when (step.action) {
                 MacroActionKind.APPLY_SCENE -> applyScene(target, origin, host)
                 MacroActionKind.RELEASE_MANUAL_OVERRIDE -> {
@@ -193,7 +202,7 @@ object MacroRuntime {
                 MacroActionKind.LAUNCH_APP -> host.launchMacroApp(target)
                 MacroActionKind.SHOW_POPUP_WIDGET -> host.showMacroPopupWidget(target)
                 MacroActionKind.SELECT_WIDGET_STACK_MEMBER ->
-                    host.selectMacroStackMember(target, number)
+                    host.selectMacroStackMember(target, stackIndex)
                 MacroActionKind.NAVIGATE_PAGE -> host.navigateMacroPage(number)
                 MacroActionKind.NAVIGATE_WIDGET -> host.navigateMacroWidget(target)
                 MacroActionKind.OPEN_FOLDER -> host.openMacroFolder(target)

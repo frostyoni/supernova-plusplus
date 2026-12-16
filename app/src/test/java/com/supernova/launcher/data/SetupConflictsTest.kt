@@ -60,4 +60,52 @@ class SetupConflictsTest {
         val slow = ContextRule(id = "s", page = null, trigger = ContextTrigger.CHARGING_SLOW, name = "Slow")
         assertTrue(SetupConflicts.contexts(listOf(fast, slow)).isEmpty())
     }
+
+    @Test
+    fun contextTreesUsingSavedGroupsParticipateInConflicts() {
+        val weekend = ConditionGroup(
+            id = "weekend",
+            name = "Weekend",
+            root = ConditionTrees.leaf(
+                ContextCondition(ContextTrigger.TIME_WINDOW, days = setOf(6, 7), fromMinute = 0, toMinute = 0),
+                "weekend-leaf"
+            )
+        )
+        val wired = ConditionGroup(
+            id = "wired",
+            name = "Wired",
+            root = ConditionTrees.leaf(ContextCondition(ContextTrigger.WIRED_HEADPHONES), "wired-leaf")
+        )
+        val satA = ContextRule(
+            id = "a", page = 1, trigger = ContextTrigger.MEDIA_PLAYING, name = "Saturday A",
+            conditionTree = ConditionTrees.ref("weekend")
+        )
+        val satB = ContextRule(
+            id = "b", page = 2, trigger = ContextTrigger.MEDIA_PLAYING, name = "Saturday B",
+            conditionTree = ConditionTrees.ref("weekend")
+        )
+        val wiredC = ContextRule(
+            id = "c", page = 2, trigger = ContextTrigger.MEDIA_PLAYING, name = "Wired C",
+            conditionTree = ConditionTrees.ref("wired")
+        )
+        val same = SetupConflicts.contexts(listOf(satA, satB), listOf(weekend, wired))
+        assertEquals(1, same.size)
+        assertTrue(same.single().detail.contains("Identical conditions"))
+        // Empty resolved leaves must not falsely look identical.
+        assertTrue(SetupConflicts.contexts(listOf(satA, wiredC), listOf(weekend, wired)).isEmpty())
+    }
+
+    @Test
+    fun sceneActivationTreesUsingSavedGroupsParticipateInConflicts() {
+        val charge = ConditionGroup(
+            id = "charge",
+            name = "Charging",
+            root = ConditionTrees.leaf(ContextCondition(ContextTrigger.CHARGING_ANY), "charge-leaf")
+        )
+        val a = Scene(id = "a", name = "A", activationTree = ConditionTrees.ref("charge"))
+        val b = Scene(id = "b", name = "B", activationTree = ConditionTrees.ref("charge"))
+        val hits = SetupConflicts.scenes(listOf(a, b), listOf(charge))
+        assertEquals(1, hits.size)
+        assertTrue(hits.single().detail.contains("Same activation conditions"))
+    }
 }

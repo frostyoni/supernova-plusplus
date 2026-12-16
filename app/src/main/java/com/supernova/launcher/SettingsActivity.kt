@@ -1784,15 +1784,10 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun duplicateTheme(theme: com.supernova.launcher.data.SavedTheme) {
-        val taken = com.supernova.launcher.data.ThemeStore.list(this)
-            .map { it.name.trim().lowercase() }.toSet()
-        val base = getString(R.string.theme_copy_name, theme.name)
-        var name = base
-        var n = 2
-        while (name.lowercase() in taken) {
-            name = "$base $n"
-            n++
-        }
+        val name = com.supernova.launcher.data.CopyNames.unique(
+            getString(R.string.theme_copy_name, theme.name),
+            com.supernova.launcher.data.ThemeStore.list(this).map { it.name }
+        )
         val copy = theme.copy(
             id = java.util.UUID.randomUUID().toString(),
             name = name

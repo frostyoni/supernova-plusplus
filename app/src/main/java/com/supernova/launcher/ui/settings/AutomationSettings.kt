@@ -90,8 +90,9 @@ object AutomationSettings {
             SettingItem.Row(
                 R.string.automation_conflicts,
                 subtitle = {
-                    val scenes = SetupConflicts.scenes(viewModel.scenes.value)
-                    val contexts = SetupConflicts.contexts(ContextualDockStore.rules(context))
+                    val groups = AutomationStore.conditionGroups(context)
+                    val scenes = SetupConflicts.scenes(viewModel.scenes.value, groups)
+                    val contexts = SetupConflicts.contexts(ContextualDockStore.rules(context), groups)
                     val total = scenes.size + contexts.size
                     if (total == 0) context.getString(R.string.automation_conflicts_none)
                     else context.resources.getQuantityString(R.plurals.automation_conflicts_count, total, total)
@@ -253,8 +254,9 @@ object AutomationSettings {
     }
 
     private fun showConflicts(context: Context, viewModel: LauncherViewModel) {
-        val items = SetupConflicts.scenes(viewModel.scenes.value) +
-            SetupConflicts.contexts(ContextualDockStore.rules(context))
+        val groups = AutomationStore.conditionGroups(context)
+        val items = SetupConflicts.scenes(viewModel.scenes.value, groups) +
+            SetupConflicts.contexts(ContextualDockStore.rules(context), groups)
         val sheet = AutomationUi.sheet(
             context,
             R.string.automation_conflicts,

@@ -42,7 +42,7 @@ object SceneSettings {
         actions: SettingsCatalogue.Actions = SettingsCatalogue.Actions()
     ): List<SettingItem> {
         val scenes = viewModel.scenes.value
-        val conflicts = SetupConflicts.scenes(scenes)
+        val conflicts = SetupConflicts.scenes(scenes, AutomationStore.conditionGroups(context))
         val hub = (context.applicationContext as? SupernovaApp)?.automation
         return buildList {
             if (hub?.automationState()?.manualOverride == true) {
@@ -301,8 +301,10 @@ object SceneSettings {
 
     private fun macroDisplay(context: Context, id: String): String {
         val macro = AutomationMacros.list(context).firstOrNull { it.id == id }
-        return macro?.let { "!${it.token} — ${it.name.ifBlank { it.token }}" }
-            ?: context.getString(R.string.scene_macro_missing)
+        if (macro == null) return context.getString(R.string.scene_macro_missing)
+        val label = "!${macro.token} — ${macro.name.ifBlank { macro.token }}"
+        return if (AutomationMacros.runnableWithoutArguments(macro)) label
+        else context.getString(R.string.scene_macro_needs_args_value, label)
     }
 
     internal fun startSceneTrial(context: Context, viewModel: LauncherViewModel, scene: Scene) {
@@ -392,9 +394,13 @@ object SceneSettings {
             val raw = com.supernova.launcher.data.SceneLayoutStore.read(context, old) ?: return@let null
             if (com.supernova.launcher.data.SceneLayoutStore.write(context, id, raw)) id else null
         }
+        val copyName = com.supernova.launcher.data.CopyNames.unique(
+            context.getString(R.string.scene_copy_name, scene.name),
+            viewModel.scenes.value.map { it.name }
+        )
         val copy = scene.copy(
             id = id,
-            name = "${scene.name} copy",
+            name = copyName,
             layoutId = layoutId,
             layout = if (layoutId != null) null else scene.layout,
             wallpaper = null,
@@ -781,7 +787,14 @@ object SceneSettings {
         fun choose(currentId: String, then: (String?) -> Unit) {
             val macros = com.supernova.launcher.automation.AutomationMacros.list(context)
             val labels = listOf(context.getString(R.string.scene_macro_none)) +
-                macros.map { "!${it.token} — ${it.name.ifBlank { it.token }}" } +
+                macros.map { macro ->
+                    val label = "!${macro.token} — ${macro.name.ifBlank { macro.token }}"
+                    if (com.supernova.launcher.automation.AutomationMacros.runnableWithoutArguments(macro)) {
+                        label
+                    } else {
+                        context.getString(R.string.scene_macro_needs_args_option, label)
+                    }
+                } +
                 context.getString(R.string.macro_manage)
             val selected = currentId.takeIf { it.isNotBlank() }
                 ?.let { id -> macros.indexOfFirst { it.id == id } + 1 }?.coerceAtLeast(0) ?: 0
@@ -791,7 +804,18 @@ object SceneSettings {
                     dialog.dismiss()
                     when {
                         which == 0 -> then(null)
-                        which <= macros.size -> then(macros[which - 1].id)
+                        which <= macros.size -> {
+                            val chosen = macros[which - 1]
+                            if (!com.supernova.launcher.automation.AutomationMacros.runnableWithoutArguments(chosen)) {
+                                Toast.makeText(
+                                    context,
+                                    R.string.scene_macro_needs_args_toast,
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else if (chosen.id != currentId) {
+                                then(chosen.id)
+                            }
+                        }
                         else -> MacroSettings.show(context, viewModel)
                     }
                 }

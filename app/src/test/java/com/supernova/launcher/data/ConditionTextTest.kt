@@ -2,7 +2,9 @@
 
 package com.supernova.launcher.data
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -132,5 +134,105 @@ class ConditionTextTest {
         }
         assertNull(ConditionText.parse("", emptyList(), allowEmpty = true).error)
         assertNotNull(ConditionText.parse("", emptyList(), allowEmpty = false).error)
+    }
+
+    @Test
+    fun duplicateGroupNamesFormatAsGroupIdsAndRoundTrip() {
+        val a = ConditionGroup(
+            id = "group-a",
+            name = "Car",
+            root = ConditionTrees.leaf(ContextCondition(ContextTrigger.MEDIA_PLAYING), "a")
+        )
+        val b = ConditionGroup(
+            id = "group-b",
+            name = "car ",
+            root = ConditionTrees.leaf(ContextCondition(ContextTrigger.WIRED_HEADPHONES), "b")
+        )
+        val blank = ConditionGroup(
+            id = "group-c",
+            name = "   ",
+            root = ConditionTrees.leaf(ContextCondition(ContextTrigger.CHARGING_ANY), "c")
+        )
+        val groups = listOf(a, b, blank)
+        val root = ConditionTrees.anyOf(
+            listOf(
+                ConditionTrees.ref("group-a"),
+                ConditionTrees.ref("group-b"),
+                ConditionTrees.ref("group-c")
+            )
+        )
+        val text = ConditionText.format(root, groups)
+        assertEquals("""group id "group-a" OR group id "group-b" OR group id "group-c"""", text)
+        val parsed = ConditionText.parse(text, groups)
+        assertNull(parsed.error)
+        assertEquals(
+            listOf("group-a", "group-b", "group-c"),
+            parsed.node!!.children.map { it.groupId }
+        )
+        assertEquals(text, ConditionText.format(parsed.node!!, groups))
+    }
+
+    @Test
+    fun parseReusesNodeIdsAcrossRoundTripAndSmallEdits() {
+        val root = ConditionTrees.allOf(
+            listOf(
+                ConditionTrees.leaf(ContextCondition(ContextTrigger.MEDIA_PLAYING), "leaf-media"),
+                ConditionTrees.not(
+                    ConditionTrees.leaf(ContextCondition(ContextTrigger.CHARGING_WIRELESS), "leaf-wireless"),
+                    id = "not-wireless"
+                )
+            ),
+            id = "root"
+        )
+        val text = ConditionText.format(root, emptyList())
+        val roundTrip = ConditionText.parse(text, emptyList(), reuseIdsFrom = root)
+        assertNull(roundTrip.error)
+        assertEquals(nodeIds(root), nodeIds(roundTrip.node!!))
+        assertEquals(text, ConditionText.format(roundTrip.node!!, emptyList()))
+
+        // A small text edit keeps the surrounding nodes' IDs.
+        val edited = ConditionText.parse(
+            text.replace("media", "wired"),
+            emptyList(),
+            reuseIdsFrom = roundTrip.node
+        )
+        assertNull(edited.error)
+        assertEquals(nodeIds(root), nodeIds(edited.node!!))
+        assertEquals(ContextTrigger.WIRED_HEADPHONES, ConditionTrees.collectConditions(edited.node!!).first().trigger)
+
+        // Without a source tree the parser still allocates fresh IDs.
+        val fresh = ConditionText.parse(text, emptyList()).node!!
+        assertNotEquals(nodeIds(root), nodeIds(fresh))
+    }
+
+    @Test
+    fun clockFormattingUsesAsciiDigitsUnderArabicLocale() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"))
+            val root = ConditionTrees.leaf(
+                ContextCondition(
+                    ContextTrigger.TIME_WINDOW,
+                    days = setOf(1, 2, 3, 4, 5),
+                    fromMinute = 9 * 60,
+                    toMinute = 17 * 60
+                )
+            )
+            val text = ConditionText.format(root, emptyList())
+            assertTrue(text, text.contains("09:00-17:00"))
+            val parsed = ConditionText.parse(text, emptyList())
+            assertNull(parsed.error)
+            assertEquals(text, ConditionText.format(parsed.node!!, emptyList()))
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    private fun nodeIds(node: ConditionNode): List<String> = buildList {
+        fun walk(current: ConditionNode) {
+            add(current.id)
+            current.children.forEach(::walk)
+        }
+        walk(node)
     }
 }

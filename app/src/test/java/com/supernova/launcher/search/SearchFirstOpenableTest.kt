@@ -25,4 +25,13 @@ class SearchFirstOpenableTest {
     fun onlyWebLeavesNothingToOpen() {
         assertNull(SearchResult.firstOpenable(listOf(web, SearchResult.Calculation("1+1", "2"))))
     }
+
+    @Test
+    fun enabledCommandRowsBeatAppsAndDisabledOnesAreSkipped() {
+        val command = SearchResult.Command(id = "page:2", command = "page", title = "Page 2")
+        assertEquals(command, SearchResult.firstOpenable(listOf(app, command)))
+        val disabled = command.copy(enabled = false)
+        assertEquals(app, SearchResult.firstOpenable(listOf(app, disabled)))
+        assertNull(SearchResult.firstOpenable(listOf(disabled)))
+    }
 }

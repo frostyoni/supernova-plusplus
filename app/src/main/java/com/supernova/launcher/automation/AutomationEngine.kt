@@ -202,6 +202,9 @@ data class ConditionResult(
     // True when a background snapshot could not observe this condition and
     // the last known state was kept instead.
     val unknown: Boolean = false,
+    // False when the result rests on an assumed default rather than a known
+    // fact (for example media in a background snapshot with no prior state).
+    val certain: Boolean = true,
     val leafId: String = ""
 )
 
@@ -213,6 +216,7 @@ data class EvaluatedCondition(
     val stable: Boolean,
     val raw: Boolean,
     val unknown: Boolean = false,
+    val certain: Boolean = true,
     val pendingUntilMs: Long? = null,
     val leaf: ConditionResult? = null,
     val children: List<EvaluatedCondition> = emptyList(),
@@ -314,47 +318,60 @@ private class ConditionEvaluator(
     private val usedKeys: MutableSet<String>
 ) {
     private val contextFacts = facts.toContextFacts()
+    private val leafOrdinals = mutableMapOf<String, Int>()
 
     fun evaluateNode(
         node: ConditionNode,
-        path: String,
+        scope: String,
         groups: Map<String, ConditionGroup>,
         depth: Int = 0,
         visiting: Set<String> = emptySet()
     ): EvaluatedCondition {
-        val nodePath = "$path/${node.id.ifBlank { "n" }}"
         return when (node.kind) {
             ConditionNodeKind.LEAF -> {
                 val condition = node.condition
                 if (condition == null) {
-                    EvaluatedCondition(ConditionNodeKind.LEAF, node.id, false, false)
+                    EvaluatedCondition(ConditionNodeKind.LEAF, node.id, false, false, certain = false)
                 } else {
-                    val result = evaluate(nodePath, node.id.ifBlank { "leaf" }, condition)
+                    val result = evaluate(scope, node.id.ifBlank { "leaf" }, condition)
                     EvaluatedCondition(
                         kind = ConditionNodeKind.LEAF,
                         id = node.id,
                         stable = result.stable,
                         raw = result.raw,
                         unknown = result.unknown,
+                        certain = result.certain,
                         pendingUntilMs = result.pendingUntilMs,
                         leaf = result
                     )
                 }
             }
             ConditionNodeKind.AND, ConditionNodeKind.OR -> {
-                if (depth >= ConditionTrees.MAX_DEPTH) {
-                    EvaluatedCondition(node.kind, node.id, stable = false, raw = false, truncated = true)
+                if (depth >= ConditionTrees.MAX_EVAL_DEPTH) {
+                    EvaluatedCondition(
+                        node.kind, node.id, stable = false, raw = false,
+                        unknown = true, certain = false, truncated = true
+                    )
                 } else {
-                    val kids = node.children.mapIndexed { index, child ->
-                        evaluateNode(child, "$nodePath:$index", groups, depth + 1, visiting)
+                    val kids = node.children.map { child ->
+                        evaluateNode(child, scope, groups, depth + 1, visiting)
                     }
                     val all = node.kind == ConditionNodeKind.AND
+                    val stable = if (all) kids.all { it.stable } else kids.any { it.stable }
+                    val certain = if (kids.all { it.certain }) {
+                        true
+                    } else if (all) {
+                        kids.any { it.certain && !it.stable }
+                    } else {
+                        kids.any { it.certain && it.stable }
+                    }
                     EvaluatedCondition(
                         kind = node.kind,
                         id = node.id,
-                        stable = if (all) kids.all { it.stable } else kids.any { it.stable },
+                        stable = stable,
                         raw = if (all) kids.all { it.raw } else kids.any { it.raw },
                         unknown = kids.any { it.unknown },
+                        certain = certain,
                         pendingUntilMs = kids.mapNotNull { it.pendingUntilMs }.minOrNull(),
                         children = kids
                     )
@@ -362,15 +379,17 @@ private class ConditionEvaluator(
             }
             ConditionNodeKind.NOT -> {
                 val child = node.children.firstOrNull()?.let {
-                    evaluateNode(it, "$nodePath:0", groups, depth + 1, visiting)
+                    evaluateNode(it, scope, groups, depth + 1, visiting)
                 }
                 val broken = child == null || child.missingGroup || child.truncated
+                val usable = if (broken) null else child.takeIf { it.certain }
                 EvaluatedCondition(
                     kind = ConditionNodeKind.NOT,
                     id = node.id,
-                    stable = child != null && !broken && !child.stable,
-                    raw = child != null && !broken && !child.raw,
-                    unknown = child?.unknown == true || child?.missingGroup == true || child?.truncated == true,
+                    stable = usable?.let { !it.stable } ?: false,
+                    raw = usable?.let { !it.raw } ?: false,
+                    unknown = child?.unknown == true || broken,
+                    certain = usable != null,
                     pendingUntilMs = child?.pendingUntilMs,
                     children = listOfNotNull(child)
                 )
@@ -383,15 +402,19 @@ private class ConditionEvaluator(
                         id = node.id,
                         stable = false,
                         raw = false,
+                        unknown = true,
+                        certain = false,
                         groupId = node.groupId,
                         missingGroup = true
                     )
-                } else if (depth >= ConditionTrees.MAX_DEPTH || node.groupId in visiting) {
+                } else if (depth >= ConditionTrees.MAX_EVAL_DEPTH || node.groupId in visiting) {
                     EvaluatedCondition(
                         kind = ConditionNodeKind.GROUP,
                         id = node.id,
                         stable = false,
                         raw = false,
+                        unknown = true,
+                        certain = false,
                         groupId = node.groupId,
                         groupName = group.name,
                         truncated = true
@@ -399,7 +422,7 @@ private class ConditionEvaluator(
                 } else {
                     val child = evaluateNode(
                         group.root,
-                        "$nodePath:g:${group.id}",
+                        scope,
                         groups,
                         depth + 1,
                         visiting + group.id
@@ -410,6 +433,7 @@ private class ConditionEvaluator(
                         stable = child.stable,
                         raw = child.raw,
                         unknown = child.unknown,
+                        certain = child.certain,
                         pendingUntilMs = child.pendingUntilMs,
                         children = listOf(child),
                         groupId = group.id,
@@ -420,8 +444,13 @@ private class ConditionEvaluator(
         }
     }
 
-    fun evaluate(prefix: String, leafId: String, condition: ContextCondition): ConditionResult {
-        val key = "$prefix:$leafId:${condition.hashCode()}"
+    fun evaluate(scope: String, leafId: String, condition: ContextCondition): ConditionResult {
+        // Key hysteresis by rule scope + condition content + occurrence order,
+        // never by node IDs or tree paths: text round-trips, ID churn and
+        // sibling reordering must not restart entry/exit delays.
+        val base = "$scope:${condition.hashCode()}"
+        val ordinal = leafOrdinals.merge(base, 1, Int::plus) ?: 1
+        val key = "$base:$ordinal"
         usedKeys += key
         val delays = defaults.forTrigger(condition.trigger)
         val entry = condition.entryDelayMs ?: delays.entryMs
@@ -440,6 +469,7 @@ private class ConditionEvaluator(
                 exitDelayMs = exit,
                 pendingUntilMs = null,
                 unknown = true,
+                certain = previous != null,
                 leafId = leafId
             )
         }
@@ -717,8 +747,10 @@ object AutomationEngine {
                 expiredAtMs = item.expiredAt,
                 suppressedBy = suppressedBy,
                 suppressionReason = suppression,
-                nextEvaluationMs = item.activationTree.pendingUntilMs
-                    ?: item.deactivationTree.pendingUntilMs
+                nextEvaluationMs = listOfNotNull(
+                    item.activationTree.pendingUntilMs,
+                    item.deactivationTree.pendingUntilMs
+                ).minOrNull()
             )
         }
         val nextEvaluation = pending.filter { it > now }.minOrNull()
