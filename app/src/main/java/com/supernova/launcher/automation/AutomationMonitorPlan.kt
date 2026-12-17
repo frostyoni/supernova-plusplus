@@ -16,6 +16,16 @@ data class AutomationMonitorPlan(
 ) {
     val hasWork: Boolean get() = audio || battery || media || calendar || usage || tickMs != null
 
+    // What a monitor that currently has/lacks work should do when re-planned.
+    enum class ReplanAction { IDLE, START, UPDATE, EVALUATE_THEN_STOP }
+
+    fun replanAction(running: Boolean): ReplanAction = when {
+        !hasWork && running -> ReplanAction.EVALUATE_THEN_STOP
+        !hasWork -> ReplanAction.IDLE
+        !running -> ReplanAction.START
+        else -> ReplanAction.UPDATE
+    }
+
     companion object {
         const val MINUTE_TICK_MS = 60_000L
         const val CALENDAR_TICK_MS = 5 * 60_000L

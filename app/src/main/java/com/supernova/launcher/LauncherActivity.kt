@@ -141,6 +141,7 @@ import com.supernova.launcher.ui.theme.ThemeEngine
 import com.supernova.launcher.widget.WidgetResizeFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -564,6 +565,10 @@ class LauncherActivity :
                 source = com.supernova.launcher.automation.SceneApplySource.AUTOMATION,
                 onDone = onDone
             )
+        }
+
+        override fun onAutomationRulesChanged() {
+            contextual.replan()
         }
 
         override fun applyAutomationBaseline(snapshotJson: String, onDone: (Boolean) -> Unit) {
@@ -1129,6 +1134,11 @@ class LauncherActivity :
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.scenes.collect { automationHub.setScenes(it) } }
+                launch {
+                    com.supernova.launcher.data.ContextualDockStore.changes.drop(1).collect {
+                        automationHub.reloadConfig()
+                    }
+                }
             }
         }
         maybeShowOnboarding()

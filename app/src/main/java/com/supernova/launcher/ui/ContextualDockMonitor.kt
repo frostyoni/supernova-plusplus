@@ -92,12 +92,33 @@ class ContextualDockMonitor(
 
     fun start() {
         if (running) return
+        replan()
+    }
+
+    // Recomputes listeners/ticks from the current scenes and rules. Called
+    // when scene rules load after onStart and whenever rules change. When the
+    // last rule goes away, evaluate once more before stopping so an active
+    // scene can end.
+    fun replan() {
         val nextPlan = AutomationMonitorPlan.from(conditions(), hasScheduledScenes())
-        if (!nextPlan.hasWork) return
-        running = true
-        plan = nextPlan
-        syncListeners()
-        evaluate("start")
+        when (nextPlan.replanAction(running)) {
+            AutomationMonitorPlan.ReplanAction.IDLE -> Unit
+            AutomationMonitorPlan.ReplanAction.EVALUATE_THEN_STOP -> {
+                evaluate("rules changed")
+                stop()
+            }
+            AutomationMonitorPlan.ReplanAction.START -> {
+                running = true
+                plan = nextPlan
+                syncListeners()
+                evaluate("start")
+            }
+            AutomationMonitorPlan.ReplanAction.UPDATE -> {
+                plan = nextPlan
+                syncListeners()
+                evaluate("rules changed")
+            }
+        }
     }
 
     fun stop() {

@@ -66,4 +66,14 @@ class AutomationMonitorPlanTest {
         assertTrue(scheduled.hasWork)
         assertEquals(AutomationMonitorPlan.MINUTE_TICK_MS, scheduled.tickMs)
     }
+
+    @Test
+    fun replanStartsUpdatesAndEvaluatesBeforeStopping() {
+        val idle = AutomationMonitorPlan()
+        val work = AutomationMonitorPlan(audio = true)
+        assertEquals(AutomationMonitorPlan.ReplanAction.IDLE, idle.replanAction(running = false))
+        assertEquals(AutomationMonitorPlan.ReplanAction.EVALUATE_THEN_STOP, idle.replanAction(running = true))
+        assertEquals(AutomationMonitorPlan.ReplanAction.START, work.replanAction(running = false))
+        assertEquals(AutomationMonitorPlan.ReplanAction.UPDATE, work.replanAction(running = true))
+    }
 }
