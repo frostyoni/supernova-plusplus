@@ -23,7 +23,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
-class LauncherRepository(private val context: Context) {
+class LauncherRepository private constructor(
+    private val appContext: Context?,
+    injectedPort: SceneBaselinePort?
+) {
+    private val context: Context
+        get() = appContext ?: error("LauncherRepository has no Android context")
+
+    private val sceneBaselinePort: SceneBaselinePort =
+        injectedPort ?: AndroidSceneBaselinePort(this, appContext!!)
+
+    constructor(context: Context) : this(context, null)
+    internal constructor(port: SceneBaselinePort) : this(null, port)
 
     // encodeDefaults keeps schema fields (version, userSerial, ...) present in
     // persisted JSON even when they equal their defaults, so migrations can
@@ -38,12 +49,14 @@ class LauncherRepository(private val context: Context) {
     // build can't read shows as an empty one, but stays as it is (decode).
     // The store re-emits on every write to it, a changed setting included:
     // the document is decoded only when its own text has moved.
-    val modelFlow: Flow<LauncherModel> = context.supernovaStore.data
-        .map { prefs -> prefs[StoreKeys.model] }
-        .distinctUntilChanged()
-        .map { raw -> decode(raw) ?: LauncherModel(version = CURRENT_MODEL_VERSION) }
-        .distinctUntilChanged()
-        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+    val modelFlow: Flow<LauncherModel> by lazy {
+        context.supernovaStore.data
+            .map { prefs -> prefs[StoreKeys.model] }
+            .distinctUntilChanged()
+            .map { raw -> decode(raw) ?: LauncherModel(version = CURRENT_MODEL_VERSION) }
+            .distinctUntilChanged()
+            .flowOn(kotlinx.coroutines.Dispatchers.Default)
+    }
 
     // The last document decoded, by its text: an edit starts from the
     // layout the flow has already decoded instead of decoding it again.
@@ -1518,13 +1531,13 @@ class LauncherRepository(private val context: Context) {
             ?: throw com.supernova.launcher.data.imports.UnreadableBackupException(
                 com.supernova.launcher.R.string.import_not_a_backup
             )
-        return restoreSceneSnapshot(snapshot, currentPrefs, isInstalled, widgetBound, restoreExtras = false)
+        return restoreSceneSnapshot(snapshot, currentPrefs, isInstalled, widgetBound)
     }
 
     // Restore the implicit automatic-scene baseline. Only the preference keys
     // and layout changes the scene actually made are restored; edits made
     // while the scene was active survive through the three-way merge with the
-    // applied snapshot.
+    // applied snapshot, then the merged layout is made valid again.
     suspend fun restoreSceneBaseline(
         raw: String,
         currentPrefs: LauncherPrefs,
@@ -1537,21 +1550,19 @@ class LauncherRepository(private val context: Context) {
                 com.supernova.launcher.R.string.import_not_a_backup
             )
         val applied = appliedSnapshotRaw?.let(SceneStateSnapshot::decode)
-        return restoreSceneSnapshot(
-            snapshot, currentPrefs, isInstalled, widgetBound, restoreExtras = true, appliedSnapshot = applied
+        return restoreSceneBaselineSnapshot(
+            snapshot, currentPrefs, applied, isInstalled, widgetBound
         )
     }
 
-    @Suppress("CyclomaticComplexMethod", "LongMethod", "LongParameterList")
-    private suspend fun restoreSceneSnapshot(
-        snapshot: SceneStateSnapshot,
-        currentPrefs: LauncherPrefs,
+    private data class ValidatedScene(val model: LauncherModel, val missingCount: Int)
+
+    private fun validateSceneModel(
+        model: LauncherModel,
         isInstalled: (packageName: String, userSerial: Long) -> Boolean,
-        widgetBound: (appWidgetId: Int, provider: String?) -> Boolean,
-        restoreExtras: Boolean,
-        appliedSnapshot: SceneStateSnapshot? = null
-    ): ImportResult {
-        val migrated = ModelMigrations.migrate(snapshot.model)
+        widgetBound: (appWidgetId: Int, provider: String?) -> Boolean
+    ): ValidatedScene {
+        val migrated = ModelMigrations.migrate(model)
         val missing = migrated.items.filter { item ->
             (item.itemType == ItemType.APP || item.itemType == ItemType.SHORTCUT) &&
                 item.packageName?.let { !isInstalled(it, item.userSerial) } ?: false
@@ -1559,34 +1570,64 @@ class LauncherRepository(private val context: Context) {
         val kept = migrated.items.filterNot { it.id in missing }
         val dissolved = withAllSparseFoldersDissolved(migrated.copy(items = kept))
         val validated = RestoredWidgets.withStaleCleared(dissolved, widgetBound)
+        return ValidatedScene(validated, missing.size)
+    }
+
+    @Suppress("CyclomaticComplexMethod", "LongMethod", "LongParameterList")
+    private suspend fun restoreSceneSnapshot(
+        snapshot: SceneStateSnapshot,
+        currentPrefs: LauncherPrefs,
+        isInstalled: (packageName: String, userSerial: Long) -> Boolean,
+        widgetBound: (appWidgetId: Int, provider: String?) -> Boolean
+    ): ImportResult {
+        val validated = validateSceneModel(snapshot.model, isInstalled, widgetBound)
+        val snapshotPrefs = snapshot.prefsWithScenes(currentPrefs.scenes)
+        val restoredPrefs = if (widgetBound(snapshotPrefs.searchBarWidgetId, snapshotPrefs.searchBarWidgetProvider)) {
+            snapshotPrefs
+        } else {
+            snapshotPrefs.withSearch { copy(searchBarWidgetId = 0, searchBarWidgetProvider = "") }
+        }
+        lock.withLock {
+            val fontPrefs = applyCustomFont(snapshot.customFontBase64, restoredPrefs)
+            context.supernovaStore.edit { prefs ->
+                prefs[StoreKeys.model] = json.encodeToString(validated.model)
+                LauncherPreferences.writeAll(prefs, fontPrefs)
+                prefs.remove(StoreKeys.retiredFolderSortAz)
+            }
+        }
+        ShortcutPins.repin(context, validated.model.items)
+        return ImportResult(
+            restored = validated.model.items.size,
+            droppedMissingApps = validated.missingCount,
+            widgetsNeedingRebind = RestoredWidgets.needingRebind(validated.model)
+        )
+    }
+
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
+    private suspend fun restoreSceneBaselineSnapshot(
+        snapshot: SceneStateSnapshot,
+        currentPrefs: LauncherPrefs,
+        appliedSnapshot: SceneStateSnapshot?,
+        isInstalled: (packageName: String, userSerial: Long) -> Boolean,
+        widgetBound: (appWidgetId: Int, provider: String?) -> Boolean
+    ): ImportResult {
+        val validated = validateSceneModel(snapshot.model, isInstalled, widgetBound)
         val baseline = snapshot.copy(
-            model = validated,
+            model = validated.model,
             prefs = snapshot.prefsWithScenes(currentPrefs.scenes)
         )
-        val merged = if (restoreExtras && appliedSnapshot != null) {
-            val currentModel = modelFlow.first()
-            val current = SceneStateSnapshot(
-                model = currentModel,
-                prefs = currentPrefs,
-                customFontBase64 = withContext(Dispatchers.IO) { LabelFontStore.exportBase64(context) },
-                customTransition = CustomTransitionStore.raw(context) ?: "",
-                drawerMotion = DrawerMotionStore.raw(context) ?: "",
-                folderOpenMotion = FolderOpenMotionStore.raw(context) ?: "",
-                folderMotion = FolderMotionStore.raw(context) ?: "",
-                unlockMotionSpec = UnlockMotionStore.raw(context) ?: "",
-                folderOpenAnimation = FolderOpenMotionStore.animation(context).name,
-                folderOpenOffset = FolderOpenMotionStore.offset(context).name,
-                animationSpeedPercent = AnimationSpeedStore.get(context),
-                wallpaper = null
-            )
-            SceneStateMerge.merge(
-                baseline,
-                appliedSnapshot.copy(model = ModelMigrations.migrate(appliedSnapshot.model)),
-                current,
-                currentPrefs.scenes
+        val applied = appliedSnapshot?.copy(model = ModelMigrations.migrate(appliedSnapshot.model))
+        val current = sceneBaselinePort.currentSnapshot(currentPrefs)
+        val merged = if (applied != null) {
+            val rawMerged = SceneStateMerge.merge(baseline, applied, current, currentPrefs.scenes)
+            rawMerged.copy(
+                model = SceneLayoutResolve.resolve(
+                    rawMerged.model, baseline.model, applied.model, current.model,
+                    currentPrefs.gridCols, currentPrefs.gridRows
+                )
             )
         } else {
-            baseline
+            SceneStateMerge.merge(baseline, null, current, currentPrefs.scenes)
         }
         val restoredPrefs = if (widgetBound(merged.prefs.searchBarWidgetId, merged.prefs.searchBarWidgetProvider)) {
             merged.prefs
@@ -1594,50 +1635,12 @@ class LauncherRepository(private val context: Context) {
             merged.prefs.withSearch { copy(searchBarWidgetId = 0, searchBarWidgetProvider = "") }
         }
         lock.withLock {
-            val fontPrefs = if (restoreExtras && appliedSnapshot != null && merged.customFontBase64 == null) {
-                LabelFontStore.clear(context)
-                restoredPrefs
-            } else {
-                applyCustomFont(merged.customFontBase64, restoredPrefs)
-            }
-            context.supernovaStore.edit { prefs ->
-                prefs[StoreKeys.model] = json.encodeToString(merged.model)
-                LauncherPreferences.writeAll(prefs, fontPrefs)
-                prefs.remove(StoreKeys.retiredFolderSortAz)
-            }
-            if (restoreExtras) {
-                merged.customTransition?.let { spec ->
-                    if (spec.isBlank()) CustomTransitionStore.clear(context)
-                    else CustomTransitionStore.save(context, spec)
-                }
-                merged.drawerMotion?.let { DrawerMotionStore.restore(context, it) }
-                merged.folderOpenMotion?.let { FolderOpenMotionStore.restore(context, it) }
-                merged.folderMotion?.let { FolderMotionStore.restore(context, it) }
-                merged.unlockMotionSpec?.let { UnlockMotionStore.restore(context, it) }
-                merged.folderOpenAnimation?.let { name ->
-                    FolderOpenMotionStore.setAnimation(
-                        context, com.supernova.launcher.ui.FolderOpenAnimation.fromName(name)
-                    )
-                }
-                merged.folderOpenOffset?.let { name ->
-                    FolderOpenMotionStore.setOffset(
-                        context, com.supernova.launcher.ui.FolderOpenOffset.fromName(name)
-                    )
-                }
-                merged.animationSpeedPercent?.let { AnimationSpeedStore.set(context, it) }
-                merged.wallpaper?.let { name ->
-                    if (!SceneWallpapers.apply(context, name)) {
-                        com.supernova.launcher.Diagnostics.note(
-                            "restore automation baseline", "Restored layout, but could not set baseline wallpaper"
-                        )
-                    }
-                }
-            }
+            sceneBaselinePort.writeRestored(merged, restoredPrefs)
         }
-        ShortcutPins.repin(context, merged.model.items)
+        sceneBaselinePort.repin(merged.model.items)
         return ImportResult(
             restored = merged.model.items.size,
-            droppedMissingApps = missing.size,
+            droppedMissingApps = validated.missingCount,
             widgetsNeedingRebind = RestoredWidgets.needingRebind(merged.model)
         )
     }

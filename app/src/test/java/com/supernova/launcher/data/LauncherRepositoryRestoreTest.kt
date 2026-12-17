@@ -1,0 +1,176 @@
+@file:Suppress("MaxLineLength", "LongParameterList")
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
+package com.supernova.launcher.data
+
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LauncherRepositoryRestoreTest {
+
+    private class FakePort(var current: SceneStateSnapshot) : SceneBaselinePort {
+        val writes = mutableListOf<Pair<SceneStateSnapshot, LauncherPrefs>>()
+        var repinned = 0
+
+        override suspend fun currentModel(): LauncherModel = current.model
+        override suspend fun currentSnapshot(prefs: LauncherPrefs): SceneStateSnapshot =
+            current.copy(prefs = prefs)
+        override suspend fun writeRestored(snapshot: SceneStateSnapshot, prefs: LauncherPrefs) {
+            writes += snapshot to prefs
+            current = snapshot.copy(prefs = prefs)
+        }
+        override fun repin(items: List<LauncherItem>) {
+            repinned++
+        }
+    }
+
+    private fun app(
+        id: String,
+        page: Int = 0,
+        cellX: Int = 0,
+        cellY: Int = 0,
+        container: ContainerType = ContainerType.WORKSPACE,
+        folderId: String? = null
+    ) = LauncherItem(
+        id = id,
+        itemType = ItemType.APP,
+        container = container,
+        page = page,
+        cellX = cellX,
+        cellY = cellY,
+        folderId = folderId,
+        label = id,
+        packageName = "com.example.$id",
+        className = "com.example.$id.Main"
+    )
+
+    private fun folder(id: String, page: Int = 0, cellX: Int = 0, cellY: Int = 0) = LauncherItem(
+        id = id,
+        itemType = ItemType.FOLDER,
+        page = page,
+        cellX = cellX,
+        cellY = cellY,
+        label = id
+    )
+
+    private fun snapshot(
+        model: LauncherModel,
+        prefs: LauncherPrefs = LauncherPrefs()
+    ) = SceneStateSnapshot(model = model, prefs = prefs)
+
+    private suspend fun restore(
+        port: FakePort,
+        baseline: SceneStateSnapshot,
+        applied: SceneStateSnapshot?,
+        currentPrefs: LauncherPrefs = port.current.prefs
+    ): LauncherRepository.ImportResult {
+        val repository = LauncherRepository(port)
+        return repository.restoreSceneBaseline(
+            SceneStateSnapshot.encode(baseline),
+            currentPrefs,
+            applied?.let(SceneStateSnapshot::encode),
+            isInstalled = { _, _ -> true },
+            widgetBound = { _, _ -> false }
+        )
+    }
+
+    private fun assertNoWorkspaceOverlap(model: LauncherModel, cols: Int = 5, rows: Int = 6) {
+        val workspace = model.items.filter { it.container == ContainerType.WORKSPACE }
+        for (i in workspace.indices) {
+            val a = workspace[i]
+            assertTrue("out of bounds: $a", a.cellX in 0 until cols && a.cellY in 0 until rows)
+            assertTrue("bad page: $a", a.page in 0 until model.pageCount)
+            for (j in i + 1 until workspace.size) {
+                val b = workspace[j]
+                if (a.page != b.page) continue
+                val overlap = a.cellX < b.cellX + b.spanX && b.cellX < a.cellX + a.spanX &&
+                    a.cellY < b.cellY + b.spanY && b.cellY < a.cellY + a.spanY
+                assertFalse("overlap: $a and $b", overlap)
+            }
+        }
+    }
+
+    @Test
+    fun restoreBaselineResolvesOccupiedCellsAndKeepsUserAddedItem() = runTest {
+        val base = LauncherModel(pageCount = 1, items = listOf(app("a", cellX = 0, cellY = 0), app("b", cellX = 1, cellY = 0)))
+        val appliedScene = LauncherModel(pageCount = 1, items = listOf(app("a", cellX = 0, cellY = 0)))
+        // The user put a new icon in the cell the scene had cleared.
+        val current = LauncherModel(
+            pageCount = 1,
+            items = listOf(app("a", cellX = 0, cellY = 0), app("user", cellX = 1, cellY = 0))
+        )
+        val port = FakePort(snapshot(current))
+        val result = restore(port, snapshot(base), snapshot(appliedScene))
+        assertEquals(1, port.writes.size)
+        val restored = port.writes.single().first.model
+        val byId = restored.items.associateBy { it.id }
+        assertTrue(result.restored == 3)
+        assertEquals(0, byId.getValue("a").cellX)
+        assertEquals(1, byId.getValue("user").cellX)
+        assertEquals(0, byId.getValue("user").cellY)
+        assertTrue(byId.containsKey("b"))
+        assertNoWorkspaceOverlap(restored)
+    }
+
+    @Test
+    fun restoreBaselineKeepsUserItemOnSceneOnlyPageReachable() = runTest {
+        val base = LauncherModel(pageCount = 1, items = listOf(app("base", cellX = 0, cellY = 0)))
+        val appliedScene = LauncherModel(
+            pageCount = 2,
+            items = listOf(app("base", cellX = 0, cellY = 0), app("scenePage", page = 1, cellX = 0, cellY = 0))
+        )
+        val current = LauncherModel(
+            pageCount = 2,
+            items = listOf(
+                app("base", cellX = 0, cellY = 0),
+                app("scenePage", page = 1, cellX = 0, cellY = 0),
+                app("userPage", page = 1, cellX = 1, cellY = 0)
+            )
+        )
+        val port = FakePort(snapshot(current))
+        restore(port, snapshot(base), snapshot(appliedScene))
+        val restored = port.writes.single().first.model
+        val byId = restored.items.associateBy { it.id }
+        assertFalse(byId.containsKey("scenePage"))
+        val userPage = byId.getValue("userPage")
+        assertTrue(restored.pageCount >= 2)
+        assertTrue(userPage.page in 0 until restored.pageCount)
+        assertTrue(restored.defaultPage in 0 until restored.pageCount)
+        assertNoWorkspaceOverlap(restored)
+    }
+
+    @Test
+    fun restoreBaselineRescuesUserItemFromMissingSceneOnlyFolder() = runTest {
+        val base = LauncherModel(pageCount = 1, items = listOf(app("base", cellX = 0, cellY = 0)))
+        val appliedScene = LauncherModel(
+            pageCount = 1,
+            items = listOf(
+                app("base", cellX = 0, cellY = 0),
+                folder("sceneFolder", page = 0, cellX = 2, cellY = 0),
+                app("sceneMember", container = ContainerType.FOLDER, folderId = "sceneFolder")
+            )
+        )
+        val current = LauncherModel(
+            pageCount = 1,
+            items = listOf(
+                app("base", cellX = 0, cellY = 0),
+                folder("sceneFolder", page = 0, cellX = 2, cellY = 0),
+                app("sceneMember", container = ContainerType.FOLDER, folderId = "sceneFolder"),
+                app("userChild", container = ContainerType.FOLDER, folderId = "sceneFolder")
+            )
+        )
+        val port = FakePort(snapshot(current))
+        restore(port, snapshot(base), snapshot(appliedScene))
+        val restored = port.writes.single().first.model
+        val byId = restored.items.associateBy { it.id }
+        assertFalse(byId.containsKey("sceneFolder"))
+        assertFalse(byId.containsKey("sceneMember"))
+        val userChild = byId.getValue("userChild")
+        assertEquals(ContainerType.WORKSPACE, userChild.container)
+        assertEquals(null, userChild.folderId)
+        assertNoWorkspaceOverlap(restored)
+    }
+}

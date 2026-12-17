@@ -430,7 +430,11 @@ class AutomationHub internal constructor(
         val carried = com.supernova.launcher.data.SceneStateMerge.merge(
             baseline, applied, current, current.prefs.scenes
         )
-        env.saveBaselineSnapshot(SceneStateSnapshot.encode(carried))
+        val resolved = com.supernova.launcher.data.SceneLayoutResolve.resolve(
+            carried.model, baseline.model, applied.model, current.model,
+            current.prefs.gridCols, current.prefs.gridRows
+        )
+        env.saveBaselineSnapshot(SceneStateSnapshot.encode(carried.copy(model = resolved)))
     }
 
     // The upgrade removed the old baseline, or the snapshot can no longer be
