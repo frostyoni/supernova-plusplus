@@ -417,6 +417,9 @@ class FolderPopup(private val context: Context) {
         val scrubbed = animate && com.supernova.launcher.data.ScrubbedTimelineStore.isEnabled(context)
         val folderSpring = TimelineSpring.Runner()
         var motionProgress = 0f
+        var predictiveHandle: PredictiveBack.Handle? = null
+        var predictiveActive = false
+        var predictiveAnimator: android.animation.ValueAnimator? = null
 
         fun applyFolderProgress(card: View, p: Float) {
             val clamped = p.coerceIn(0f, 1f)
@@ -433,11 +436,14 @@ class FolderPopup(private val context: Context) {
             }
         }
 
+        @Suppress("LongMethod", "ReturnCount")
         fun animateClose(initialVelocity: Float = 0f) {
             if (closing) return
             closing = true
             onClosing?.invoke()
             activeMotionAnimator?.cancel()
+            predictiveAnimator?.cancel()
+            predictiveAnimator = null
             val live = folderSpring.cancel()
             if (!animate) {
                 blur?.fadeOut(0L)
@@ -493,6 +499,49 @@ class FolderPopup(private val context: Context) {
                 .withEndAction { popup.dismiss() }
                 .start()
         }
+
+        fun predictiveOpenBack() {
+            predictiveAnimator?.cancel()
+            val start = motionProgress.coerceIn(0f, 1f)
+            if (!animate || start >= 1f) {
+                applyFolderProgress(binding.folderCard, 1f)
+                return
+            }
+            predictiveAnimator = android.animation.ValueAnimator.ofFloat(start, 1f).apply {
+                duration = (CLOSE_MS * speed * (1f - start)).toLong().coerceAtLeast(1L)
+                interpolator = EXPAND
+                addUpdateListener { applyFolderProgress(binding.folderCard, it.animatedValue as Float) }
+                start()
+            }
+        }
+
+        fun predictiveClose() {
+            if (closing) return
+            closing = true
+            onClosing?.invoke()
+            activeMotionAnimator?.cancel()
+            folderSpring.cancel()
+            predictiveAnimator?.cancel()
+            val start = motionProgress.coerceIn(0f, 1f)
+            if (!animate) {
+                blur?.fadeOut(0L)
+                popup.dismiss()
+                return
+            }
+            blur?.fadeOut((CLOSE_MS * speed * BLUR_OUT).toLong())
+            predictiveAnimator = android.animation.ValueAnimator.ofFloat(start, 0f).apply {
+                duration = (CLOSE_MS * speed * start).toLong().coerceAtLeast(1L)
+                interpolator = COLLAPSE
+                addUpdateListener { applyFolderProgress(binding.folderCard, it.animatedValue as Float) }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        popup.dismiss()
+                    }
+                })
+                start()
+            }
+        }
+
         if (scrubbed) {
             val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
             var downY = 0f
@@ -606,6 +655,11 @@ class FolderPopup(private val context: Context) {
         }
 
         popup.setOnDismissListener {
+            predictiveHandle?.unregister()
+            predictiveHandle = null
+            predictiveActive = false
+            predictiveAnimator?.cancel()
+            predictiveAnimator = null
             folderSpring.cancel()
             if (closing) blur?.dismiss() else blur?.fadeOut(if (animate) (CLOSE_MS * speed * BLUR_OUT).toLong() else 0L)
             val newName = binding.folderTitle.text?.toString().orEmpty()
@@ -775,6 +829,38 @@ class FolderPopup(private val context: Context) {
             throw e
         }
         if (immersive) layOutBehindBars(binding.root)
+        predictiveHandle = PredictiveBack.register(
+            binding.root,
+            onStart = {
+                if (closing) return@register
+                predictiveAnimator?.cancel()
+                predictiveAnimator = null
+                activeMotionAnimator?.cancel()
+                activeMotionAnimator = null
+                folderSpring.cancel()
+                binding.folderCard.animate().cancel()
+                binding.root.animate().cancel()
+                predictiveActive = true
+                applyFolderProgress(binding.folderCard, 1f)
+            },
+            onProgress = { fraction ->
+                if (!predictiveActive || closing) return@register
+                applyFolderProgress(binding.folderCard, 1f - fraction.coerceIn(0f, 1f))
+            },
+            onCancel = {
+                if (!predictiveActive || closing) return@register
+                predictiveActive = false
+                predictiveOpenBack()
+            },
+            onInvoke = {
+                if (!predictiveActive) {
+                    animateClose()
+                    return@register
+                }
+                predictiveActive = false
+                predictiveClose()
+            }
+        )
         return popup
     }
 

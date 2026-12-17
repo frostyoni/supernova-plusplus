@@ -88,6 +88,14 @@ object AutomationSettings {
         )
         add(
             SettingItem.Row(
+                R.string.automation_simulator,
+                subtitle = { context.getString(R.string.automation_simulator_summary) },
+                onClick = { AutomationSimulatorSheet.show(context, viewModel) },
+                look = SettingItem.RowLook(icon = R.drawable.ic_settings_labs)
+            ).describedBy(R.string.automation_simulator_summary)
+        )
+        add(
+            SettingItem.Row(
                 R.string.automation_conflicts,
                 subtitle = {
                     val groups = AutomationStore.conditionGroups(context)

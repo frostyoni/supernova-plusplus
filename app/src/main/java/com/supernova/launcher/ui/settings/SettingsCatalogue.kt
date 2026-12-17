@@ -556,53 +556,12 @@ object SettingsCatalogue {
                             it.animationSpeed != com.supernova.launcher.ui.AnimationSpeed.CUSTOM
                         )
                     }.nested(),
-                motionRows.choice(
-                    R.string.scroll_effect, ChoicePreview.PageEffect,
-                    { it.scrollEffect }, { EnumLabels.of(it) }
-                ) { viewModel.setScrollEffect(it) }.waitsOn(R.string.disable_animations, noAnimations),
                 SettingItem.Row(
-                    R.string.labs_custom_transition_builder,
-                    subtitle = { context.getString(R.string.labs_custom_transition_builder_summary) },
-                    onClick = {
-                        context.startActivity(
-                            Intent(context, com.supernova.launcher.ui.CustomTransitionBuilderActivity::class.java)
-                        )
-                    },
-                    look = SettingItem.RowLook()
-                ).describedBy(R.string.labs_custom_transition_builder_summary),
-                SettingItem.Toggle(
-                    R.string.unlock_motion,
-                    get = { it.unlockMotion },
-                    set = { viewModel.set(Pref.unlockMotion, it) },
-                    subtitle = R.string.unlock_motion_summary
-                ).waitsOn(R.string.disable_animations, noAnimations),
-                SettingItem.Row(
-                    R.string.unlock_motion_builder,
-                    subtitle = { context.getString(R.string.unlock_motion_builder_summary) },
-                    onClick = {
-                        context.startActivity(
-                            Intent(context, com.supernova.launcher.ui.UnlockMotionBuilderActivity::class.java)
-                        )
-                    },
-                    look = SettingItem.RowLook()
-                ).describedBy(R.string.unlock_motion_builder_summary)
-                    .waitsOn(R.string.disable_animations, noAnimations)
-                    .hiddenWhen { needsOn(R.string.unlock_motion, !it.unlockMotion) }
-                    .nested(),
-                rows.choice(
-                    R.string.unlock_blur_quality,
-                    com.supernova.launcher.ui.UnlockBlurQuality.entries,
-                    { it.unlockBlurQuality },
-                    { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.unlockBlurQuality, it) }
-                    .waitsOn(R.string.disable_animations, noAnimations)
-                    .hiddenWhen { needsOn(R.string.unlock_motion, !it.unlockMotion) }
-                    .nested(),
-                motionRows.choice(
-                    R.string.launch_animation, ChoicePreview.Launch,
-                    { it.launchAnimation }, { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.launchAnimation, it) }.waitsOn(R.string.disable_animations, noAnimations)
-                    .blockedWhen(phoneAnimationsOff),
+                    R.string.settings_section_motion,
+                    subtitle = { context.getString(R.string.section_motion_subtitle) },
+                    onClick = { actions.openSection(R.string.settings_section_motion) },
+                    look = SettingItem.RowLook(icon = R.drawable.ic_settings_labs)
+                ).describedBy(R.string.section_motion_subtitle),
                 SettingItem.Header(R.string.group_system),
                 // Notification bar / system chrome group (Part E).
                 SettingItem.Toggle(
@@ -1058,32 +1017,6 @@ object SettingsCatalogue {
                     set = { viewModel.set(Pref.drawerSortButtons, it) },
                     subtitle = R.string.drawer_sort_buttons_summary
                 ),
-                motionRows.choice(
-                    R.string.drawer_transition, ChoicePreview.Drawer,
-                    { it.drawerTransition }, { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.drawerTransition, it) }
-                    .blockedWhen { animationsOff(it) ?: phoneAnimationsOff(it) },
-                SettingItem.Row(
-                    R.string.drawer_motion_builder,
-                    subtitle = { context.getString(R.string.drawer_motion_builder_summary) },
-                    onClick = {
-                        context.startActivity(
-                            Intent(context, com.supernova.launcher.ui.DrawerMotionBuilderActivity::class.java)
-                        )
-                    },
-                    look = SettingItem.RowLook()
-                ).hiddenWhen {
-                    dependsOn(
-                        R.string.drawer_transition,
-                        it.drawerTransition != com.supernova.launcher.ui.DrawerTransition.CUSTOM
-                    )
-                }.nested(),
-                SettingItem.Toggle(
-                    R.string.scrubbed_timelines,
-                    get = { com.supernova.launcher.data.ScrubbedTimelineStore.isEnabled(context) },
-                    set = { com.supernova.launcher.data.ScrubbedTimelineStore.setEnabled(context, it) },
-                    subtitle = R.string.scrubbed_timelines_summary
-                ).blockedWhen(animationsOff),
                 SettingItem.Row(
                     R.string.drawer_grid,
                     subtitle = { prefs ->
@@ -1948,39 +1881,7 @@ object SettingsCatalogue {
                 rows.choice(
                     R.string.folder_scroll, FolderScroll.entries,
                     { it.folderScroll }, { EnumLabels.of(it) }
-                ) { viewModel.set(Pref.folderScroll, it) },
-                rows.choice(
-                    R.string.folder_open_offset, com.supernova.launcher.ui.FolderOpenOffset.entries,
-                    { _ -> com.supernova.launcher.data.FolderOpenMotionStore.offset(context) },
-                    { EnumLabels.of(it) }
-                ) { com.supernova.launcher.data.FolderOpenMotionStore.setOffset(context, it) },
-                rows.choice(
-                    R.string.folder_open_animation, com.supernova.launcher.ui.FolderOpenAnimation.entries,
-                    { _ -> com.supernova.launcher.data.FolderOpenMotionStore.animation(context) },
-                    { EnumLabels.of(it) }
-                ) { com.supernova.launcher.data.FolderOpenMotionStore.setAnimation(context, it) },
-                SettingItem.Row(
-                    R.string.folder_open_motion_builder,
-                    subtitle = { context.getString(R.string.folder_open_motion_builder_summary) },
-                    onClick = {
-                        context.startActivity(
-                            Intent(context, com.supernova.launcher.ui.FolderOpenMotionBuilderActivity::class.java)
-                        )
-                    },
-                    look = SettingItem.RowLook()
-                ).hiddenWhen {
-                    dependsOn(
-                        R.string.folder_open_animation,
-                        com.supernova.launcher.data.FolderOpenMotionStore.animation(context) !=
-                            com.supernova.launcher.ui.FolderOpenAnimation.CUSTOM
-                    )
-                }.nested(),
-                SettingItem.Toggle(
-                    R.string.scrubbed_timelines,
-                    get = { com.supernova.launcher.data.ScrubbedTimelineStore.isEnabled(context) },
-                    set = { com.supernova.launcher.data.ScrubbedTimelineStore.setEnabled(context, it) },
-                    subtitle = R.string.scrubbed_timelines_summary
-                ).blockedWhen(animationsOff)
+                ) { viewModel.set(Pref.folderScroll, it) }
             ) + glassRows.rows(
                 GlassRows.Pane(
                     stored = com.supernova.launcher.data.GlassPrefs::folderStored,
@@ -2772,6 +2673,10 @@ object SettingsCatalogue {
             R.string.settings_section_automation,
             AutomationSettings.items(context, viewModel, actions)
         ),
+        SettingsSection(
+            R.string.settings_section_motion,
+            MotionSettings.items(context, viewModel, actions)
+        ),
         // Every access Supernova can ask for, each with its state; a tap
         // grants it or opens the system screen that does.
         SettingsSection(
@@ -2995,13 +2900,13 @@ object SettingsCatalogue {
 // What brings back a row its page hides, for the settings search's hint
 // (SettingItem.hiddenWhen, #133): the setting, which way it needs to go, and
 // null while nothing hides the row.
-private fun needsOn(@StringRes setting: Int, missing: Boolean, @StringRes page: Int = 0) =
+internal fun needsOn(@StringRes setting: Int, missing: Boolean, @StringRes page: Int = 0) =
     SettingItem.HiddenBy(setting, SettingItem.HiddenBy.Needs.ON, page).takeIf { missing }
 
-private fun needsOff(@StringRes setting: Int, set: Boolean, @StringRes page: Int = 0) =
+internal fun needsOff(@StringRes setting: Int, set: Boolean, @StringRes page: Int = 0) =
     SettingItem.HiddenBy(setting, SettingItem.HiddenBy.Needs.OFF, page).takeIf { set }
 
-private fun dependsOn(@StringRes setting: Int, unmet: Boolean) =
+internal fun dependsOn(@StringRes setting: Int, unmet: Boolean) =
     SettingItem.HiddenBy(setting, SettingItem.HiddenBy.Needs.OTHER).takeIf { unmet }
 
 // The custom font row's value: the picked file's name, else what picking one

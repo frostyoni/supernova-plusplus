@@ -738,7 +738,7 @@ class SettingsActivity : AppCompatActivity() {
         savedInstanceState?.let { state ->
             currentTab = if (state.getString(STATE_TAB) == Tab.STYLE.name) Tab.STYLE else Tab.SETTINGS
             val sectionTitle = state.getInt(STATE_SECTION, 0)
-            currentSection = sections.firstOrNull { it.title == sectionTitle && sectionTitle != 0 }
+            currentSection = if (sectionTitle != 0) sectionForTitle(sectionTitle) else null
             restoredGroup = state.getString(STATE_GROUP)
             // Where it was on the page, too. The list and the app bar bring
             // back their own scroll, which a first showing of the page would
@@ -844,7 +844,7 @@ class SettingsActivity : AppCompatActivity() {
                         sections = SettingsCatalogue.sections(
                             context = this@SettingsActivity, viewModel = viewModel, actions = actions
                         )
-                        if (shownTitle != null) currentSection = sections.firstOrNull { it.title == shownTitle }
+                        if (shownTitle != null) currentSection = sectionForTitle(shownTitle)
                         if (!searchActive) render()
                     }
                 }
@@ -860,7 +860,7 @@ class SettingsActivity : AppCompatActivity() {
                             context = this@SettingsActivity, viewModel = viewModel, actions = actions
                         )
                         if (shownTitle != null) {
-                            currentSection = sections.firstOrNull { it.title == shownTitle }
+                            currentSection = sectionForTitle(shownTitle)
                         }
                         // An open section shows its new rows. The root keeps
                         // its rows (#460): they look their section up by
@@ -887,7 +887,7 @@ class SettingsActivity : AppCompatActivity() {
         val shownTitle = currentSection?.title
         sections = SettingsCatalogue.sections(context = this, viewModel = viewModel, actions = actions)
         styleSection = SettingsCatalogue.styleSection(context = this, viewModel = viewModel, actions = actions)
-        if (shownTitle != null) currentSection = sections.firstOrNull { it.title == shownTitle }
+        if (shownTitle != null) currentSection = sectionForTitle(shownTitle)
         render()
     }
 
@@ -1055,8 +1055,43 @@ class SettingsActivity : AppCompatActivity() {
     private val subPageParents = mapOf(
         R.string.desktop_search_bar to R.string.settings_section_home,
         R.string.drawer_search_bar to R.string.settings_section_drawer,
-        R.string.drawer_groups to R.string.settings_section_drawer
+        R.string.drawer_groups to R.string.settings_section_drawer,
+        R.string.settings_section_motion to R.string.settings_section_home,
+        R.string.settings_section_scenes to R.string.settings_advanced,
+        R.string.settings_section_contexts to R.string.settings_advanced,
+        R.string.settings_section_automation to R.string.settings_advanced,
+        R.string.gestures to R.string.settings_advanced,
+        R.string.settings_section_apps to R.string.settings_advanced,
+        R.string.labs to R.string.settings_advanced,
+        R.string.permissions to R.string.settings_advanced,
+        R.string.settings_section_backup to R.string.settings_advanced
     )
+
+    // Advanced collects the deeper setup and diagnostic sections so the root
+    // list stays short. The sections themselves stay in the catalogue, so
+    // settings search still finds every row and lands directly on its page.
+    private fun advancedSection(): SettingsSection {
+        val items = buildList {
+            add(SettingItem.Header(R.string.advanced_group_automation))
+            listOf(
+                R.string.settings_section_scenes,
+                R.string.settings_section_contexts,
+                R.string.settings_section_automation
+            ).forEach { title -> sections.firstOrNull { it.title == title }?.let { add(sectionLink(it)) } }
+            add(SettingItem.Header(R.string.advanced_group_power))
+            listOf(
+                R.string.gestures,
+                R.string.settings_section_apps,
+                R.string.labs
+            ).forEach { title -> sections.firstOrNull { it.title == title }?.let { add(sectionLink(it)) } }
+            add(SettingItem.Header(R.string.advanced_group_system))
+            listOf(
+                R.string.permissions,
+                R.string.settings_section_backup
+            ).forEach { title -> sections.firstOrNull { it.title == title }?.let { add(sectionLink(it)) } }
+        }
+        return SettingsSection(R.string.settings_advanced, items)
+    }
 
     // The Drawer groups page is the pane's, not the list's. A search from
     // its toolbar shows results in the list, and Back returns to the pane.
@@ -1181,19 +1216,18 @@ class SettingsActivity : AppCompatActivity() {
         val groups = listOf(
             R.string.settings_group_screens to listOf(
                 R.string.settings_section_home, R.string.settings_section_dock, R.string.settings_section_drawer,
-                R.string.settings_section_apps, R.string.settings_section_folders, R.string.settings_section_feed
+                R.string.settings_section_folders, R.string.settings_section_feed
             ),
             R.string.settings_group_customize to listOf(
-                R.string.settings_section_icons, R.string.gestures,
-                R.string.settings_section_scenes, R.string.settings_section_contexts,
-                R.string.settings_section_automation, R.string.settings_section_search
+                R.string.settings_section_icons, R.string.settings_section_search
             ),
             R.string.settings_group_app to listOf(
-                R.string.about, R.string.settings_section_backup, R.string.permissions, R.string.labs
+                R.string.about, R.string.settings_advanced
             )
         )
-        val grouped = groups.flatMap { it.second }.toSet()
-        val unplaced = shown.filter { it.title !in grouped }
+        val advancedTitles = ADVANCED_TITLES
+        val placed = groups.flatMap { it.second }.toSet() + advancedTitles
+        val unplaced = shown.filter { it.title !in placed }
         return buildList {
             add(
                 SettingItem.SectionLink(
@@ -1206,8 +1240,10 @@ class SettingsActivity : AppCompatActivity() {
                 )
             )
             groups.forEachIndexed { index, (label, titles) ->
-                val members = titles.mapNotNull { title -> shown.firstOrNull { it.title == title } } +
-                    if (index == groups.lastIndex) unplaced else emptyList()
+                val members = titles.mapNotNull { title ->
+                    if (title == R.string.settings_advanced) advancedSection()
+                    else shown.firstOrNull { it.title == title }
+                } + if (index == groups.lastIndex) unplaced else emptyList()
                 if (members.isEmpty()) return@forEachIndexed
                 add(SettingItem.Header(label))
                 // The Style tab is reachable from the list too: it was looked
@@ -1283,6 +1319,10 @@ class SettingsActivity : AppCompatActivity() {
             titleText = title
         )
     }
+
+    private fun sectionForTitle(title: Int): SettingsSection? =
+        if (title == R.string.settings_advanced) advancedSection()
+        else sections.firstOrNull { it.title == title }
 
     private fun sectionLink(s: SettingsSection): SettingItem.SectionLink =
         SettingItem.SectionLink(
@@ -1612,7 +1652,11 @@ class SettingsActivity : AppCompatActivity() {
             if (currentTab != Tab.STYLE) selectTab(Tab.STYLE) else render()
         } else {
             if (currentTab != Tab.SETTINGS) selectTab(Tab.SETTINGS)
-            currentSection = sections.firstOrNull { it.title == sectionTitleRes }
+            currentSection = if (sectionTitleRes == R.string.settings_advanced) {
+                advancedSection()
+            } else {
+                sections.firstOrNull { it.title == sectionTitleRes }
+            }
             render()
         }
         val position = adapter.positionOf(itemTitleRes)
@@ -3172,11 +3216,23 @@ class SettingsActivity : AppCompatActivity() {
             R.string.gestures to (R.drawable.ic_settings_gestures to R.string.section_gestures_subtitle),
             R.string.settings_section_backup to (R.drawable.ic_settings_backup to R.string.section_backup_subtitle),
             R.string.about to (R.drawable.ic_settings_about to R.string.section_about_subtitle),
+            R.string.settings_advanced to (R.drawable.ic_settings_advanced to R.string.section_advanced_subtitle),
             R.string.labs to (R.drawable.ic_settings_labs to R.string.section_labs_subtitle),
             R.string.permissions to (R.drawable.ic_settings_permissions to R.string.section_permissions_subtitle)
         )
 
         private const val STATE_TAB = "settings_tab"
+
+        private val ADVANCED_TITLES = listOf(
+            R.string.settings_section_scenes,
+            R.string.settings_section_contexts,
+            R.string.settings_section_automation,
+            R.string.gestures,
+            R.string.settings_section_apps,
+            R.string.labs,
+            R.string.permissions,
+            R.string.settings_section_backup
+        )
 
         // Grouped pages' cards on a styled Settings surface: how far toward
         // white they are lifted from it, light or dark.

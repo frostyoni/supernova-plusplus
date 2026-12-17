@@ -80,6 +80,17 @@ object SceneSettings {
                     look = SettingItem.RowLook(icon = R.drawable.ic_settings_labs)
                 )
             )
+            add(SettingItem.Header(R.string.scene_starters_header))
+            com.supernova.launcher.data.SceneStarterKind.entries.forEach { kind ->
+                add(
+                    SettingItem.Row(
+                        starterTitle(kind),
+                        subtitle = { context.getString(starterSummary(kind)) },
+                        onClick = { showStarterPreview(context, viewModel, kind) },
+                        look = SettingItem.RowLook(icon = starterIcon(kind))
+                    )
+                )
+            }
             if (viewModel.scenesUnreadable.value) {
                 add(
                     SettingItem.Row(
@@ -129,6 +140,77 @@ object SceneSettings {
                 )
             )
         }
+    }
+
+    private fun starterTitle(kind: com.supernova.launcher.data.SceneStarterKind): Int = when (kind) {
+        com.supernova.launcher.data.SceneStarterKind.CAR -> R.string.scene_starter_car
+        com.supernova.launcher.data.SceneStarterKind.WORK -> R.string.scene_starter_work
+        com.supernova.launcher.data.SceneStarterKind.NIGHT -> R.string.scene_starter_night
+    }
+
+    private fun starterSummary(kind: com.supernova.launcher.data.SceneStarterKind): Int = when (kind) {
+        com.supernova.launcher.data.SceneStarterKind.CAR -> R.string.scene_starter_car_summary
+        com.supernova.launcher.data.SceneStarterKind.WORK -> R.string.scene_starter_work_summary
+        com.supernova.launcher.data.SceneStarterKind.NIGHT -> R.string.scene_starter_night_summary
+    }
+
+    private fun starterIcon(kind: com.supernova.launcher.data.SceneStarterKind): Int = when (kind) {
+        com.supernova.launcher.data.SceneStarterKind.CAR -> R.drawable.ic_settings_dock
+        com.supernova.launcher.data.SceneStarterKind.WORK -> R.drawable.ic_settings_labs
+        com.supernova.launcher.data.SceneStarterKind.NIGHT -> R.drawable.ic_settings_home
+    }
+
+    private fun showStarterPreview(
+        context: Context,
+        viewModel: LauncherViewModel,
+        kind: com.supernova.launcher.data.SceneStarterKind
+    ) {
+        val title = context.getString(starterTitle(kind))
+        val sheet = AutomationUi.sheetText(
+            context,
+            title,
+            context.getString(R.string.scene_starter_preview_subtitle)
+        )
+        val preview = com.supernova.launcher.data.SceneStarters.apply(
+            Scene(id = "preview", name = title), kind
+        )
+        val trigger = triggerSummary(context, preview) ?: context.getString(R.string.scene_menu_none)
+        sheet.section(R.string.scene_starter_trigger_section)
+        sheet.row(
+            title = trigger,
+            subtitle = context.getString(
+                when (kind) {
+                    com.supernova.launcher.data.SceneStarterKind.CAR -> R.string.scene_starter_car_note
+                    com.supernova.launcher.data.SceneStarterKind.WORK -> R.string.scene_starter_work_note
+                    com.supernova.launcher.data.SceneStarterKind.NIGHT -> R.string.scene_starter_night_note
+                }
+            ),
+            icon = starterIcon(kind),
+            iconColor = AutomationUi.okColor(context),
+            end = null
+        )
+        sheet.section(R.string.scene_starter_captures_section)
+        sheet.note(context.getString(R.string.scene_starter_captures))
+        sheet.primaryButton(R.string.scene_starter_create) {
+            sheet.dialog.dismiss()
+            val name = com.supernova.launcher.data.CopyNames.unique(
+                title, viewModel.scenes.value.map { it.name }
+            )
+            viewModel.createScene(name) { scene ->
+                val updated = com.supernova.launcher.data.SceneStarters.apply(scene, kind)
+                save(
+                    viewModel,
+                    viewModel.scenes.value.map { if (it.id == updated.id) updated else it }
+                )
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.scene_starter_saved, updated.name),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        sheet.secondaryButton(R.string.cancel) { sheet.dialog.dismiss() }
+        sheet.show()
     }
 
     private fun showAbout(context: Context) {

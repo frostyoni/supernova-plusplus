@@ -38,6 +38,7 @@ class HomeEditController(
         fun setDefaultPage(page: Int)
         fun openWallpapers()
         fun openSettings()
+        fun openWhyChanged()
         fun pickWidget(info: AppWidgetProviderInfo)
         // A widget long-pressed in the sheet; true picks it up for a drag.
         fun dragWidget(info: AppWidgetProviderInfo, preview: View): Boolean
@@ -192,8 +193,12 @@ class HomeEditController(
     }
 
     private fun applyOverlayInsets(ov: ViewEditModeBinding) {
-        (ov.editPageButtons.layoutParams as FrameLayout.LayoutParams).topMargin = barInsets.top + activity.dp(8)
+        val markerTop = barInsets.top + activity.dp(8)
+        (ov.editPageButtons.layoutParams as FrameLayout.LayoutParams).topMargin = markerTop
+        (ov.editWhyChange.layoutParams as FrameLayout.LayoutParams).topMargin =
+            markerTop + activity.dp(MARKER_SIZE_DP) + activity.dp(8)
         ov.editPageButtons.requestLayout()
+        ov.editWhyChange.requestLayout()
     }
 
     fun enter() {
@@ -224,6 +229,10 @@ class HomeEditController(
                 exit()
                 host.openSettings()
             }
+            inflated.editWhyChange.setOnClickListener {
+                exit()
+                host.openWhyChanged()
+            }
         }
         applyOverlayInsets(ov)
         ov.root.visibility = View.VISIBLE
@@ -250,8 +259,8 @@ class HomeEditController(
         val pager = binding.workspacePager
         // The page's top edge moves down to clear the marker; its bottom must
         // clear the chips, which fixes the scale.
-        val markerBottom = (ov.editPageButtons.layoutParams as FrameLayout.LayoutParams).topMargin +
-            ov.editHomeMarker.layoutParams.height
+        val markerBottom = (ov.editWhyChange.layoutParams as FrameLayout.LayoutParams).topMargin +
+            ov.editWhyChange.layoutParams.height
         val shift = (markerBottom + activity.dp(10) - pager.top).coerceAtLeast(0)
         val chipsTop = rootHeight - peek - activity.dp(12) - chipHeight
         val available = chipsTop - activity.dp(16) - (pager.top + shift)
@@ -383,7 +392,8 @@ class HomeEditController(
     fun pressOnChrome(ev: android.view.MotionEvent): Boolean {
         if (ev.actionMasked != android.view.MotionEvent.ACTION_DOWN) return false
         val chrome = listOfNotNull(
-            binding.editWidgetSheet, overlay?.editChips, overlay?.editHomeMarker, overlay?.editRemovePage
+            binding.editWidgetSheet, overlay?.editChips, overlay?.editHomeMarker,
+            overlay?.editRemovePage, overlay?.editWhyChange
         )
         return chrome.any { view ->
             view.isShown && view.getGlobalVisibleRect(chromeRect) &&
@@ -417,6 +427,7 @@ class HomeEditController(
         const val MIN_SCALE = 0.5f
         const val MAX_SCALE = 0.84f
         const val PEEK_FRACTION = 0.22f
+        const val MARKER_SIZE_DP = 52
         const val ZOOM_MS = 220L
         const val OPAQUE = 0xFF
         const val LIGHT_SURFACE = 0.5

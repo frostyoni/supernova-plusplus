@@ -128,6 +128,9 @@ data class AutomationState(
     val scenes: Map<String, SceneRuntimeState> = emptyMap(),
     val manualBaselineSceneId: String? = null,
     val manualOverride: Boolean = false,
+    // True when a manual override protects the implicit baseline snapshot
+    // rather than a scene (for example after undoing an automatic scene).
+    val manualBaselineSnapshot: Boolean = false,
     val effectiveSceneKey: String = BASELINE_KEY,
     // What is actually on screen right now (scene id or BASELINE_KEY), so a
     // background decision is applied when the launcher resumes.
@@ -138,11 +141,13 @@ data class AutomationState(
     fun withManualApply(sceneId: String, nowMs: Long): AutomationState = copy(
         manualBaselineSceneId = sceneId,
         manualOverride = true,
+        manualBaselineSnapshot = false,
         effectiveSceneKey = sceneId,
         effectiveSinceMs = nowMs
     )
 
-    fun withManualOverrideReleased(): AutomationState = copy(manualOverride = false)
+    fun withManualOverrideReleased(): AutomationState =
+        copy(manualOverride = false, manualBaselineSnapshot = false)
 }
 
 // ---- Rules -----------------------------------------------------------------
@@ -679,11 +684,16 @@ object AutomationEngine {
         val winner = candidates.sortedWith(SCENE_ORDER).firstOrNull()
         // A deleted manual baseline cannot keep the override stuck on an
         // empty scene: drop the override and resume automatic arbitration.
-        val overrideActive = previous.manualOverride && baselineId != null
-        val manualKey = if (overrideActive) baselineId else null
-        var effectiveKey = manualKey ?: winner?.rule?.id ?: baselineId ?: BASELINE_KEY
+        // A baseline-snapshot override (after Undo) has no scene id and is
+        // still valid.
+        val snapshotOverride = previous.manualOverride && previous.manualBaselineSnapshot
+        val overrideActive = previous.manualOverride && (snapshotOverride || baselineId != null)
+        var effectiveKey = when {
+            overrideActive -> baselineId ?: BASELINE_KEY
+            else -> winner?.rule?.id ?: baselineId ?: BASELINE_KEY
+        }
         var heldByMin: String? = null
-        if (manualKey == null && previous.effectiveSceneKey != BASELINE_KEY &&
+        if (!overrideActive && previous.effectiveSceneKey != BASELINE_KEY &&
             previous.effectiveSceneKey != effectiveKey
         ) {
             val prevRule = rules.firstOrNull { it.id == previous.effectiveSceneKey }
@@ -714,7 +724,7 @@ object AutomationEngine {
                     suppressedBy = null
                     suppression = null
                 }
-                manualKey != null -> {
+                overrideActive -> {
                     suppressedBy = effectiveKey
                     suppression = SuppressionReason.MANUAL_OVERRIDE
                 }
@@ -771,6 +781,7 @@ object AutomationEngine {
             scenes = sceneStates.filterKeys { id -> rules.any { it.id == id } },
             manualBaselineSceneId = baselineId,
             manualOverride = overrideActive,
+            manualBaselineSnapshot = overrideActive && snapshotOverride,
             effectiveSceneKey = effectiveKey,
             effectiveSinceMs = effectiveSince
         )

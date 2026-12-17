@@ -5,8 +5,10 @@ import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.ColorStateList
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -28,11 +30,110 @@ object Sheets {
     // the fold until the user thinks to drag. An editor should open open.
     // A drag down from the top still dismisses it.
     fun open(context: Context): BottomSheetDialog =
-        BottomSheetDialog(context).apply {
+        PredictiveSheetDialog(context).apply {
             behavior.skipCollapsed = true
             behavior.state = BottomSheetBehavior.STATE_EXPANDED
             OpenDialogs.track(this)
         }
+}
+
+// BottomSheetDialog that follows a predictive back gesture (API 34+) by
+// translating its sheet with the finger and fading the window scrim; API 33
+// still gets a back callback that dismisses. Plain dialogs and sheets keep
+// working unchanged below API 33.
+private class PredictiveSheetDialog(context: Context) : BottomSheetDialog(context) {
+
+    private var backHandle: PredictiveBack.Handle? = null
+    private var activeSheet: View? = null
+    private var baseDim = 0f
+
+    override fun show() {
+        super.show()
+        installPredictiveBack()
+    }
+
+    @Suppress("CyclomaticComplexMethod", "MagicNumber")
+    private fun installPredictiveBack() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backHandle != null) return
+        val sheet = findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            ?: window?.decorView ?: return
+        activeSheet = sheet
+        baseDim = window?.attributes?.dimAmount ?: 0f
+        var active = false
+        var finishing = false
+        var progress = 0f
+        fun sheetHeight(): Float {
+            val h = sheet.height.takeIf { it > 0 } ?: window?.decorView?.height ?: 0
+            return h.toFloat().coerceAtLeast(1f)
+        }
+        fun applyDim(fraction: Float) {
+            val w = window ?: return
+            val params = w.attributes
+            val dim = baseDim * fraction.coerceIn(0f, 1f)
+            if (params.dimAmount == dim) return
+            params.dimAmount = dim
+            runCatching { w.attributes = params }
+        }
+        backHandle = PredictiveBack.register(
+            onBackInvokedDispatcher,
+            onStart = {
+                if (finishing || !isShowing) return@register
+                active = true
+                progress = 0f
+                sheet.animate().cancel()
+            },
+            onProgress = { fraction ->
+                if (!active) return@register
+                progress = fraction
+                sheet.translationY = fraction * sheetHeight()
+                applyDim(1f - fraction)
+            },
+            onCancel = {
+                if (!active) return@register
+                active = false
+                progress = 0f
+                applyDim(1f)
+                sheet.animate().translationY(0f)
+                    .setDuration(180L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            },
+            onInvoke = {
+                if (finishing) return@register
+                if (!active) {
+                    dismiss()
+                    return@register
+                }
+                active = false
+                finishing = true
+                val duration = (140L * (1f - progress) + 60L).toLong()
+                sheet.animate().translationY(sheetHeight())
+                    .setDuration(duration)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction {
+                        sheet.translationY = 0f
+                        applyDim(1f)
+                        dismiss()
+                    }
+                    .start()
+            }
+        )
+    }
+
+    override fun dismiss() {
+        backHandle?.unregister()
+        backHandle = null
+        activeSheet?.animate()?.cancel()
+        activeSheet?.translationY = 0f
+        activeSheet = null
+        super.dismiss()
+    }
+
+    override fun onStop() {
+        backHandle?.unregister()
+        backHandle = null
+        super.onStop()
+    }
 }
 
 // The dialogs and sheets that may be standing over an activity. The launcher

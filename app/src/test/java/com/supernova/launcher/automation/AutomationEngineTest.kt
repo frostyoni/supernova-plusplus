@@ -495,6 +495,35 @@ class AutomationEngineTest {
     }
 
     @Test
+    fun baselineSnapshotManualOverrideHoldsBaselineUntilReleased() {
+        val car = rule("car", priority = 50, activation = listOf(bt()))
+        val facts = facts(nowMs = 1_000, outputs = listOf(buds))
+        val undone = AutomationState(
+            manualOverride = true,
+            manualBaselineSnapshot = true,
+            effectiveSceneKey = BASELINE_KEY,
+            appliedSceneKey = BASELINE_KEY
+        )
+        val held = AutomationEngine.evaluateScenes(
+            listOf(car), facts, HysteresisDefaults(), undone
+        )
+        assertEquals(BASELINE_KEY, held.decision.effectiveKey)
+        assertTrue(held.decision.manualOverride)
+        val carStatus = held.decision.scenes.first { it.sceneId == "car" }
+        assertEquals(SuppressionReason.MANUAL_OVERRIDE, carStatus.suppressionReason)
+        assertEquals(BASELINE_KEY, carStatus.suppressedBy)
+        assertTrue(held.state.manualBaselineSnapshot)
+        assertNull(held.state.manualBaselineSceneId)
+
+        val resumed = AutomationEngine.evaluateScenes(
+            listOf(car), facts, HysteresisDefaults(), held.state.withManualOverrideReleased()
+        )
+        assertEquals("car", resumed.decision.effectiveKey)
+        assertFalse(resumed.decision.manualOverride)
+        assertFalse(resumed.state.manualBaselineSnapshot)
+    }
+
+    @Test
     fun deletedManualBaselineReleasesOverrideAndResumesAutomaticArbitration() {
         val car = rule("car", priority = 50, activation = listOf(bt()))
         val stale = AutomationState(

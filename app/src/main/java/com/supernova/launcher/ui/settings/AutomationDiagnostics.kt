@@ -1,4 +1,7 @@
-@file:Suppress("LongMethod", "MagicNumber", "MaxLineLength", "CyclomaticComplexMethod", "ComplexCondition")
+@file:Suppress(
+    "LongMethod", "MagicNumber", "MaxLineLength", "CyclomaticComplexMethod",
+    "ComplexCondition", "LongParameterList", "NestedBlockDepth", "TooManyFunctions"
+)
 
 package com.supernova.launcher.ui.settings
 
@@ -105,11 +108,27 @@ object AutomationDiagnostics {
             )
         }
 
+        addDecisionResults(
+            sheet, context, decision, contextDecision, focusSceneId,
+            viewModel.scenes.value.firstOrNull { it.id == focusSceneId }?.name
+        )
+        sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
+        sheet.show()
+    }
+
+    // Shared scene/context result rows for diagnostics and the simulator.
+    internal fun addDecisionResults(
+        sheet: AutomationUi.Sheet,
+        context: Context,
+        decision: SceneDecision,
+        contextDecision: ContextDecision?,
+        focusSceneId: String? = null,
+        fallbackSceneName: String? = null
+    ) {
         if (focusSceneId != null) {
             val focus = decision.scenes.firstOrNull { it.sceneId == focusSceneId }
             sheet.sectionText(
-                focus?.name ?: viewModel.scenes.value.firstOrNull { it.id == focusSceneId }?.name
-                    ?: context.getString(R.string.automation_scenes_header)
+                focus?.name ?: fallbackSceneName ?: context.getString(R.string.automation_scenes_header)
             )
             if (focus == null) {
                 sheet.note(context.getString(R.string.automation_scene_missing))
@@ -128,6 +147,109 @@ object AutomationDiagnostics {
         if (contextDecision != null && contextDecision.statuses.isNotEmpty()) {
             sheet.section(R.string.automation_contexts_header)
             contextDecision.statuses.forEach { addContext(sheet, context, it, contextDecision) }
+        }
+    }
+
+    // Home long-press > Why did this change?: the current decision in one
+    // glance plus the latest events that led there.
+    fun showWhyChanged(context: Context, viewModel: LauncherViewModel) {
+        val hub = hub(context)
+        val decision = hub?.latestSceneDecision()
+        val contextDecision = hub?.latestContextDecision()
+        val state = hub?.automationState()
+        val sheet = AutomationUi.sheet(context, R.string.automation_why_changed)
+        val effectiveName = when {
+            state == null -> null
+            state.effectiveSceneKey == BASELINE_KEY ->
+                context.getString(R.string.automation_baseline_snapshot)
+            else -> decision?.scenes?.firstOrNull { it.sceneId == state.effectiveSceneKey }?.name
+                ?: hub.sceneName(state.effectiveSceneKey)
+        }
+        val events = com.supernova.launcher.automation.AutomationHistory.events(context)
+            .takeLast(8)
+            .reversed()
+        val lastApplied = events.firstOrNull {
+            it.type == com.supernova.launcher.automation.AutomationEventType.APPLIED ||
+                it.type == com.supernova.launcher.automation.AutomationEventType.SELECTED
+        }
+        sheet.setSubtitle(
+            when {
+                state == null -> context.getString(R.string.automation_not_evaluated)
+                decision == null && state.effectiveSceneKey == BASELINE_KEY &&
+                    !state.manualOverride -> context.getString(R.string.automation_summary_baseline)
+                decision == null -> context.getString(R.string.automation_why_changed_now, effectiveName.orEmpty())
+                lastApplied != null -> {
+                    val minutes = java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
+                        .format(Date(lastApplied.atMs))
+                    context.getString(
+                        R.string.automation_why_changed_summary,
+                        effectiveName.orEmpty(),
+                        minutes,
+                        lastApplied.title
+                    )
+                }
+                else -> context.getString(R.string.automation_why_changed_now, effectiveName.orEmpty())
+            }
+        )
+        if (state != null) {
+            sheet.section(R.string.automation_section_now)
+            sheet.note(
+                when {
+                    state.manualOverride -> context.getString(
+                        R.string.automation_summary_manual, effectiveName.orEmpty()
+                    )
+                    state.effectiveSceneKey == BASELINE_KEY ->
+                        context.getString(R.string.automation_summary_baseline)
+                    else -> context.getString(
+                        R.string.automation_summary_auto, effectiveName.orEmpty()
+                    )
+                }
+            )
+        }
+        if (decision != null) {
+            sheet.section(R.string.automation_why_changed_recent)
+            if (events.isEmpty()) {
+                sheet.note(context.getString(R.string.automation_why_changed_no_events))
+            } else {
+                val format = java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
+                events.forEach { event ->
+                    val color = when (event.type) {
+                        com.supernova.launcher.automation.AutomationEventType.APPLIED ->
+                            AutomationUi.okColor(context)
+                        com.supernova.launcher.automation.AutomationEventType.FAILED,
+                        com.supernova.launcher.automation.AutomationEventType.SUPPRESSED ->
+                            AutomationUi.warnColor(context)
+                        else -> AutomationUi.mutedColor(context)
+                    }
+                    sheet.row(
+                        title = event.title.ifBlank {
+                            event.type.name.lowercase().replaceFirstChar(Char::uppercaseChar)
+                        },
+                        subtitle = listOfNotNull(
+                            event.detail.takeIf { it.isNotBlank() },
+                            event.source.name.lowercase().replaceFirstChar(Char::uppercaseChar) +
+                                " · " + format.format(Date(event.atMs))
+                        ).joinToString("\n"),
+                        icon = when (event.type) {
+                            com.supernova.launcher.automation.AutomationEventType.APPLIED -> R.drawable.ic_check
+                            com.supernova.launcher.automation.AutomationEventType.FAILED,
+                            com.supernova.launcher.automation.AutomationEventType.SUPPRESSED ->
+                                R.drawable.ic_settings_warn
+                            else -> R.drawable.ic_menu_info
+                        },
+                        iconColor = color,
+                        end = null
+                    )
+                }
+            }
+        }
+        if (decision != null) {
+            sheet.section(R.string.automation_why_changed_state)
+            addDecisionResults(sheet, context, decision, contextDecision, null)
+        }
+        sheet.secondaryButton(R.string.automation_why_changed_open) {
+            sheet.dialog.dismiss()
+            show(context, viewModel)
         }
         sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
         sheet.show()
@@ -219,7 +341,11 @@ object AutomationDiagnostics {
         }
         lines += stateLabel
         if (status.qualified && status.suppressedBy != null) {
-            val by = decision.scenes.firstOrNull { it.sceneId == status.suppressedBy }?.name ?: status.suppressedBy
+            val by = if (status.suppressedBy == BASELINE_KEY) {
+                context.getString(R.string.automation_baseline_snapshot)
+            } else {
+                decision.scenes.firstOrNull { it.sceneId == status.suppressedBy }?.name ?: status.suppressedBy
+            }
             val reason = when (status.suppressionReason) {
                 SuppressionReason.MANUAL_OVERRIDE -> context.getString(R.string.automation_reason_manual)
                 SuppressionReason.MIN_DURATION -> context.getString(R.string.automation_reason_min_duration)

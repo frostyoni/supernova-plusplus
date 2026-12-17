@@ -1,0 +1,9 @@
+Automation and UI polish.
+
+- Automatic scene applies show Undo; restores baseline and holds automatic scenes
+- Home long-press adds Why did this change? with recent events and state
+- Automation simulator dry-runs day, time, charger, audio, media, calendar, usage
+- Car, Work and Night scene starters with preview
+- Predictive back follows finger on drawer, folders, sheets
+- Balanced default motion page; Settings root shorter with Advanced
+- Tests: simulator, starters, motion, undo

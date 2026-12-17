@@ -137,6 +137,7 @@ class DrawerController(
     // screen, its dock and widgets stay laid out behind it, only faded, and
     // its focus reached them. A pull still under the finger is neither (#605).
     private fun openStateChanged(open: Boolean) {
+        if (open) registerPredictiveBack() else unregisterPredictiveBack()
         val sheet = binding.drawerSheet
         sheet.accessibilityPaneTitle = if (open) context.getString(R.string.settings_section_drawer) else null
         if (open && homeReaderImportance.isEmpty()) {
@@ -1297,6 +1298,9 @@ class DrawerController(
         viewModel.warmDrawerIcons()
         prepareContent(prefs)
         if (isPulling) return
+        predictiveAnimator?.cancel()
+        predictiveAnimator = null
+        predictiveBackActive = false
         timelineSpring.cancel()
         // A slide closing is turned round where it is (slideIn starts from
         // the current progress).
@@ -1408,6 +1412,9 @@ class DrawerController(
     fun hide(instant: Boolean = false) {
         imeSuspended = false
         isPulling = false
+        predictiveAnimator?.cancel()
+        predictiveAnimator = null
+        predictiveBackActive = false
         timelineSpring.cancel()
         hideKeyboard()
         val sheet = binding.drawerSheet
@@ -1523,6 +1530,9 @@ class DrawerController(
         customDrawerAnimator?.cancel()
         customDrawerAnimator = null
         progressAnimator?.cancel()
+        predictiveAnimator?.cancel()
+        predictiveAnimator = null
+        predictiveBackActive = false
         ensureParkedExpanded()
         resetSheetTransforms(sheet)
         if (allowScrub) {
@@ -1866,6 +1876,8 @@ class DrawerController(
     // and leaves the screen by going GONE.
     private fun parkSheet() {
         val sheet = binding.drawerSheet
+        predictiveAnimator?.cancel()
+        predictiveAnimator = null
         timelineSpring.cancel()
         pullCustomSpec = null
         sheet.animate().cancel()
@@ -1932,6 +1944,129 @@ class DrawerController(
     }
 
     private var customDrawerAnimator: android.animation.ValueAnimator? = null
+    private var predictiveBackHandle: PredictiveBack.Handle? = null
+    private var predictiveBackActive = false
+    private var predictiveBaseProgress = 1f
+    private var predictiveAnimator: android.animation.ValueAnimator? = null
+
+    private fun registerPredictiveBack() {
+        if (predictiveBackHandle != null) return
+        predictiveBackHandle = PredictiveBack.register(
+            binding.root,
+            onStart = ::beginPredictiveBack,
+            onProgress = ::progressPredictiveBack,
+            onCancel = ::cancelPredictiveBack,
+            onInvoke = ::invokePredictiveBack
+        )
+    }
+
+    private fun unregisterPredictiveBack() {
+        predictiveBackHandle?.unregister()
+        predictiveBackHandle = null
+        predictiveBackActive = false
+    }
+
+    private fun beginPredictiveBack() {
+        if (!isVisible || isPulling || isClosing) return
+        predictiveAnimator?.cancel()
+        predictiveAnimator = null
+        timelineSpring.cancel()
+        progressAnimator?.cancel()
+        progressAnimator = null
+        customDrawerAnimator?.cancel()
+        customDrawerAnimator = null
+        binding.drawerSheet.animate().cancel()
+        predictiveBackActive = true
+        predictiveBaseProgress = progress.takeIf { it > 0.01f } ?: 1f
+        pullCustomSpec = if (transition == DrawerTransition.CUSTOM) {
+            com.supernova.launcher.data.DrawerMotionStore.resolve(context)
+        } else {
+            null
+        }
+        hideKeyboard()
+    }
+
+    private fun progressPredictiveBack(progressFraction: Float) {
+        if (!predictiveBackActive) return
+        val open = (predictiveBaseProgress * (1f - progressFraction.coerceIn(0f, 1f)))
+            .coerceIn(0f, 1f)
+        binding.drawerSheet.visibility = View.VISIBLE
+        applyScrubbedProgress(open)
+    }
+
+    private fun cancelPredictiveBack() {
+        if (!predictiveBackActive) return
+        predictiveBackActive = false
+        val prefs = viewModel.state.value.prefs
+        val base = if (transition == DrawerTransition.SLIDE_UP) SLIDE_MS else TRANSITION_MS
+        animatePredictiveTo(
+            1f,
+            android.view.animation.DecelerateInterpolator(),
+            Animations.duration(prefs, base)
+        ) {
+            resetSheetTransforms(binding.drawerSheet)
+            setProgress(
+                1f,
+                translate = transition == DrawerTransition.SLIDE_UP,
+                content = transition == DrawerTransition.SLIDE_UP
+            )
+            pullCustomSpec = null
+        }
+    }
+
+    private fun invokePredictiveBack() {
+        if (!predictiveBackActive) {
+            hide()
+            return
+        }
+        predictiveBackActive = false
+        val prefs = viewModel.state.value.prefs
+        isClosing = true
+        openStateChanged(false)
+        val base = if (transition == DrawerTransition.SLIDE_UP) SLIDE_MS else TRANSITION_MS
+        animatePredictiveTo(
+            0f,
+            android.view.animation.AccelerateInterpolator(),
+            Animations.duration(prefs, base)
+        ) {
+            isClosing = false
+            parkSheet()
+            resetSearch()
+        }
+    }
+
+    private fun animatePredictiveTo(
+        target: Float,
+        interpolator: android.view.animation.Interpolator,
+        duration: Long,
+        end: () -> Unit
+    ) {
+        predictiveAnimator?.cancel()
+        val start = progress
+        if (duration <= 0L || start == target) {
+            applyScrubbedProgress(target)
+            end()
+            return
+        }
+        predictiveAnimator = android.animation.ValueAnimator.ofFloat(start, target).apply {
+            this.duration = duration
+            this.interpolator = interpolator
+            addUpdateListener { applyScrubbedProgress(it.animatedValue as Float) }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (predictiveAnimator === animation) predictiveAnimator = null
+                    if (!cancelled) end()
+                }
+            })
+            start()
+        }
+    }
 
     private fun applyCustomDrawerFrame(sheet: View, spec: com.supernova.launcher.data.CustomTransition, progress: Float) {
         val frame = spec.sample(incomingLane = true, progress = progress.coerceIn(0f, 1f))

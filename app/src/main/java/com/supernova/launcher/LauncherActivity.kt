@@ -581,6 +581,33 @@ class LauncherActivity :
             if (::feed.isInitialized && feed.isOpen) feed.refreshSources()
         }
 
+        override fun onAutomationSceneApplied(sceneId: String) {
+            if (isFinishing || isDestroyed) return
+            val name = viewModel.scenes.value.firstOrNull { it.id == sceneId }?.name ?: return
+            val undo = com.supernova.launcher.ui.UndoBar.Entry(
+                onUndo = {
+                    automationHub.undoAutomaticScene { ok ->
+                        if (!ok) {
+                            Toast.makeText(
+                                this@LauncherActivity,
+                                R.string.automation_undo_failed,
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                },
+                onEnd = { _, _ -> }
+            )
+            undoBar.show(
+                binding.root,
+                getString(R.string.automation_scene_applied, name),
+                UNDO_DURATION_MS,
+                undo
+            ) { bar ->
+                if (binding.dockBar.isVisible) bar.anchorView = binding.dockBar
+            }
+        }
+
         override fun runAutomationMacro(macroId: String, origin: com.supernova.launcher.automation.SceneApplySource) {
             runAutomationMacroById(macroId, origin)
         }
@@ -7868,6 +7895,11 @@ class LauncherActivity :
                 override fun openWallpapers() = showWallpaperSources()
                 override fun openSettings() {
                     startActivity(Intent(this@LauncherActivity, SettingsActivity::class.java))
+                }
+                override fun openWhyChanged() {
+                    com.supernova.launcher.ui.settings.AutomationDiagnostics.showWhyChanged(
+                        this@LauncherActivity, viewModel
+                    )
                 }
                 override fun pickWidget(info: AppWidgetProviderInfo) = widgets.onWidgetPicked(info)
                 override fun dragWidget(info: AppWidgetProviderInfo, preview: View): Boolean =

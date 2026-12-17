@@ -56,6 +56,9 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 - **Guided setup** — plain-language wizards in Settings → Automation, Scenes and Contexts: build a scene from your current home screen with a simple trigger, build a dock context (asking switch automatically vs show a hint arrow), or create a `!command` shortcut. Done screens offer preview/test, run now and edit actions. A “How automation works” sheet explains the model
 - **Multi-action macros** — a structured builder, no scripting language: Apply scene, Release manual override, Launch app, Show popup widget, Select widget-stack member, Navigate to page/widget, Open folder, Wait, Run another macro. Optional per-step condition, step reordering, rename/token validation, launch-order warning and **Run shortcut now** from the editor. **Parameterized shortcuts** let steps use `{1}`, `{2}` … placeholders in targets or numeric fields; run `!shortcut value` (quotes keep spaces together), with inline required-argument hints and an argument prompt for Run now (kept open if arguments are missing). Parameterized shortcuts are marked unavailable in scene activate/deactivate pickers and excluded from nested-step targets because those paths supply no arguments. Stack-member arguments are 1-based member numbers. Legacy single-line scene/folder bang macros migrate automatically. Execution is bounded (60 s, 64 steps, re-entrancy/cooldown guards); automation-run macros cannot override scene arbitration
 - **Duplicate and tweak** — scenes have Duplicate (copies layout, triggers, priorities, macros and style under a unique name, then opens the copy’s menu); contexts duplicate with conditions and dock binding (the copy starts off); macros duplicate with a fresh unique `!token`; saved themes and condition groups duplicate with unique names too
+- **Undo automatic scenes** — applying an automatic scene shows an **Undo** bar on Home; Undo restores the previous baseline (manual baseline scene or scoped snapshot) and holds automatic scenes there until you choose Resume automatic
+- **Why did this change?** — long-press Home to open edit mode and tap **Why did this change?** for the current winner, recent automation events and the full scene/context state without leaving Home
+- **Automation simulator** — Settings → Automation → **Automation simulator** dry-runs the real evaluator across day, time, charging/cable/wireless/fast/slow, Bluetooth/wired audio, named devices, media, calendar keywords and hourly usage; nothing is applied, saved or logged
 - **Automation diagnostics** — “What is automation doing?” and “Why is this scene active?” show active/suppressed/inactive reasons, condition ✓/✗/waiting states (including the time a pending delay ends), expiry, next evaluation and plain-language summaries. A conflict visualizer lists overlapping scenes and contexts, expanding grouped condition trees and saved groups
 - **Local event history** — 500 events / 7 days kept on this phone and excluded from backups; records trigger, check, match, chosen, applied, failed and skipped events with source and detail. View, clear or share from Settings → Automation
 - **Permission health** — derives required permissions from configured scenes and contexts, shows which rules use each permission, marks unused ones as optional, and keeps unrelated launcher permissions under Settings → Permissions
@@ -132,6 +135,8 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 
 ### Motion & animations
 
+- **Balanced default motion** — one smooth style for launch, drawer, folders and scrolling in Settings → Home screen → Motion, with every individual picker and timeline builder kept in the same page
+- **Predictive back** follows your finger on the app drawer, folder cards and bottom sheets (Android 13+, with gesture progress on Android 14+)
 - **20+ page scroll effects**, plus a full **custom transition builder** (two-lane chip timeline, cross-lane drag, presets, undo/redo, JSON, shareable transition packs)
 - Unlock / cold-open motion (optional; off by default) with its own builder and Cheap / Good blur
 - Custom builders also for **drawer open**, **folder open**, and **nested folder stack**
@@ -152,7 +157,8 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 - Schedule by weekday / time; grouped AND/OR/NOT activation conditions and deactivation conditions (with reusable condition groups); expiry and minimum active duration; numeric priority for arbitration; activate/deactivate macros
 - Pin a custom page transition and/or a saved theme into a scene
 - **Apply** for keeps; **Test** for a two-minute preview with a quiet notification (**Revert** / **Keep**) and the same wipe as Apply — works for scenes and for context dock previews. Applying a scene yourself pauses automatic switching until **Resume automatic**
-- Guided scene wizard, update from current, duplicate & tweak (opens the copy’s menu), rename, delete
+- Guided scene wizard, plus one-tap **Car / Work / Night quick starters** with a preview of the trigger and what will be captured before saving
+- Update from current, duplicate & tweak (opens the copy’s menu), rename, delete
 - **Saved themes** with four built-ins (OLED Pitch, Frosted Glass, Warm Paper, Monochrome); save / apply / update / rename / delete / JSON
 - Theme mode (light / dark / system / schedule), palette from wallpaper / custom / system, accent colour
 - Per-surface style for Home, Drawer, Dock, Folder, Popup, Cards, Search bars and Settings
@@ -188,7 +194,8 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 - TalkBack: icon name first (folders say “folder”), badge counts, drawer/folder/page announcements, long-press menu takes focus
 - Move item / Edit / App info / Remove (and drawer Uninstall when that menu row is on) as accessibility actions; Move opens a spoken placement layer
 - Long-press badge notifications: swipe through the queue (lines refill from unread), not only the two on screen
-- Undo bars take over in place when another removal happens (no flash with animations off)
+- Undo bars take over in place when another removal happens (no flash with animations off); automatic scene applies use the same bar
+- Settings root is shorter: deeper setup lives under **Advanced** (automation, gestures, apps, labs, permissions, backup), and motion controls live together on the Motion page
 
 ### Labs & languages
 
@@ -248,7 +255,7 @@ A few combinations that feel greater than their parts — steal freely:
 Download the latest APK from [Releases](https://github.com/frostyoni/supernova-plusplus/releases).
 
 - Package: `com.frostyoni.supernovaplusplus`
-- Current release: **v1.1.12**
+- Current release: **v1.1.13**
 - Installs alongside upstream Supernova and older Supernova++ test builds
 - Coming from the legacy `com.abrah.supernova` package? Follow [docs/MIGRATION.md](docs/MIGRATION.md): export a backup, install the new app, then import it
 - Set Supernova++ as your default home app after installing; Android does not switch it automatically

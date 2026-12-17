@@ -45,6 +45,8 @@ interface AutomationHost {
     fun onAutomationContextRule(rule: ContextRule?)
     fun onAutomationChanged()
     fun onAutomationEffectiveChanged(sceneKey: String)
+    // An automatic scene finished applying and can be undone from Home.
+    fun onAutomationSceneApplied(sceneId: String) {}
     fun runAutomationMacro(macroId: String, origin: SceneApplySource)
 }
 
@@ -431,6 +433,7 @@ class AutomationHub(private val app: SupernovaApp) {
             logEvent(AutomationEventType.FAILED, AutomationEventSource.SCENE, label, "Could not apply scene")
         }
         host?.onAutomationChanged()
+        if (ok && target != BASELINE_KEY) host?.onAutomationSceneApplied(target)
         if (state.effectiveSceneKey != state.appliedSceneKey && target != BASELINE_KEY) applyEffective()
     }
 
@@ -470,9 +473,107 @@ class AutomationHub(private val app: SupernovaApp) {
         }
     }
 
+    // Undo an automatic scene from the Home snackbar: restore the previous
+    // baseline (the manual baseline scene when one exists, otherwise the
+    // implicit baseline snapshot) and hold automatic scenes there until the
+    // user resumes automatic switching.
+    fun undoAutomaticScene(onDone: (Boolean) -> Unit = {}) {
+        val activeHost = host
+        if (applying || activeHost == null || !activeHost.isUiReady() ||
+            state.manualOverride || state.appliedSceneKey == BASELINE_KEY
+        ) {
+            onDone(false)
+            return
+        }
+        val undoneKey = state.appliedSceneKey
+        val undoneName = sceneName(undoneKey)
+        val now = System.currentTimeMillis()
+        val baselineSceneId = state.manualBaselineSceneId?.takeIf { id ->
+            cachedScenes.any { it.id == id }
+        }
+        if (baselineSceneId != null) {
+            applying = true
+            activeHost.applyAutomationScene(baselineSceneId) { ok ->
+                applying = false
+                if (!ok) {
+                    logEvent(
+                        AutomationEventType.FAILED, AutomationEventSource.SCENE,
+                        sceneName(baselineSceneId), "Could not undo $undoneName"
+                    )
+                    onDone(false)
+                    return@applyAutomationScene
+                }
+                state = state.copy(
+                    manualOverride = true,
+                    manualBaselineSnapshot = false,
+                    effectiveSceneKey = baselineSceneId,
+                    appliedSceneKey = baselineSceneId,
+                    effectiveSinceMs = now
+                )
+                AutomationStore.saveState(app, state)
+                logEvent(
+                    AutomationEventType.APPLIED, AutomationEventSource.SCENE,
+                    sceneName(baselineSceneId), "Undid automatic scene $undoneName"
+                )
+                val facts = lastFacts
+                if (facts != null) {
+                    evaluateWith(facts, "undo")
+                } else {
+                    host?.onAutomationChanged()
+                    host?.onAutomationEffectiveChanged(baselineSceneId)
+                }
+                onDone(true)
+            }
+            return
+        }
+        val snapshot = baselineSession.snapshotToRestore()
+        if (snapshot == null || SceneStateSnapshot.decode(snapshot) == null) {
+            logEvent(
+                AutomationEventType.FAILED, AutomationEventSource.SCENE,
+                undoneName, "No baseline snapshot to undo"
+            )
+            onDone(false)
+            return
+        }
+        applying = true
+        activeHost.applyAutomationBaseline(snapshot) { ok ->
+            applying = false
+            if (!ok) {
+                logEvent(
+                    AutomationEventType.FAILED, AutomationEventSource.SCENE,
+                    undoneName, "Could not undo automatic scene"
+                )
+                onDone(false)
+                return@applyAutomationBaseline
+            }
+            baselineSession.restoreSucceeded()
+            state = state.copy(
+                manualOverride = true,
+                manualBaselineSceneId = null,
+                manualBaselineSnapshot = true,
+                effectiveSceneKey = BASELINE_KEY,
+                appliedSceneKey = BASELINE_KEY,
+                effectiveSinceMs = now
+            )
+            AutomationStore.saveState(app, state)
+            logEvent(
+                AutomationEventType.APPLIED, AutomationEventSource.SCENE,
+                "baseline", "Undid automatic scene $undoneName"
+            )
+            val facts = lastFacts
+            if (facts != null) {
+                evaluateWith(facts, "undo")
+            } else {
+                host?.onAutomationChanged()
+                host?.onAutomationEffectiveChanged(BASELINE_KEY)
+            }
+            onDone(true)
+        }
+    }
+
     fun releaseManualOverride() {
         if (!state.manualOverride) return
-        state = state.copy(manualOverride = false)
+        state = state.copy(manualOverride = false, manualBaselineSnapshot = false)
         AutomationStore.saveState(app, state)
         logEvent(AutomationEventType.EVALUATED, AutomationEventSource.SCENE, "Manual override", "Released; automatic arbitration resumed")
         val facts = lastFacts
