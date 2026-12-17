@@ -21,6 +21,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class BaselineUnavailableReason { MISSING, UNREADABLE }
+
 // The app's single automation decision maker. Fragments/hosts feed it facts
 // and register for context changes; it owns runtime state, history and the
 // best-effort wakeup alarm. Every decision and every diagnostic reads the
@@ -40,6 +42,9 @@ interface AutomationHost {
     // The foreground monitor should re-plan its listeners/ticks from the
     // current scenes and rules (cold-start scene load included).
     fun onAutomationRulesChanged() {}
+    // An automatic scene could not return to its baseline because the
+    // snapshot was missing or unreadable; the current layout is kept.
+    fun onAutomationBaselineUnavailable(reason: BaselineUnavailableReason) {}
     fun runAutomationMacro(macroId: String, origin: SceneApplySource)
 }
 
@@ -330,19 +335,15 @@ class AutomationHub internal constructor(
             if (snapshot == null) {
                 applying = false
                 if (state.appliedSceneKey == BASELINE_KEY) return
-                logEvent(
-                    AutomationEventType.FAILED, AutomationEventSource.SCENE, "baseline",
-                    "No baseline snapshot to restore"
-                )
+                baselineSession.restoreSucceeded()
+                resetToBaselineWithoutSnapshot(BaselineUnavailableReason.MISSING)
                 return
             }
             if (SceneStateSnapshot.decode(snapshot) == null) {
                 applying = false
                 baselineSession.restoreSucceeded()
-                logEvent(
-                    AutomationEventType.FAILED, AutomationEventSource.SCENE, "baseline",
-                    "Baseline snapshot was unreadable"
-                )
+                if (state.appliedSceneKey == BASELINE_KEY) return
+                resetToBaselineWithoutSnapshot(BaselineUnavailableReason.UNREADABLE)
                 return
             }
             activeHost.applyAutomationBaseline(snapshot) { ok ->
@@ -388,6 +389,24 @@ class AutomationHub internal constructor(
             return
         }
         activeHost.applyAutomationScene(target) { ok -> finishApply(target, ok) }
+    }
+
+    // The upgrade removed the old baseline, or the snapshot can no longer be
+    // read. Keep the layout on screen, mark the state as baseline so a later
+    // automatic scene captures a fresh snapshot, and tell the user once.
+    private fun resetToBaselineWithoutSnapshot(reason: BaselineUnavailableReason) {
+        state = state.copy(
+            appliedSceneKey = BASELINE_KEY,
+            effectiveSceneKey = BASELINE_KEY
+        )
+        env.saveState(state)
+        val detail = when (reason) {
+            BaselineUnavailableReason.MISSING -> "No baseline snapshot to restore"
+            BaselineUnavailableReason.UNREADABLE -> "Baseline snapshot was unreadable"
+        }
+        logEvent(AutomationEventType.FAILED, AutomationEventSource.SCENE, "baseline", detail)
+        host?.onAutomationBaselineUnavailable(reason)
+        host?.onAutomationChanged()
     }
 
     private fun finishApply(target: String, ok: Boolean) {

@@ -1,4 +1,5 @@
 @file:Suppress("MaxLineLength")
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 
 package com.supernova.launcher.automation
 
@@ -89,6 +90,7 @@ class AutomationHubTest {
     private class FakeHost(var scenes: List<Scene> = emptyList()) : AutomationHost {
         val appliedScenes = mutableListOf<String>()
         val appliedBaselines = mutableListOf<String>()
+        val baselineUnavailable = mutableListOf<BaselineUnavailableReason>()
         var rulesChanged = 0
         var onRulesChanged: () -> Unit = {}
         var uiReady = true
@@ -110,6 +112,9 @@ class AutomationHubTest {
             rulesChanged++
             onRulesChanged()
         }
+        override fun onAutomationBaselineUnavailable(reason: BaselineUnavailableReason) {
+            baselineUnavailable += reason
+        }
         override fun runAutomationMacro(macroId: String, origin: SceneApplySource) = Unit
     }
 
@@ -129,6 +134,90 @@ class AutomationHubTest {
             conditions = listOf(condition),
             activationTree = ConditionTrees.leaf(condition)
         )
+    }
+
+    private fun bluetoothFacts() = ContextFacts(
+        outputs = listOf(AudioOutput(OutputKind.BLUETOOTH, "AA:BB", "Car")),
+        mediaKnown = true,
+        minute = 12 * 60,
+        day = 1
+    )
+
+    private fun quietFacts() = ContextFacts(
+        mediaKnown = true,
+        minute = 12 * 60,
+        day = 1
+    )
+
+    private fun failedBaselineEvents(env: FakeEnv) =
+        env.events.count {
+            it.type == AutomationEventType.FAILED &&
+                it.title == "baseline" &&
+                (it.detail.startsWith("No baseline") || it.detail == "Baseline snapshot was unreadable")
+        }
+
+    @Test
+    fun missingBaselineWhileSceneAppliedResetsStateKeepsLayoutAndTellsOnce() = runHubTest {
+        val env = FakeEnv()
+        env.state = AutomationState(effectiveSceneKey = "car", appliedSceneKey = "car")
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene()))
+        hub.attachHost(host)
+
+        // Conditions stop matching; the baseline snapshot is gone (upgrade).
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+        assertEquals(BASELINE_KEY, hub.automationState().effectiveSceneKey)
+        assertEquals(BASELINE_KEY, env.state.appliedSceneKey)
+        assertTrue("layout must stay untouched", host.appliedBaselines.isEmpty())
+        assertEquals(listOf(BaselineUnavailableReason.MISSING), host.baselineUnavailable)
+        assertEquals(1, failedBaselineEvents(env))
+
+        // Repeated evaluation does not keep telling the user.
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(1, host.baselineUnavailable.size)
+        assertEquals(1, failedBaselineEvents(env))
+
+        // The next automatic scene captures a fresh baseline from this layout.
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(1, env.baselineSaves)
+        assertTrue(env.baseline != null)
+        assertEquals(listOf("car"), host.appliedScenes)
+        assertEquals("car", hub.automationState().appliedSceneKey)
+    }
+
+    @Test
+    fun unreadableBaselineWhileSceneAppliedResetsStateKeepsLayoutAndTellsOnce() = runHubTest {
+        val env = FakeEnv()
+        env.state = AutomationState(effectiveSceneKey = "car", appliedSceneKey = "car")
+        env.baseline = "{not a readable snapshot"
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene()))
+        hub.attachHost(host)
+
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+        assertEquals(BASELINE_KEY, env.state.appliedSceneKey)
+        assertNull(env.baseline)
+        assertTrue("layout must stay untouched", host.appliedBaselines.isEmpty())
+        assertEquals(listOf(BaselineUnavailableReason.UNREADABLE), host.baselineUnavailable)
+        assertEquals(1, failedBaselineEvents(env))
+
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(1, host.baselineUnavailable.size)
+        assertEquals(1, failedBaselineEvents(env))
+
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(1, env.baselineSaves)
+        assertEquals(listOf("car"), host.appliedScenes)
     }
 
     @Test

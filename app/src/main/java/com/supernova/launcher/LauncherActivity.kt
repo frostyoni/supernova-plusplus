@@ -551,6 +551,7 @@ class LauncherActivity :
                 }
             }
         }
+    @Suppress("TooManyFunctions")
     private val automationHost = object : com.supernova.launcher.automation.AutomationHost {
         override fun isUiReady(): Boolean =
             viewModel.state.value.loaded && viewModel.state.value.iconsReady &&
@@ -569,6 +570,19 @@ class LauncherActivity :
 
         override fun onAutomationRulesChanged() {
             contextual.replan()
+        }
+
+        override fun onAutomationBaselineUnavailable(
+            reason: com.supernova.launcher.automation.BaselineUnavailableReason
+        ) {
+            if (isFinishing || isDestroyed) return
+            val message = when (reason) {
+                com.supernova.launcher.automation.BaselineUnavailableReason.MISSING ->
+                    R.string.automation_baseline_missing
+                com.supernova.launcher.automation.BaselineUnavailableReason.UNREADABLE ->
+                    R.string.automation_baseline_unreadable
+            }
+            Toast.makeText(this@LauncherActivity, message, Toast.LENGTH_LONG).show()
         }
 
         override fun applyAutomationBaseline(snapshotJson: String, onDone: (Boolean) -> Unit) {
