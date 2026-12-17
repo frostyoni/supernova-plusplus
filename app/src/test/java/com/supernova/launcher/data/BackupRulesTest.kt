@@ -86,7 +86,9 @@ class BackupRulesTest {
         assertFalse(includes.any { it == "file:." || it == "sharedpref:." })
         forbiddenFiles.forEach { assertFalse(it, it in includes) }
         assertTrue("file:scene_wallpapers/__automation_baseline__.jpg" in excludes)
+        assertTrue("file:scene_wallpapers/__scene_applied__.jpg" in excludes)
         assertTrue("file:scene_wallpapers/__scene_trial__.jpg" in excludes)
+        assertTrue("file:scene_wallpapers/__scene_trial_applied__.jpg" in excludes)
         // Runtime files are not listed either; the whitelist keeps them out.
         forbiddenPrefs.forEach { assertFalse(it, it in includes) }
     }

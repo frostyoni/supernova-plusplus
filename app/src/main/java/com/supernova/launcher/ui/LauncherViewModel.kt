@@ -991,6 +991,9 @@ class LauncherViewModel(
                 com.supernova.launcher.data.SceneWallpapers.delete(
                     getApplication(), "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT}.jpg"
                 )
+                com.supernova.launcher.data.SceneWallpapers.delete(
+                    getApplication(), "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_APPLIED_SLOT}.jpg"
+                )
                 withContext(Dispatchers.Main) { onDone(false) }
                 return@launch
             }
@@ -1028,6 +1031,9 @@ class LauncherViewModel(
         com.supernova.launcher.data.TrialStore.clear(app)
         com.supernova.launcher.data.SceneWallpapers.delete(
             app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT}.jpg"
+        )
+        com.supernova.launcher.data.SceneWallpapers.delete(
+            app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_APPLIED_SLOT}.jpg"
         )
         com.supernova.launcher.notification.TrialNotification.cancel(app)
     }
@@ -1076,6 +1082,9 @@ class LauncherViewModel(
             if (ok) {
                 com.supernova.launcher.data.SceneWallpapers.delete(
                     app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT}.jpg"
+                )
+                com.supernova.launcher.data.SceneWallpapers.delete(
+                    app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_APPLIED_SLOT}.jpg"
                 )
             }
             withContext(Dispatchers.Main) {
@@ -1178,7 +1187,10 @@ class LauncherViewModel(
                     }
                     if (source == com.supernova.launcher.automation.SceneApplySource.TRIAL) {
                         val appliedSnapshot = runCatching {
-                            repository.exportSceneSnapshot(preferences.snapshot(), null)
+                            repository.exportSceneSnapshot(
+                                preferences.snapshot(),
+                                com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_APPLIED_SLOT
+                            )
                         }.getOrNull()
                         if (!appliedSnapshot.isNullOrBlank()) {
                             val trial = com.supernova.launcher.data.TrialStore.read(getApplication())

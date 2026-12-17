@@ -428,7 +428,7 @@ class AutomationHub internal constructor(
         val applied = SceneStateSnapshot.decode(appliedRaw) ?: return
         val current = SceneStateSnapshot.decode(currentRaw) ?: return
         val carried = com.supernova.launcher.data.SceneStateMerge.merge(
-            baseline, applied, current, current.prefs.scenes
+            baseline, applied, current, current.prefs.scenes, restoreWallpaper = true
         )
         val resolved = com.supernova.launcher.data.SceneLayoutResolve.resolve(
             carried.model, baseline.model, applied.model, current.model,
@@ -461,7 +461,9 @@ class AutomationHub internal constructor(
             // is still stored. Restoring the baseline later uses this as the
             // middle point of the merge, so edits made during the scene stay.
             scope.launch {
-                val appliedRaw = runCatching { env.captureSnapshot(null) }.getOrNull()
+                val appliedRaw = runCatching {
+                    env.captureSnapshot(SceneWallpapers.SCENE_APPLIED_SLOT)
+                }.getOrNull()
                 if (!appliedRaw.isNullOrBlank()) env.saveAppliedSceneSnapshot(appliedRaw)
                 completeApply(target, true)
             }

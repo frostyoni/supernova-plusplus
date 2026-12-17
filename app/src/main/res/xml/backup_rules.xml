@@ -11,7 +11,9 @@
     <include domain="file" path="scene_layouts/" />
     <include domain="file" path="scene_wallpapers/" />
     <exclude domain="file" path="scene_wallpapers/__automation_baseline__.jpg" />
+    <exclude domain="file" path="scene_wallpapers/__scene_applied__.jpg" />
     <exclude domain="file" path="scene_wallpapers/__scene_trial__.jpg" />
+    <exclude domain="file" path="scene_wallpapers/__scene_trial_applied__.jpg" />
 
     <!-- User configuration SharedPreferences. automation_runtime.xml (timers,
          manual override, latches), local_launch_usage.xml, supernova_vitals.xml

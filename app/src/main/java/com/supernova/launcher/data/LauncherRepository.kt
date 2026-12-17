@@ -1618,8 +1618,15 @@ class LauncherRepository private constructor(
         )
         val applied = appliedSnapshot?.copy(model = ModelMigrations.migrate(appliedSnapshot.model))
         val current = sceneBaselinePort.currentSnapshot(currentPrefs)
+        val restoreWallpaper = applied != null &&
+            baseline.wallpaper != null &&
+            applied.wallpaper != null &&
+            !sceneBaselinePort.wallpapersEqual(baseline.wallpaper, applied.wallpaper) &&
+            sceneBaselinePort.currentWallpaperMatches(applied.wallpaper)
         val merged = if (applied != null) {
-            val rawMerged = SceneStateMerge.merge(baseline, applied, current, currentPrefs.scenes)
+            val rawMerged = SceneStateMerge.merge(
+                baseline, applied, current, currentPrefs.scenes, restoreWallpaper
+            )
             rawMerged.copy(
                 model = SceneLayoutResolve.resolve(
                     rawMerged.model, baseline.model, applied.model, current.model,

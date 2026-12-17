@@ -172,6 +172,7 @@ object AutomationStore {
         val app = context.applicationContext
         runCatching { File(app.filesDir, APPLIED_FILE).delete() }
         runCatching { File(app.filesDir, "$APPLIED_FILE.part").delete() }
+        SceneWallpapers.delete(app, "${SceneWallpapers.SCENE_APPLIED_SLOT}.jpg")
     }
 
     private fun writeAtomic(file: File, raw: String): Boolean = runCatching {

@@ -14,6 +14,8 @@ class LauncherRepositoryRestoreTest {
     private class FakePort(var current: SceneStateSnapshot) : SceneBaselinePort {
         val writes = mutableListOf<Pair<SceneStateSnapshot, LauncherPrefs>>()
         var repinned = 0
+        var wallpaperEquality: (String?, String?) -> Boolean = { a, b -> a == b }
+        var currentMatches: (String?) -> Boolean = { false }
 
         override suspend fun currentModel(): LauncherModel = current.model
         override suspend fun currentSnapshot(prefs: LauncherPrefs): SceneStateSnapshot =
@@ -25,6 +27,10 @@ class LauncherRepositoryRestoreTest {
         override fun repin(items: List<LauncherItem>) {
             repinned++
         }
+        override fun wallpapersEqual(first: String?, second: String?): Boolean =
+            wallpaperEquality(first, second)
+        override fun currentWallpaperMatches(name: String?): Boolean =
+            currentMatches(name)
     }
 
     private fun app(
@@ -140,6 +146,34 @@ class LauncherRepositoryRestoreTest {
         assertTrue(userPage.page in 0 until restored.pageCount)
         assertTrue(restored.defaultPage in 0 until restored.pageCount)
         assertNoWorkspaceOverlap(restored)
+    }
+
+    @Test
+    fun restoreBaselineRestoresWallpaperOnlyWhenSceneChangedItAndUserDidNotSince() = runTest {
+        val base = LauncherModel(pageCount = 1, items = listOf(app("base", cellX = 0, cellY = 0)))
+        val baseline = snapshot(base).copy(wallpaper = "__automation_baseline__.jpg")
+        val applied = snapshot(base).copy(wallpaper = "__scene_applied__.jpg")
+
+        // The scene changed the wallpaper and the user has not changed it since.
+        val restorePort = FakePort(snapshot(base))
+        restorePort.wallpaperEquality = { _, _ -> false }
+        restorePort.currentMatches = { true }
+        restore(restorePort, baseline, applied)
+        assertEquals("__automation_baseline__.jpg", restorePort.writes.single().first.wallpaper)
+
+        // The user changed the wallpaper during the scene: keep the current one.
+        val userChangedPort = FakePort(snapshot(base))
+        userChangedPort.wallpaperEquality = { _, _ -> false }
+        userChangedPort.currentMatches = { false }
+        restore(userChangedPort, baseline, applied)
+        assertEquals(null, userChangedPort.writes.single().first.wallpaper)
+
+        // The scene did not change the wallpaper: never restore it.
+        val unchangedPort = FakePort(snapshot(base))
+        unchangedPort.wallpaperEquality = { _, _ -> true }
+        unchangedPort.currentMatches = { true }
+        restore(unchangedPort, baseline, applied)
+        assertEquals(null, unchangedPort.writes.single().first.wallpaper)
     }
 
     @Test

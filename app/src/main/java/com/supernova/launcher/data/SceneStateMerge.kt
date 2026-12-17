@@ -20,7 +20,8 @@ object SceneStateMerge {
         baseline: SceneStateSnapshot,
         applied: SceneStateSnapshot?,
         current: SceneStateSnapshot,
-        liveScenes: String = current.prefs.scenes
+        liveScenes: String = current.prefs.scenes,
+        restoreWallpaper: Boolean = false
     ): SceneStateSnapshot {
         if (applied == null) {
             return baseline.copy(
@@ -43,7 +44,10 @@ object SceneStateMerge {
             animationSpeedPercent = pick(
                 baseline.animationSpeedPercent, applied.animationSpeedPercent, current.animationSpeedPercent
             ),
-            wallpaper = baseline.wallpaper
+            // Wallpaper needs an image comparison, so callers decide: only
+            // pass true when the scene changed it and the user has not changed
+            // it since.
+            wallpaper = baseline.wallpaper.takeIf { restoreWallpaper }
         )
     }
 

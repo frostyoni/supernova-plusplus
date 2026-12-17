@@ -17,6 +17,8 @@ internal interface SceneBaselinePort {
     suspend fun currentSnapshot(prefs: LauncherPrefs): SceneStateSnapshot
     suspend fun writeRestored(snapshot: SceneStateSnapshot, prefs: LauncherPrefs)
     fun repin(items: List<LauncherItem>)
+    fun wallpapersEqual(first: String?, second: String?): Boolean
+    fun currentWallpaperMatches(name: String?): Boolean
 }
 
 internal class AndroidSceneBaselinePort(
@@ -83,6 +85,12 @@ internal class AndroidSceneBaselinePort(
     override fun repin(items: List<LauncherItem>) {
         ShortcutPins.repin(context, items)
     }
+
+    override fun wallpapersEqual(first: String?, second: String?): Boolean =
+        SceneWallpapers.same(context, first, second)
+
+    override fun currentWallpaperMatches(name: String?): Boolean =
+        SceneWallpapers.matchesCurrent(context, name)
 
     @Suppress("ReturnCount")
     private fun withFont(base64: String?, prefs: LauncherPrefs): LauncherPrefs {

@@ -22,6 +22,12 @@ class TrialReceiver : BroadcastReceiver() {
         when (action) {
             TrialNotification.ACTION_KEEP -> {
                 TrialStore.clear(app)
+                com.supernova.launcher.data.SceneWallpapers.delete(
+                    app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT}.jpg"
+                )
+                com.supernova.launcher.data.SceneWallpapers.delete(
+                    app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_APPLIED_SLOT}.jpg"
+                )
                 TrialNotification.cancel(app)
                 LauncherActivity.live()?.onTrialKept()
                 Toast.makeText(app, R.string.trial_kept, Toast.LENGTH_SHORT).show()
@@ -77,6 +83,12 @@ class TrialReceiver : BroadcastReceiver() {
             }
         }
         TrialStore.clear(app)
+        com.supernova.launcher.data.SceneWallpapers.delete(
+            app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT}.jpg"
+        )
+        com.supernova.launcher.data.SceneWallpapers.delete(
+            app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_APPLIED_SLOT}.jpg"
+        )
         TrialNotification.cancel(app)
         val msg = if (timedOut) R.string.trial_expired else R.string.trial_reverted
         CoroutineScope(Dispatchers.Main).launch {

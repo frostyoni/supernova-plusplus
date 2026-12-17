@@ -1,4 +1,4 @@
-@file:Suppress("MagicNumber", "MaxLineLength", "ReturnCount")
+@file:Suppress("MagicNumber", "MaxLineLength", "ReturnCount", "TooManyFunctions")
 
 package com.supernova.launcher.data
 
@@ -8,12 +8,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.min
 
 object SceneWallpapers {
     const val AUTOMATION_BASELINE_SLOT = "__automation_baseline__"
+    const val SCENE_APPLIED_SLOT = "__scene_applied__"
     const val SCENE_TRIAL_SLOT = "__scene_trial__"
+    const val SCENE_TRIAL_APPLIED_SLOT = "__scene_trial_applied__"
     private const val MAX_SOURCE_BYTES = 64L * 1024L * 1024L
     private const val MAX_BASE64_CHARS = (MAX_SOURCE_BYTES * 4L / 3L).toInt() + 8
     private const val JPEG_QUALITY = 92
@@ -35,6 +38,14 @@ object SceneWallpapers {
     }
 
     fun capture(context: Context, id: String): String? = runCatching {
+        val bytes = captureBytes(context) ?: return@runCatching null
+        val name = safeName("$id.jpg") ?: return@runCatching null
+        File(dir(context), name).outputStream().use { it.write(bytes) }
+        name
+    }.getOrNull()
+
+    // The current wallpaper encoded the same way capture() stores shots.
+    private fun captureBytes(context: Context): ByteArray? = runCatching {
         val manager = WallpaperManager.getInstance(context)
         val drawable = manager.drawable ?: return@runCatching null
         val sourceWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: 1080
@@ -49,15 +60,27 @@ object SceneWallpapers {
         try {
             drawable.setBounds(0, 0, width, height)
             drawable.draw(Canvas(bitmap))
-            val name = safeName("$id.jpg") ?: return@runCatching null
-            File(dir(context), name).outputStream().use {
-                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)
-            }
-            name
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+            out.toByteArray()
         } finally {
             bitmap.recycle()
         }
     }.getOrNull()
+
+    fun same(context: Context, first: String?, second: String?): Boolean {
+        if (first.isNullOrBlank() || second.isNullOrBlank()) return false
+        if (first == second) return true
+        val a = file(context, first)?.takeIf { it.isFile && it.length() > 0 } ?: return false
+        val b = file(context, second)?.takeIf { it.isFile && it.length() > 0 } ?: return false
+        return runCatching { a.readBytes().contentEquals(b.readBytes()) }.getOrDefault(false)
+    }
+
+    fun matchesCurrent(context: Context, name: String?): Boolean {
+        val stored = file(context, name)?.takeIf { it.isFile && it.length() > 0 } ?: return false
+        val current = captureBytes(context) ?: return false
+        return runCatching { stored.readBytes().contentEquals(current) }.getOrDefault(false)
+    }
 
     fun apply(context: Context, name: String?): Boolean {
         val source = file(context, name)?.takeIf { it.isFile && it.length() > 0 } ?: return false

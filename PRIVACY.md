@@ -71,8 +71,8 @@ Only when you do it yourself:
   SharedPreferences: contexts, macros, condition groups, automation delay and
   widget-refresh settings, saved themes, custom transitions and motion
   settings. It deliberately excludes automation event history, performance
-  samples, the crash log, automatic backups, automatic-scene baseline/trial
-  snapshots, local launch and search usage, device-vitals/UI-only state, and
+  samples, the crash log, automatic backups, automatic-scene baseline/applied/trial
+  snapshots (including their wallpapers), local launch and search usage, device-vitals/UI-only state, and
   automation runtime state (manual override, pending timers/latches). These
   rules apply to both cloud backup and device transfer. Use the app's
   **Export backup** for a full manual move of layout and persistent automation
