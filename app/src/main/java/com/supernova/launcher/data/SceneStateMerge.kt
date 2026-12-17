@@ -24,8 +24,10 @@ object SceneStateMerge {
         restoreWallpaper: Boolean = false
     ): SceneStateSnapshot {
         if (applied == null) {
-            return baseline.copy(
-                prefs = baseline.prefs.withAppearance { copy(scenes = liveScenes) }
+            // Never fall back to overwriting the current home with the
+            // baseline; without the applied snapshot there is no safe merge.
+            return current.copy(
+                prefs = current.prefs.withAppearance { copy(scenes = liveScenes) }
             )
         }
         return baseline.copy(

@@ -16,6 +16,7 @@ class LauncherRepositoryRestoreTest {
         var repinned = 0
         var wallpaperEquality: (String?, String?) -> Boolean = { a, b -> a == b }
         var currentMatches: (String?) -> Boolean = { false }
+        var reports = 0
 
         override suspend fun currentModel(): LauncherModel = current.model
         override suspend fun currentSnapshot(prefs: LauncherPrefs): SceneStateSnapshot =
@@ -31,6 +32,9 @@ class LauncherRepositoryRestoreTest {
             wallpaperEquality(first, second)
         override fun currentWallpaperMatches(name: String?): Boolean =
             currentMatches(name)
+        override fun reportBaselineUnavailable() {
+            reports++
+        }
     }
 
     private fun app(
@@ -72,12 +76,24 @@ class LauncherRepositoryRestoreTest {
         baseline: SceneStateSnapshot,
         applied: SceneStateSnapshot?,
         currentPrefs: LauncherPrefs = port.current.prefs
+    ): LauncherRepository.ImportResult = restoreRaw(
+        port,
+        SceneStateSnapshot.encode(baseline),
+        applied?.let(SceneStateSnapshot::encode),
+        currentPrefs
+    )
+
+    private suspend fun restoreRaw(
+        port: FakePort,
+        baselineRaw: String,
+        appliedRaw: String?,
+        currentPrefs: LauncherPrefs = port.current.prefs
     ): LauncherRepository.ImportResult {
         val repository = LauncherRepository(port)
         return repository.restoreSceneBaseline(
-            SceneStateSnapshot.encode(baseline),
+            baselineRaw,
             currentPrefs,
-            applied?.let(SceneStateSnapshot::encode),
+            appliedRaw,
             isInstalled = { _, _ -> true },
             widgetBound = { _, _ -> false }
         )
@@ -174,6 +190,33 @@ class LauncherRepositoryRestoreTest {
         unchangedPort.currentMatches = { true }
         restore(unchangedPort, baseline, applied)
         assertEquals(null, unchangedPort.writes.single().first.wallpaper)
+    }
+
+    @Test
+    fun restoreBaselineWithoutAppliedSnapshotKeepsCurrentHomeAndReports() = runTest {
+        val currentModel = LauncherModel(pageCount = 1, items = listOf(app("current", cellX = 0, cellY = 0)))
+        val currentPrefs = LauncherPrefs().withDesktop { copy(gridCols = 4) }
+        val current = snapshot(currentModel, currentPrefs)
+        val baseline = snapshot(
+            LauncherModel(pageCount = 1, items = listOf(app("base", cellX = 2, cellY = 0)))
+        )
+        val port = FakePort(current)
+
+        val missing = restore(port, baseline, null, currentPrefs)
+        assertTrue(missing.baselineUnavailable)
+        assertEquals(0, missing.restored)
+        assertTrue(port.writes.isEmpty())
+        assertEquals(1, port.reports)
+        assertEquals(current, port.current)
+
+        val unreadable = restoreRaw(
+            port, SceneStateSnapshot.encode(baseline), "{not a readable snapshot", currentPrefs
+        )
+        assertTrue(unreadable.baselineUnavailable)
+        assertEquals(0, unreadable.restored)
+        assertTrue(port.writes.isEmpty())
+        assertEquals(2, port.reports)
+        assertEquals(current, port.current)
     }
 
     @Test

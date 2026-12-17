@@ -2562,6 +2562,7 @@
     <string name="automation_scene_applied">%1$s scene applied</string>
     <string name="automation_baseline_missing">Couldn\'t restore the previous home layout because its saved copy was missing. Staying on the current home.</string>
     <string name="automation_baseline_unreadable">Couldn\'t restore the previous home layout because its saved copy could not be read. Staying on the current home.</string>
+    <string name="automation_baseline_applied_missing">Couldn\'t restore the previous home layout because the scene\'s saved state was missing. Staying on the current home.</string>
     <string name="automation_undo_failed">Couldn\'t undo the automatic scene</string>
     <string name="automation_why_changed">Why did this change?</string>
     <string name="automation_why_changed_summary">Now: %1$s · last change at %2$s: %3$s</string>

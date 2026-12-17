@@ -1046,6 +1046,7 @@ class LauncherViewModel(
     }
 
     // Restore the scene trial baseline with the same wipe as Apply.
+    @Suppress("LongMethod")
     fun revertSceneTrial(onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
             val app = getApplication<Application>()
@@ -1060,17 +1061,19 @@ class LauncherViewModel(
             val applied = active.appliedJson.takeIf { it.isNotBlank() }
             com.supernova.launcher.data.TrialStore.clear(app)
             com.supernova.launcher.notification.TrialNotification.cancel(app)
+            var unavailable = false
             val ok = sceneMutex.withLock {
                 try {
                     withContext(Dispatchers.Main) { sceneApplyMotion?.cover() }
-                    repository.restoreSceneBaseline(
+                    val result = repository.restoreSceneBaseline(
                         baseline,
                         preferences.snapshot(),
                         applied,
                         ::isInstalled,
                         widgetBoundCheck()
                     )
-                    true
+                    unavailable = result.baselineUnavailable
+                    !unavailable
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     withContext(Dispatchers.Main) { sceneApplyMotion?.cancelCover() }
                     throw cancelled
@@ -1079,7 +1082,7 @@ class LauncherViewModel(
                     false
                 }
             }
-            if (ok) {
+            if (ok || unavailable) {
                 com.supernova.launcher.data.SceneWallpapers.delete(
                     app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT}.jpg"
                 )
@@ -1090,6 +1093,15 @@ class LauncherViewModel(
             withContext(Dispatchers.Main) {
                 val motion = sceneApplyMotion
                 when {
+                    unavailable -> {
+                        android.widget.Toast.makeText(
+                            getApplication(),
+                            com.supernova.launcher.R.string.automation_baseline_applied_missing,
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        motion?.cancelCover()
+                        onDone(false)
+                    }
                     motion == null -> onDone(ok)
                     !ok -> {
                         motion.cancelCover()
@@ -1252,17 +1264,19 @@ class LauncherViewModel(
         onDone: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch(Dispatchers.IO) {
+            var unavailable = false
             val ok = sceneMutex.withLock {
                 try {
                     withContext(Dispatchers.Main) { sceneApplyMotion?.cover() }
-                    repository.restoreSceneBaseline(
+                    val result = repository.restoreSceneBaseline(
                         raw,
                         preferences.snapshot(),
                         appliedRaw,
                         ::isInstalled,
                         widgetBoundCheck()
                     )
-                    true
+                    unavailable = result.baselineUnavailable
+                    !unavailable
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     withContext(Dispatchers.Main) { sceneApplyMotion?.cancelCover() }
                     throw cancelled
@@ -1274,6 +1288,15 @@ class LauncherViewModel(
             withContext(Dispatchers.Main) {
                 val motion = sceneApplyMotion
                 when {
+                    unavailable -> {
+                        android.widget.Toast.makeText(
+                            getApplication(),
+                            com.supernova.launcher.R.string.automation_baseline_applied_missing,
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        motion?.cancelCover()
+                        onDone(false)
+                    }
                     motion == null -> onDone(ok)
                     !ok -> {
                         motion.cancelCover()

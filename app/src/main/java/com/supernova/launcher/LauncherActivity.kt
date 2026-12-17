@@ -581,6 +581,8 @@ class LauncherActivity :
                     R.string.automation_baseline_missing
                 com.supernova.launcher.automation.BaselineUnavailableReason.UNREADABLE ->
                     R.string.automation_baseline_unreadable
+                com.supernova.launcher.automation.BaselineUnavailableReason.APPLIED_MISSING ->
+                    R.string.automation_baseline_applied_missing
             }
             Toast.makeText(this@LauncherActivity, message, Toast.LENGTH_LONG).show()
         }
@@ -2887,12 +2889,14 @@ class LauncherActivity :
                 ).show()
             }
             com.supernova.launcher.data.TrialStore.Kind.SCENE -> {
-                viewModel.revertSceneTrial {
-                    Toast.makeText(
-                        this,
-                        if (timedOut) R.string.trial_expired else R.string.trial_reverted,
-                        Toast.LENGTH_SHORT
-                    ).show()
+                viewModel.revertSceneTrial { ok ->
+                    if (ok) {
+                        Toast.makeText(
+                            this,
+                            if (timedOut) R.string.trial_expired else R.string.trial_reverted,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             }
             null -> {

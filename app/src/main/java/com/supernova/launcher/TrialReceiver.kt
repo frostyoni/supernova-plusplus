@@ -57,10 +57,11 @@ class TrialReceiver : BroadcastReceiver() {
             return
         }
         val graph = (app as? SupernovaApp)?.graph
+        var unavailable = false
         when (active.kind) {
             TrialStore.Kind.SCENE -> if (active.baselineJson.isNotBlank() && graph != null) {
                 val prefs = graph.preferences.snapshot()
-                runCatching {
+                val outcome = runCatching {
                     graph.repository.restoreSceneBaseline(
                         active.baselineJson,
                         prefs,
@@ -68,7 +69,9 @@ class TrialReceiver : BroadcastReceiver() {
                         { pkg, serial -> graph.catalog.isInstalled(pkg, serial) },
                         widgetBound(app)
                     )
-                }.onFailure { Diagnostics.caught("trial revert scene", it) }
+                }
+                unavailable = outcome.getOrNull()?.baselineUnavailable == true
+                outcome.onFailure { Diagnostics.caught("trial revert scene", it) }
             }
             TrialStore.Kind.CONTEXT -> if (graph != null) {
                 // The live activity restores its in-memory dock page; with no
@@ -90,9 +93,13 @@ class TrialReceiver : BroadcastReceiver() {
             app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_APPLIED_SLOT}.jpg"
         )
         TrialNotification.cancel(app)
-        val msg = if (timedOut) R.string.trial_expired else R.string.trial_reverted
+        val msg = when {
+            unavailable -> R.string.automation_baseline_applied_missing
+            timedOut -> R.string.trial_expired
+            else -> R.string.trial_reverted
+        }
         CoroutineScope(Dispatchers.Main).launch {
-            Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
+            Toast.makeText(app, msg, Toast.LENGTH_LONG).show()
         }
     }
 

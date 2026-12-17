@@ -175,7 +175,11 @@ class AutomationHubTest {
         env.events.count {
             it.type == AutomationEventType.FAILED &&
                 it.title == "baseline" &&
-                (it.detail.startsWith("No baseline") || it.detail == "Baseline snapshot was unreadable")
+                (
+                    it.detail.startsWith("No baseline") ||
+                        it.detail == "Baseline snapshot was unreadable" ||
+                        it.detail == "Applied scene snapshot was missing; kept current home"
+                    )
         }
 
     @Test
@@ -240,6 +244,70 @@ class AutomationHubTest {
         advanceUntilIdle()
         assertEquals(1, env.baselineSaves)
         assertEquals(listOf("car"), host.appliedScenes)
+    }
+
+    @Test
+    @Suppress("LongMethod")
+    fun missingAppliedSnapshotWhileSceneAppliedKeepsLayoutAndTellsOnce() = runHubTest {
+        val env = FakeEnv()
+        env.state = AutomationState(effectiveSceneKey = "car", appliedSceneKey = "car")
+        env.baseline = SceneStateSnapshot.encode(env.snapshot)
+        env.appliedSnapshot = null
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene()))
+        hub.attachHost(host)
+
+        val before = env.snapshot
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+        assertEquals(BASELINE_KEY, hub.automationState().effectiveSceneKey)
+        assertEquals(BASELINE_KEY, env.state.appliedSceneKey)
+        assertTrue("layout must stay untouched", host.appliedBaselines.isEmpty())
+        assertEquals(before, env.snapshot)
+        assertNull(env.baseline)
+        assertNull(env.appliedSnapshot)
+        assertEquals(listOf(BaselineUnavailableReason.APPLIED_MISSING), host.baselineUnavailable)
+        assertEquals(1, failedBaselineEvents(env))
+
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(1, host.baselineUnavailable.size)
+        assertEquals(1, failedBaselineEvents(env))
+
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(1, env.baselineSaves)
+        assertTrue(env.baseline != null)
+        assertEquals(listOf("car"), host.appliedScenes)
+        assertEquals("car", hub.automationState().appliedSceneKey)
+    }
+
+    @Test
+    fun unreadableAppliedSnapshotKeepsLayoutAndTellsOnce() = runHubTest {
+        val env = FakeEnv()
+        env.state = AutomationState(effectiveSceneKey = "car", appliedSceneKey = "car")
+        env.baseline = SceneStateSnapshot.encode(env.snapshot)
+        env.appliedSnapshot = "{not a readable snapshot"
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene()))
+        hub.attachHost(host)
+
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+        assertTrue("layout must stay untouched", host.appliedBaselines.isEmpty())
+        assertNull(env.baseline)
+        assertNull(env.appliedSnapshot)
+        assertEquals(listOf(BaselineUnavailableReason.APPLIED_MISSING), host.baselineUnavailable)
+        assertEquals(1, failedBaselineEvents(env))
+
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(1, host.baselineUnavailable.size)
+        assertEquals(1, failedBaselineEvents(env))
     }
 
     private fun appItem(id: String, label: String, col: Int = 0, row: Int = 0) = LauncherItem(

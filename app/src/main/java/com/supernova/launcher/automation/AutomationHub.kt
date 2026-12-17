@@ -21,7 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class BaselineUnavailableReason { MISSING, UNREADABLE }
+enum class BaselineUnavailableReason { MISSING, UNREADABLE, APPLIED_MISSING }
 
 // The app's single automation decision maker. Fragments/hosts feed it facts
 // and register for context changes; it owns runtime state, history and the
@@ -350,7 +350,15 @@ class AutomationHub internal constructor(
                 resetToBaselineWithoutSnapshot(BaselineUnavailableReason.UNREADABLE)
                 return
             }
-            activeHost.applyAutomationBaseline(snapshot, env.appliedSceneSnapshot()) { ok ->
+            val appliedSnapshot = env.appliedSceneSnapshot()
+            if (appliedSnapshot == null || SceneStateSnapshot.decode(appliedSnapshot) == null) {
+                applying = false
+                baselineSession.restoreSucceeded()
+                if (state.appliedSceneKey == BASELINE_KEY) return
+                resetToBaselineWithoutSnapshot(BaselineUnavailableReason.APPLIED_MISSING)
+                return
+            }
+            activeHost.applyAutomationBaseline(snapshot, appliedSnapshot) { ok ->
                 if (ok) baselineSession.restoreSucceeded()
                 finishApply(target, ok)
             }
@@ -449,6 +457,7 @@ class AutomationHub internal constructor(
         val detail = when (reason) {
             BaselineUnavailableReason.MISSING -> "No baseline snapshot to restore"
             BaselineUnavailableReason.UNREADABLE -> "Baseline snapshot was unreadable"
+            BaselineUnavailableReason.APPLIED_MISSING -> "Applied scene snapshot was missing; kept current home"
         }
         logEvent(AutomationEventType.FAILED, AutomationEventSource.SCENE, "baseline", detail)
         host?.onAutomationBaselineUnavailable(reason)
@@ -583,16 +592,19 @@ class AutomationHub internal constructor(
             return
         }
         val snapshot = baselineSession.snapshotToRestore()
-        if (snapshot == null || SceneStateSnapshot.decode(snapshot) == null) {
+        val appliedSnapshot = env.appliedSceneSnapshot()
+        if (snapshot == null || SceneStateSnapshot.decode(snapshot) == null ||
+            appliedSnapshot == null || SceneStateSnapshot.decode(appliedSnapshot) == null
+        ) {
             logEvent(
                 AutomationEventType.FAILED, AutomationEventSource.SCENE,
-                undoneName, "No baseline snapshot to undo"
+                undoneName, "No complete baseline snapshot to undo"
             )
             onDone(false)
             return
         }
         applying = true
-        activeHost.applyAutomationBaseline(snapshot, env.appliedSceneSnapshot()) { ok ->
+        activeHost.applyAutomationBaseline(snapshot, appliedSnapshot) { ok ->
             applying = false
             if (!ok) {
                 logEvent(

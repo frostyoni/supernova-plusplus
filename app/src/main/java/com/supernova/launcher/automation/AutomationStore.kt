@@ -165,8 +165,18 @@ object AutomationStore {
         return runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    fun saveAppliedSceneSnapshot(context: Context, raw: String): Boolean =
-        writeAtomic(File(context.applicationContext.filesDir, APPLIED_FILE), raw)
+    fun saveAppliedSceneSnapshot(context: Context, raw: String): Boolean {
+        val app = context.applicationContext
+        val file = File(app.filesDir, APPLIED_FILE)
+        val saved = writeAtomic(file, raw)
+        if (!saved) {
+            // Never leave a stale applied snapshot behind for a later restore.
+            runCatching { file.delete() }
+            runCatching { File(app.filesDir, "$APPLIED_FILE.part").delete() }
+            SceneWallpapers.delete(app, "${SceneWallpapers.SCENE_APPLIED_SLOT}.jpg")
+        }
+        return saved
+    }
 
     fun clearAppliedSceneSnapshot(context: Context) {
         val app = context.applicationContext

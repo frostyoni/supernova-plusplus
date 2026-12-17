@@ -1550,6 +1550,15 @@ class LauncherRepository private constructor(
                 com.supernova.launcher.R.string.import_not_a_backup
             )
         val applied = appliedSnapshotRaw?.let(SceneStateSnapshot::decode)
+        if (applied == null) {
+            sceneBaselinePort.reportBaselineUnavailable()
+            return ImportResult(
+                restored = 0,
+                droppedMissingApps = 0,
+                widgetsNeedingRebind = 0,
+                baselineUnavailable = true
+            )
+        }
         return restoreSceneBaselineSnapshot(
             snapshot, currentPrefs, applied, isInstalled, widgetBound
         )
@@ -1607,7 +1616,7 @@ class LauncherRepository private constructor(
     private suspend fun restoreSceneBaselineSnapshot(
         snapshot: SceneStateSnapshot,
         currentPrefs: LauncherPrefs,
-        appliedSnapshot: SceneStateSnapshot?,
+        appliedSnapshot: SceneStateSnapshot,
         isInstalled: (packageName: String, userSerial: Long) -> Boolean,
         widgetBound: (appWidgetId: Int, provider: String?) -> Boolean
     ): ImportResult {
@@ -1616,26 +1625,21 @@ class LauncherRepository private constructor(
             model = validated.model,
             prefs = snapshot.prefsWithScenes(currentPrefs.scenes)
         )
-        val applied = appliedSnapshot?.copy(model = ModelMigrations.migrate(appliedSnapshot.model))
+        val applied = appliedSnapshot.copy(model = ModelMigrations.migrate(appliedSnapshot.model))
         val current = sceneBaselinePort.currentSnapshot(currentPrefs)
-        val restoreWallpaper = applied != null &&
-            baseline.wallpaper != null &&
+        val restoreWallpaper = baseline.wallpaper != null &&
             applied.wallpaper != null &&
             !sceneBaselinePort.wallpapersEqual(baseline.wallpaper, applied.wallpaper) &&
             sceneBaselinePort.currentWallpaperMatches(applied.wallpaper)
-        val merged = if (applied != null) {
-            val rawMerged = SceneStateMerge.merge(
-                baseline, applied, current, currentPrefs.scenes, restoreWallpaper
+        val rawMerged = SceneStateMerge.merge(
+            baseline, applied, current, currentPrefs.scenes, restoreWallpaper
+        )
+        val merged = rawMerged.copy(
+            model = SceneLayoutResolve.resolve(
+                rawMerged.model, baseline.model, applied.model, current.model,
+                currentPrefs.gridCols, currentPrefs.gridRows
             )
-            rawMerged.copy(
-                model = SceneLayoutResolve.resolve(
-                    rawMerged.model, baseline.model, applied.model, current.model,
-                    currentPrefs.gridCols, currentPrefs.gridRows
-                )
-            )
-        } else {
-            SceneStateMerge.merge(baseline, null, current, currentPrefs.scenes)
-        }
+        )
         val restoredPrefs = if (widgetBound(merged.prefs.searchBarWidgetId, merged.prefs.searchBarWidgetProvider)) {
             merged.prefs
         } else {
@@ -1657,7 +1661,9 @@ class LauncherRepository private constructor(
         val droppedMissingApps: Int,
         val widgetsNeedingRebind: Int,
         // Another launcher's items Supernova has no place for.
-        val leftOut: Int = 0
+        val leftOut: Int = 0,
+        // Baseline restore had no applied-scene snapshot and kept the current home.
+        val baselineUnavailable: Boolean = false
     ) {
         // What an import tells the user: "Restored 12 items, skipped 1
         // missing app".

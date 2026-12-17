@@ -19,6 +19,7 @@ internal interface SceneBaselinePort {
     fun repin(items: List<LauncherItem>)
     fun wallpapersEqual(first: String?, second: String?): Boolean
     fun currentWallpaperMatches(name: String?): Boolean
+    fun reportBaselineUnavailable()
 }
 
 internal class AndroidSceneBaselinePort(
@@ -91,6 +92,13 @@ internal class AndroidSceneBaselinePort(
 
     override fun currentWallpaperMatches(name: String?): Boolean =
         SceneWallpapers.matchesCurrent(context, name)
+
+    override fun reportBaselineUnavailable() {
+        com.supernova.launcher.Diagnostics.note(
+            "restore automation baseline",
+            "Applied scene snapshot missing or unreadable; kept current home"
+        )
+    }
 
     @Suppress("ReturnCount")
     private fun withFont(base64: String?, prefs: LauncherPrefs): LauncherPrefs {
