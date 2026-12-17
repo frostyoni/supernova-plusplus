@@ -32,6 +32,7 @@ object AutomationStore {
     private const val KEY_HYSTERESIS = "hysteresis_v1"
     private const val KEY_STATE = "state_v1"
     private const val BASELINE_FILE = "automation_scene_baseline.json"
+    private const val APPLIED_FILE = "automation_scene_applied.json"
     private const val LEGACY_BASELINE_FILE = "automation_baseline.json"
 
     @Serializable
@@ -149,25 +150,48 @@ object AutomationStore {
     }
 
     fun saveBaselineSnapshot(context: Context, raw: String): Boolean {
-        val file = File(context.applicationContext.filesDir, BASELINE_FILE)
-        return runCatching {
-            val partial = File(file.parentFile, "$BASELINE_FILE.part")
-            partial.writeText(raw)
-            runCatching {
-                Files.move(
-                    partial.toPath(), file.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING
-                )
-            }.recoverCatching {
-                Files.move(partial.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }.getOrThrow()
-        }.isSuccess
+        val app = context.applicationContext
+        // A new baseline invalidates any earlier applied-scene state.
+        clearAppliedSceneSnapshot(app)
+        return writeAtomic(File(app.filesDir, BASELINE_FILE), raw)
     }
+
+    // State the active automatic scene (or Test preview) actually put on
+    // screen. Used as the middle point of the three-way restore merge so
+    // edits made during the scene survive. Local only like the baseline.
+    fun appliedSceneSnapshot(context: Context): String? {
+        val file = File(context.applicationContext.filesDir, APPLIED_FILE)
+        if (!file.isFile) return null
+        return runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    fun saveAppliedSceneSnapshot(context: Context, raw: String): Boolean =
+        writeAtomic(File(context.applicationContext.filesDir, APPLIED_FILE), raw)
+
+    fun clearAppliedSceneSnapshot(context: Context) {
+        val app = context.applicationContext
+        runCatching { File(app.filesDir, APPLIED_FILE).delete() }
+        runCatching { File(app.filesDir, "$APPLIED_FILE.part").delete() }
+    }
+
+    private fun writeAtomic(file: File, raw: String): Boolean = runCatching {
+        val partial = File(file.parentFile, "${file.name}.part")
+        partial.writeText(raw)
+        runCatching {
+            Files.move(
+                partial.toPath(), file.toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING
+            )
+        }.recoverCatching {
+            Files.move(partial.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }.getOrThrow()
+    }.isSuccess
 
     fun clearBaselineSnapshot(context: Context) {
         val app = context.applicationContext
         runCatching { File(app.filesDir, BASELINE_FILE).delete() }
         runCatching { File(app.filesDir, "$BASELINE_FILE.part").delete() }
+        clearAppliedSceneSnapshot(app)
         runCatching { File(app.filesDir, LEGACY_BASELINE_FILE).delete() }
         SceneWallpapers.delete(app, "${SceneWallpapers.AUTOMATION_BASELINE_SLOT}.jpg")
     }

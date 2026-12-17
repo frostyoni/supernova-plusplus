@@ -10,10 +10,13 @@ import com.supernova.launcher.data.ContextCondition
 import com.supernova.launcher.data.ContextFacts
 import com.supernova.launcher.data.ContextRule
 import com.supernova.launcher.data.ContextTrigger
+import com.supernova.launcher.data.ItemType
+import com.supernova.launcher.data.LauncherItem
 import com.supernova.launcher.data.LauncherModel
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.OutputKind
 import com.supernova.launcher.data.Scene
+import com.supernova.launcher.data.SceneStateMerge
 import com.supernova.launcher.data.SceneStateSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestScope
@@ -38,6 +41,8 @@ class AutomationHubTest {
         var contexts: List<ContextRule> = emptyList()
         var baseline: String? = null
         var baselineSaves = 0
+        var appliedSnapshot: String? = null
+        var appliedSaves = 0
         val events = mutableListOf<AutomationEvent>()
         var snapshot = SceneStateSnapshot(model = LauncherModel(), prefs = LauncherPrefs())
         val snapshotSlots = mutableListOf<String?>()
@@ -60,6 +65,13 @@ class AutomationHubTest {
         }
         override fun clearBaselineSnapshot() {
             baseline = null
+            appliedSnapshot = null
+        }
+        override fun appliedSceneSnapshot(): String? = appliedSnapshot
+        override fun saveAppliedSceneSnapshot(raw: String): Boolean {
+            appliedSaves++
+            appliedSnapshot = raw
+            return true
         }
         override fun isContextsEnabled(): Boolean = contextsEnabled
         override fun contextRules(): List<ContextRule> = contexts
@@ -90,19 +102,29 @@ class AutomationHubTest {
     private class FakeHost(var scenes: List<Scene> = emptyList()) : AutomationHost {
         val appliedScenes = mutableListOf<String>()
         val appliedBaselines = mutableListOf<String>()
+        val appliedSnapshots = mutableListOf<String?>()
         val baselineUnavailable = mutableListOf<BaselineUnavailableReason>()
         var rulesChanged = 0
         var onRulesChanged: () -> Unit = {}
+        var onApplyScene: ((String) -> Unit)? = null
+        var onApplyBaseline: ((String, String?) -> Unit)? = null
         var uiReady = true
 
         override fun isUiReady(): Boolean = uiReady
         override fun currentScenes(): List<Scene> = scenes
         override fun applyAutomationScene(sceneId: String, onDone: (Boolean) -> Unit) {
             appliedScenes += sceneId
+            onApplyScene?.invoke(sceneId)
             onDone(true)
         }
-        override fun applyAutomationBaseline(snapshotJson: String, onDone: (Boolean) -> Unit) {
+        override fun applyAutomationBaseline(
+            snapshotJson: String,
+            appliedSnapshotJson: String?,
+            onDone: (Boolean) -> Unit
+        ) {
             appliedBaselines += snapshotJson
+            appliedSnapshots += appliedSnapshotJson
+            onApplyBaseline?.invoke(snapshotJson, appliedSnapshotJson)
             onDone(true)
         }
         override fun onAutomationContextRule(rule: ContextRule?) = Unit
@@ -218,6 +240,75 @@ class AutomationHubTest {
         advanceUntilIdle()
         assertEquals(1, env.baselineSaves)
         assertEquals(listOf("car"), host.appliedScenes)
+    }
+
+    private fun appItem(id: String, label: String, col: Int = 0, row: Int = 0) = LauncherItem(
+        id = id,
+        itemType = ItemType.APP,
+        page = 0,
+        cellX = col,
+        cellY = row,
+        label = label,
+        packageName = "com.example.$id",
+        className = "com.example.$id.Main"
+    )
+
+    @Test
+    fun baselineRestoreRestoresSceneChangesButKeepsUserEditsMadeDuringScene() = runHubTest {
+        val env = FakeEnv()
+        val baseModel = LauncherModel(pageCount = 1, items = listOf(appItem("a", "A", 0, 0), appItem("b", "B", 1, 0)))
+        val basePrefs = LauncherPrefs().withDesktop { copy(gridCols = 5) }
+        env.snapshot = SceneStateSnapshot(model = baseModel, prefs = basePrefs)
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene()))
+        val sceneModel = LauncherModel(
+            pageCount = 1,
+            items = listOf(
+                appItem("a", "A", 0, 1),
+                appItem("sceneOnly", "Scene", 2, 0)
+            )
+        )
+        val scenePrefs = basePrefs.withDesktop { copy(gridCols = 4) }
+        host.onApplyScene = {
+            env.snapshot = SceneStateSnapshot(model = sceneModel, prefs = scenePrefs)
+        }
+        host.onApplyBaseline = { baselineRaw, appliedRaw ->
+            val baseline = SceneStateSnapshot.decode(baselineRaw)!!
+            val applied = appliedRaw?.let(SceneStateSnapshot::decode)
+            env.snapshot = SceneStateMerge.merge(baseline, applied, env.snapshot, env.snapshot.prefs.scenes)
+        }
+        hub.attachHost(host)
+
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals("car", hub.automationState().appliedSceneKey)
+        assertTrue(env.appliedSnapshot != null)
+
+        // User edits while the scene is active: hides an app and adds a home item.
+        env.snapshot = env.snapshot.copy(
+            prefs = env.snapshot.prefs.withDrawer { copy(hiddenApps = setOf("com.example.hidden")) },
+            model = env.snapshot.model.copy(
+                items = env.snapshot.model.items + appItem("userAdded", "Mine", 3, 1)
+            )
+        )
+
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+        assertEquals(1, host.appliedSnapshots.size)
+        assertTrue(host.appliedSnapshots.single() != null)
+        val restored = env.snapshot
+        assertTrue(restored.prefs.hiddenApps.contains("com.example.hidden"))
+        assertEquals(5, restored.prefs.gridCols)
+        val items = restored.model.items.associateBy { it.id }
+        assertTrue(items.containsKey("a"))
+        assertEquals(0, items.getValue("a").cellY)
+        assertTrue(items.containsKey("b"))
+        assertTrue(items.containsKey("userAdded"))
+        assertFalse(items.containsKey("sceneOnly"))
+        assertNull(env.baseline)
+        assertNull(env.appliedSnapshot)
     }
 
     @Test

@@ -585,8 +585,12 @@ class LauncherActivity :
             Toast.makeText(this@LauncherActivity, message, Toast.LENGTH_LONG).show()
         }
 
-        override fun applyAutomationBaseline(snapshotJson: String, onDone: (Boolean) -> Unit) {
-            viewModel.applyBaselineSnapshot(snapshotJson, onDone)
+        override fun applyAutomationBaseline(
+            snapshotJson: String,
+            appliedSnapshotJson: String?,
+            onDone: (Boolean) -> Unit
+        ) {
+            viewModel.applyBaselineSnapshot(snapshotJson, appliedSnapshotJson, onDone)
         }
 
         override fun onAutomationContextRule(rule: com.supernova.launcher.data.ContextRule?) {

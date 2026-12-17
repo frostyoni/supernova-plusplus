@@ -31,6 +31,8 @@ internal interface AutomationHubEnv {
     fun baselineSnapshot(): String?
     fun saveBaselineSnapshot(raw: String): Boolean
     fun clearBaselineSnapshot()
+    fun appliedSceneSnapshot(): String?
+    fun saveAppliedSceneSnapshot(raw: String): Boolean
     fun isContextsEnabled(): Boolean
     fun contextRules(): List<ContextRule>
     fun appendEvent(event: AutomationEvent)
@@ -53,6 +55,9 @@ internal class AndroidAutomationHubEnv(private val app: SupernovaApp) : Automati
     override fun baselineSnapshot(): String? = AutomationStore.baselineSnapshot(app)
     override fun saveBaselineSnapshot(raw: String): Boolean = AutomationStore.saveBaselineSnapshot(app, raw)
     override fun clearBaselineSnapshot() = AutomationStore.clearBaselineSnapshot(app)
+    override fun appliedSceneSnapshot(): String? = AutomationStore.appliedSceneSnapshot(app)
+    override fun saveAppliedSceneSnapshot(raw: String): Boolean =
+        AutomationStore.saveAppliedSceneSnapshot(app, raw)
     override fun isContextsEnabled(): Boolean = ContextualDockStore.isEnabled(app)
     override fun contextRules(): List<ContextRule> = ContextualDockStore.rules(app)
     override fun appendEvent(event: AutomationEvent) = AutomationHistory.append(app, event)

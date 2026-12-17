@@ -33,7 +33,11 @@ interface AutomationHost {
     fun isUiReady(): Boolean
     fun currentScenes(): List<Scene>
     fun applyAutomationScene(sceneId: String, onDone: (Boolean) -> Unit)
-    fun applyAutomationBaseline(snapshotJson: String, onDone: (Boolean) -> Unit)
+    fun applyAutomationBaseline(
+        snapshotJson: String,
+        appliedSnapshotJson: String?,
+        onDone: (Boolean) -> Unit
+    )
     fun onAutomationContextRule(rule: ContextRule?)
     fun onAutomationChanged()
     fun onAutomationEffectiveChanged(sceneKey: String)
@@ -346,7 +350,7 @@ class AutomationHub internal constructor(
                 resetToBaselineWithoutSnapshot(BaselineUnavailableReason.UNREADABLE)
                 return
             }
-            activeHost.applyAutomationBaseline(snapshot) { ok ->
+            activeHost.applyAutomationBaseline(snapshot, env.appliedSceneSnapshot()) { ok ->
                 if (ok) baselineSession.restoreSucceeded()
                 finishApply(target, ok)
             }
@@ -410,6 +414,21 @@ class AutomationHub internal constructor(
     }
 
     private fun finishApply(target: String, ok: Boolean) {
+        if (ok && target != BASELINE_KEY) {
+            // Capture what the scene actually put on screen while its baseline
+            // is still stored. Restoring the baseline later uses this as the
+            // middle point of the merge, so edits made during the scene stay.
+            scope.launch {
+                val appliedRaw = runCatching { env.captureSnapshot(null) }.getOrNull()
+                if (!appliedRaw.isNullOrBlank()) env.saveAppliedSceneSnapshot(appliedRaw)
+                completeApply(target, true)
+            }
+            return
+        }
+        completeApply(target, ok)
+    }
+
+    private fun completeApply(target: String, ok: Boolean) {
         applying = false
         val previousApplied = state.appliedSceneKey
         if (ok) {
@@ -529,7 +548,7 @@ class AutomationHub internal constructor(
             return
         }
         applying = true
-        activeHost.applyAutomationBaseline(snapshot) { ok ->
+        activeHost.applyAutomationBaseline(snapshot, env.appliedSceneSnapshot()) { ok ->
             applying = false
             if (!ok) {
                 logEvent(

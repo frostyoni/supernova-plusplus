@@ -1051,6 +1051,7 @@ class LauncherViewModel(
                 return@launch
             }
             val baseline = active.baselineJson
+            val applied = active.appliedJson.takeIf { it.isNotBlank() }
             com.supernova.launcher.data.TrialStore.clear(app)
             com.supernova.launcher.notification.TrialNotification.cancel(app)
             val ok = sceneMutex.withLock {
@@ -1059,6 +1060,7 @@ class LauncherViewModel(
                     repository.restoreSceneBaseline(
                         baseline,
                         preferences.snapshot(),
+                        applied,
                         ::isInstalled,
                         widgetBoundCheck()
                     )
@@ -1174,6 +1176,22 @@ class LauncherViewModel(
                             preferences.setAll(theme.toPrefWrites())
                         }
                     }
+                    if (source == com.supernova.launcher.automation.SceneApplySource.TRIAL) {
+                        val appliedSnapshot = runCatching {
+                            repository.exportSceneSnapshot(preferences.snapshot(), null)
+                        }.getOrNull()
+                        if (!appliedSnapshot.isNullOrBlank()) {
+                            val trial = com.supernova.launcher.data.TrialStore.read(getApplication())
+                            if (trial != null &&
+                                trial.kind == com.supernova.launcher.data.TrialStore.Kind.SCENE &&
+                                trial.targetId == sceneId
+                            ) {
+                                com.supernova.launcher.data.TrialStore.write(
+                                    getApplication(), trial.copy(appliedJson = appliedSnapshot)
+                                )
+                            }
+                        }
+                    }
                     true
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     withContext(Dispatchers.Main) { sceneApplyMotion?.cancelCover() }
@@ -1216,7 +1234,11 @@ class LauncherViewModel(
 
     // Restore the implicit pre-automation layout snapshot. Used when the
     // automatic scene ends and there is no manual scene baseline.
-    fun applyBaselineSnapshot(raw: String, onDone: (Boolean) -> Unit = {}) {
+    fun applyBaselineSnapshot(
+        raw: String,
+        appliedRaw: String? = null,
+        onDone: (Boolean) -> Unit = {}
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val ok = sceneMutex.withLock {
                 try {
@@ -1224,6 +1246,7 @@ class LauncherViewModel(
                     repository.restoreSceneBaseline(
                         raw,
                         preferences.snapshot(),
+                        appliedRaw,
                         ::isInstalled,
                         widgetBoundCheck()
                     )

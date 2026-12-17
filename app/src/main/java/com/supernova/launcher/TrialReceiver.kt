@@ -55,12 +55,12 @@ class TrialReceiver : BroadcastReceiver() {
             TrialStore.Kind.SCENE -> if (active.baselineJson.isNotBlank() && graph != null) {
                 val prefs = graph.preferences.snapshot()
                 runCatching {
-                    graph.repository.importBackup(
+                    graph.repository.restoreSceneBaseline(
                         active.baselineJson,
                         prefs,
+                        active.appliedJson.takeIf { it.isNotBlank() },
                         { pkg, serial -> graph.catalog.isInstalled(pkg, serial) },
-                        widgetBound(app),
-                        snapshotFirst = false
+                        widgetBound(app)
                     )
                 }.onFailure { Diagnostics.caught("trial revert scene", it) }
             }

@@ -72,6 +72,7 @@ class BackupRulesTest {
         "auto_backups",
         "automation_baseline.json",
         "automation_scene_baseline.json",
+        "automation_scene_applied.json",
         "trial_active.json",
         "datastore/supernova_usage.preferences_pb"
     ).map { "file:$it" }

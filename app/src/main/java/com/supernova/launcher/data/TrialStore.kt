@@ -16,8 +16,10 @@ object TrialStore {
         val kind: Kind,
         val label: String,
         val targetId: String,
-        // Full backup JSON for SCENE trials; unused for CONTEXT.
+        // Scoped baseline snapshot for SCENE trials; unused for CONTEXT.
         val baselineJson: String = "",
+        // What the previewed scene put on screen, for the three-way restore.
+        val appliedJson: String = "",
         // Dock page before a CONTEXT preview forced a turn.
         val baselineDockPage: Int = 0,
         val startedAt: Long,
