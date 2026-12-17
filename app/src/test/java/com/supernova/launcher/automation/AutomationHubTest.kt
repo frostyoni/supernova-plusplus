@@ -254,6 +254,80 @@ class AutomationHubTest {
     )
 
     @Test
+    @Suppress("LongMethod")
+    fun switchingFromSceneAToSceneBCarriesUserEditsIntoBaseline() = runHubTest {
+        val env = FakeEnv()
+        val baseModel = LauncherModel(pageCount = 1, items = listOf(appItem("base", "Base", 0, 0)))
+        val basePrefs = LauncherPrefs().withDesktop { copy(gridCols = 5) }
+        env.snapshot = SceneStateSnapshot(model = baseModel, prefs = basePrefs)
+        val hub = AutomationHub(env, this)
+        val carCondition = ContextCondition(ContextTrigger.BLUETOOTH_AUDIO)
+        val workCondition = ContextCondition(ContextTrigger.CHARGING_ANY)
+        val car = Scene(
+            id = "car", name = "Car", priority = 10,
+            conditions = listOf(carCondition), activationTree = ConditionTrees.leaf(carCondition)
+        )
+        val work = Scene(
+            id = "work", name = "Work", priority = 20,
+            conditions = listOf(workCondition), activationTree = ConditionTrees.leaf(workCondition)
+        )
+        val host = FakeHost(scenes = listOf(car, work))
+        host.onApplyScene = { sceneId ->
+            when (sceneId) {
+                "car" -> env.snapshot = env.snapshot.copy(
+                    model = LauncherModel(pageCount = 1, items = listOf(appItem("carItem", "Car", 0, 0))),
+                    prefs = env.snapshot.prefs.withDesktop { copy(gridCols = 4) }
+                )
+                // Settings-only scene: leaves the current layout/hidden apps alone.
+                "work" -> env.snapshot = env.snapshot.copy(
+                    prefs = env.snapshot.prefs.withDesktop { copy(labelSize = 15) }
+                )
+            }
+        }
+        host.onApplyBaseline = { baselineRaw, appliedRaw ->
+            val baseline = SceneStateSnapshot.decode(baselineRaw)!!
+            val applied = appliedRaw?.let(SceneStateSnapshot::decode)
+            env.snapshot = SceneStateMerge.merge(baseline, applied, env.snapshot, env.snapshot.prefs.scenes)
+        }
+        hub.attachHost(host)
+        hub.setScenes(host.scenes)
+
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals("car", hub.automationState().appliedSceneKey)
+
+        // User edits while scene A is active.
+        env.snapshot = env.snapshot.copy(
+            prefs = env.snapshot.prefs.withDrawer { copy(hiddenApps = setOf("com.example.hidden")) }
+        )
+
+        // Settings-only scene B takes over.
+        hub.onFacts(
+            ContextFacts(
+                outputs = listOf(AudioOutput(OutputKind.BLUETOOTH, "AA:BB", "Car")),
+                charging = com.supernova.launcher.data.ChargingCondition.CHARGING,
+                mediaKnown = true,
+                minute = 12 * 60,
+                day = 1
+            ),
+            "audio"
+        )
+        advanceUntilIdle()
+        assertEquals("work", hub.automationState().appliedSceneKey)
+        val carried = SceneStateSnapshot.decode(env.baseline!!)!!
+        assertTrue(carried.prefs.hiddenApps.contains("com.example.hidden"))
+
+        // Ending B keeps the user's hidden app while reverting scene changes.
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+        assertTrue(env.snapshot.prefs.hiddenApps.contains("com.example.hidden"))
+        assertEquals(5, env.snapshot.prefs.gridCols)
+        assertEquals(12, env.snapshot.prefs.labelSize)
+        assertEquals(listOf("base"), env.snapshot.model.items.map { it.id })
+    }
+
+    @Test
     fun baselineRestoreRestoresSceneChangesButKeepsUserEditsMadeDuringScene() = runHubTest {
         val env = FakeEnv()
         val baseModel = LauncherModel(pageCount = 1, items = listOf(appItem("a", "A", 0, 0), appItem("b", "B", 1, 0)))

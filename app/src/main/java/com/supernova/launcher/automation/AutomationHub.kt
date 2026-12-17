@@ -356,6 +356,28 @@ class AutomationHub internal constructor(
             }
             return
         }
+        if (target != BASELINE_KEY && state.appliedSceneKey != BASELINE_KEY &&
+            state.manualBaselineSceneId == null
+        ) {
+            // Scene -> scene: carry the edits made while the previous scene
+            // was active into the baseline first, so the next scene's applied
+            // snapshot does not record those user edits as its own changes.
+            scope.launch {
+                carryUserEditsIntoBaseline()
+                val currentHost = host
+                if (currentHost !== activeHost || !activeHost.isUiReady() ||
+                    state.effectiveSceneKey != target || state.appliedSceneKey == target ||
+                    state.appliedSceneKey == BASELINE_KEY || state.manualOverride ||
+                    state.manualBaselineSceneId != null
+                ) {
+                    applying = false
+                    if (currentHost === activeHost && activeHost.isUiReady()) applyEffective()
+                    return@launch
+                }
+                activeHost.applyAutomationScene(target) { ok -> finishApply(target, ok) }
+            }
+            return
+        }
         if (baselineSession.needsFreshBaseline(
                 state.appliedSceneKey, target, state.manualBaselineSceneId
             )
@@ -393,6 +415,22 @@ class AutomationHub internal constructor(
             return
         }
         activeHost.applyAutomationScene(target) { ok -> finishApply(target, ok) }
+    }
+
+    // Carry edits made during the active scene into the stored baseline
+    // before another scene takes over. The baseline keeps its own scene
+    // changes reverted, while changes made since the scene was applied win.
+    private suspend fun carryUserEditsIntoBaseline() {
+        val baselineRaw = env.baselineSnapshot() ?: return
+        val appliedRaw = env.appliedSceneSnapshot() ?: return
+        val currentRaw = runCatching { env.captureSnapshot(null) }.getOrNull() ?: return
+        val baseline = SceneStateSnapshot.decode(baselineRaw) ?: return
+        val applied = SceneStateSnapshot.decode(appliedRaw) ?: return
+        val current = SceneStateSnapshot.decode(currentRaw) ?: return
+        val carried = com.supernova.launcher.data.SceneStateMerge.merge(
+            baseline, applied, current, current.prefs.scenes
+        )
+        env.saveBaselineSnapshot(SceneStateSnapshot.encode(carried))
     }
 
     // The upgrade removed the old baseline, or the snapshot can no longer be
