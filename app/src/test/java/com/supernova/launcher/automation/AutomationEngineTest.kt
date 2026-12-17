@@ -728,6 +728,54 @@ class AutomationEngineTest {
     }
 
     @Test
+    fun calendarKeywordAndAllDayDayRulesWakeAtNextMidnight() {
+        val noon = 12 * 60
+        val midnightMs = 12 * 60 * 60_000L
+        val keywordRule = rule(
+            "keyword",
+            priority = 10,
+            activation = listOf(ContextCondition(ContextTrigger.CALENDAR_KEYWORD, keyword = "Gym"))
+        )
+        val keywordEval = evaluate(
+            listOf(keywordRule),
+            facts(nowMs = 1_000, minute = noon, day = 3, keywords = emptySet())
+        )
+        assertEquals(1_000L + midnightMs, keywordEval.decision.nextEvaluationMs)
+
+        val weekendContext = ContextRule(
+            id = "weekend", page = 1, trigger = ContextTrigger.TIME_WINDOW,
+            days = setOf(6, 7), fromMinute = 0, toMinute = 0
+        )
+        val contextEval = AutomationEngine.evaluateContexts(
+            listOf(weekendContext),
+            facts(nowMs = 2_000, minute = noon, day = 3)
+        )
+        assertEquals(2_000L + midnightMs, contextEval.decision.nextEvaluationMs)
+
+        // Every-day all-day windows never change, so they need no midnight wake.
+        val allDay = ContextRule(
+            id = "always", page = 1, trigger = ContextTrigger.TIME_WINDOW,
+            days = emptySet(), fromMinute = 0, toMinute = 0
+        )
+        val alwaysEval = AutomationEngine.evaluateContexts(
+            listOf(allDay),
+            facts(nowMs = 2_000, minute = noon, day = 3)
+        )
+        assertNull(alwaysEval.decision.nextEvaluationMs)
+    }
+
+    @Test
+    fun unchangedFactsProduceEqualStateSoNoPersistIsNeeded() {
+        val rules = listOf(rule("car", priority = 10, activation = listOf(bt())))
+        val facts = facts(nowMs = 2_000, outputs = listOf(buds))
+        val first = AutomationEngine.evaluateScenes(rules, facts)
+        val second = AutomationEngine.evaluateScenes(rules, facts, previous = first.state)
+        // The runtime state is unchanged, so AutomationHub can skip the
+        // SharedPreferences write; only the one-shot decision.changed differs.
+        assertEquals(first.state, second.state)
+    }
+
+    @Test
     fun hysteresisStateSurvivesInterleavedSceneAndContextEvaluations() {
         val wired = AudioOutput(OutputKind.WIRED, "", "Wired")
         val defaults = HysteresisDefaults(bluetooth = HysteresisDelays(entryMs = 5_000))

@@ -1,0 +1,7 @@
+Fixes.
+
+- Scenes take fresh scoped baselines; restore layout/scene state only, clear on success, abort if unsaved; scene-time edits stay
+- Android backup includes contexts, macros, groups, themes, motion, scenes; excludes history, crash log, back-ups, snapshots, usage, runtime
+- Power/date dynamic while alive; midnight + charger fallback alarms when dead
+- Monitor starts only needed listeners/ticks; unchanged facts skip saves
+- Tests: baseline, snapshots, wake, monitor, backup rules, manifest

@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.supernova.launcher.automation.AutomationMonitorPlan
 import com.supernova.launcher.data.AudioOutput
 import com.supernova.launcher.data.ChargerFacts
 import com.supernova.launcher.data.ChargerProbe
@@ -38,6 +39,7 @@ import java.util.Calendar
 class ContextualDockMonitor(
     context: Context,
     private val conditions: () -> List<ContextCondition>,
+    private val hasScheduledScenes: () -> Boolean = { false },
     private val onFacts: (ContextFacts, String) -> Unit
 ) {
     private val app = context.applicationContext
@@ -47,6 +49,10 @@ class ContextualDockMonitor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var running = false
+    private var plan = AutomationMonitorPlan()
+    private var audioRegistered = false
+    private var batteryRegistered = false
+    private var tickScheduled = false
 
     private var mediaManager: MediaSessionManager? = null
     private var controllers: List<MediaController> = emptyList()
@@ -77,30 +83,75 @@ class ContextualDockMonitor(
 
     private val tick = object : Runnable {
         override fun run() {
+            tickScheduled = false
+            if (!running) return
             evaluate("tick")
-            if (running) handler.postDelayed(this, TICK_MS)
+            scheduleTick()
         }
     }
 
-    fun start(pageCount: Int) {
+    fun start() {
         if (running) return
+        val nextPlan = AutomationMonitorPlan.from(conditions(), hasScheduledScenes())
+        if (!nextPlan.hasWork) return
         running = true
-        runCatching { audio.registerAudioDeviceCallback(deviceCallback, handler) }
-        ContextCompat.registerReceiver(
-            app, battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-        val conds = conditions()
-        if (conds.any { it.trigger == ContextTrigger.MEDIA_PLAYING }) startMedia()
-        handler.postDelayed(tick, TICK_MS)
+        plan = nextPlan
+        syncListeners()
         evaluate("start")
     }
 
     fun stop() {
         if (!running) return
         running = false
+        stopListeners()
+    }
+
+    private fun syncListeners() {
+        if (plan.audio && !audioRegistered) {
+            runCatching { audio.registerAudioDeviceCallback(deviceCallback, handler) }
+            audioRegistered = true
+        } else if (!plan.audio && audioRegistered) {
+            runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
+            audioRegistered = false
+        }
+        if (plan.battery && !batteryRegistered) {
+            ContextCompat.registerReceiver(
+                app, battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            batteryRegistered = true
+        } else if (!plan.battery && batteryRegistered) {
+            runCatching { app.unregisterReceiver(battery) }
+            batteryRegistered = false
+        }
+        if (plan.media && mediaManager == null) startMedia()
+        if (!plan.media && mediaManager != null) stopMedia()
+        if (plan.calendar) refreshCalendar() else {
+            calendarHits = emptySet()
+            calendarJob?.cancel()
+            calendarJob = null
+            calendarBusy = false
+        }
+        scheduleTick()
+    }
+
+    private fun scheduleTick() {
+        val delay = plan.tickMs ?: return
+        if (!running || tickScheduled) return
+        tickScheduled = true
+        handler.postDelayed(tick, delay)
+    }
+
+    private fun stopListeners() {
+        tickScheduled = false
         handler.removeCallbacks(tick)
-        runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
-        runCatching { app.unregisterReceiver(battery) }
+        if (audioRegistered) {
+            runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
+            audioRegistered = false
+        }
+        if (batteryRegistered) {
+            runCatching { app.unregisterReceiver(battery) }
+            batteryRegistered = false
+        }
         stopMedia()
         calendarJob?.cancel()
         calendarJob = null
@@ -110,24 +161,25 @@ class ContextualDockMonitor(
 
     private fun evaluate(source: String) {
         if (!running) return
-        refreshCalendar()
-        val wantsMedia = conditions().any { it.trigger == ContextTrigger.MEDIA_PLAYING }
-        if (wantsMedia && mediaManager == null) startMedia()
-        if (!wantsMedia && mediaManager != null) stopMedia()
+        if (plan.calendar) refreshCalendar()
         val now = Calendar.getInstance()
         val facts = ContextFacts(
-            outputs = outputs(),
+            outputs = if (plan.audio) outputs() else emptyList(),
             mediaPlaying = controllers.any { controller ->
                 runCatching { controller.playbackState?.state }.getOrNull() == PlaybackState.STATE_PLAYING
             },
-            charger = charger(),
-            calendarKeywords = calendarHits,
+            charger = if (plan.battery) charger() else null,
+            calendarKeywords = if (plan.calendar) calendarHits else emptySet(),
             minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE),
             day = isoDay(now),
-            charging = ChargerProbe.chargingState(app),
+            charging = if (plan.battery) ChargerProbe.chargingState(app) else null,
             dateKey = now.get(Calendar.YEAR) * 10000 + (now.get(Calendar.MONTH) + 1) * 100 +
                 now.get(Calendar.DAY_OF_MONTH),
-            launchCounts = com.supernova.launcher.data.LocalLaunchUsage.counts(app),
+            launchCounts = if (plan.usage) {
+                com.supernova.launcher.data.LocalLaunchUsage.counts(app)
+            } else {
+                emptyMap()
+            },
             mediaKnown = mediaManager != null
         )
         onFacts(facts, source)
@@ -140,7 +192,9 @@ class ContextualDockMonitor(
 
     // Reads the calendar off the main thread, at most every few minutes, and
     // only for the keywords some scene or context actually uses.
+    @Suppress("ReturnCount")
     private fun refreshCalendar() {
+        if (!running || !plan.calendar) return
         val keywords = conditions()
             .filter { it.trigger == ContextTrigger.CALENDAR_KEYWORD }
             .mapNotNull { it.keyword?.trim()?.takeIf(String::isNotEmpty) }
@@ -195,7 +249,6 @@ class ContextualDockMonitor(
     }
 
     private companion object {
-        const val TICK_MS = 60_000L
         const val CALENDAR_MS = 5 * 60_000L
     }
 }

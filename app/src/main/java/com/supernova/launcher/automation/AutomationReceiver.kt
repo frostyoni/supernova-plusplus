@@ -15,16 +15,27 @@ import com.supernova.launcher.ui.CalendarKeyword
 import java.util.Calendar
 
 // Manifest receiver for the events Android allows a non-foreground process to
-// receive without a permanent service (power, time, and our inexact wakeup).
-// It wakes the process, takes one facts snapshot and asks the hub to
-// reevaluate. Best-effort by design: Android may defer or drop wakeups, and
-// the launcher reevaluates on its next resume.
+// receive without a permanent service: the explicit inexact deadline alarm
+// plus the exempt time/timezone/Bluetooth broadcasts. Power connected and
+// date changed are not implicit-broadcast exceptions: the hub listens for
+// them dynamically while the process is alive, and inexact alarms cover date
+// rollover and a low-frequency charger fallback when the process is dead.
+// Best-effort by design: Android may defer or drop wakeups, and the launcher
+// reevaluates on its next resume.
 class AutomationReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val app = context.applicationContext as? SupernovaApp ?: return
         val action = intent?.action ?: return
-        val source = when (action) {
+        val source = sourceFor(action) ?: action
+        val pending = goAsync()
+        app.automation.onAlarmOrBroadcast(source) { pending.finish() }
+    }
+
+    companion object {
+        const val ACTION_TICK = "com.supernova.launcher.automation.TICK"
+
+        fun sourceFor(action: String?): String? = when (action) {
             ACTION_TICK -> "timer"
             Intent.ACTION_POWER_CONNECTED -> "power connected"
             Intent.ACTION_POWER_DISCONNECTED -> "power disconnected"
@@ -33,14 +44,8 @@ class AutomationReceiver : BroadcastReceiver() {
             Intent.ACTION_DATE_CHANGED -> "date changed"
             "android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" -> "Bluetooth audio changed"
             "android.bluetooth.headset.profile.action.CONNECTION_STATE_CHANGED" -> "Bluetooth headset changed"
-            else -> action
+            else -> null
         }
-        val pending = goAsync()
-        app.automation.onAlarmOrBroadcast(source) { pending.finish() }
-    }
-
-    companion object {
-        const val ACTION_TICK = "com.supernova.launcher.automation.TICK"
     }
 }
 

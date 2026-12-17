@@ -514,9 +514,42 @@ class LauncherActivity :
     private val contextual by lazy {
         com.supernova.launcher.ui.ContextualDockMonitor(
             this,
-            conditions = { automationHub.conditionSources() }
+            conditions = { automationHub.conditionSources() + macroMonitorConditions() },
+            hasScheduledScenes = { viewModel.scenes.value.any { it.triggerMinute != null } }
         ) { facts, source -> automationHub.onFacts(facts, source) }
     }
+
+    // Macros with charging/audio/media conditions read the hub's latest facts;
+    // keep the same listeners alive for them even without matching automation
+    // conditions.
+    private fun macroMonitorConditions(): List<com.supernova.launcher.data.ContextCondition> =
+        com.supernova.launcher.automation.AutomationMacros.list(this).flatMap { macro ->
+            macro.steps.mapNotNull { it.onlyIf }.mapNotNull { condition ->
+                when (condition.kind) {
+                    com.supernova.launcher.automation.MacroConditionKind.CHARGING_ANY ->
+                        com.supernova.launcher.data.ContextCondition(
+                            com.supernova.launcher.data.ContextTrigger.CHARGING_ANY
+                        )
+                    com.supernova.launcher.automation.MacroConditionKind.NOT_CHARGING ->
+                        com.supernova.launcher.data.ContextCondition(
+                            com.supernova.launcher.data.ContextTrigger.NOT_CHARGING
+                        )
+                    com.supernova.launcher.automation.MacroConditionKind.BLUETOOTH_AUDIO ->
+                        com.supernova.launcher.data.ContextCondition(
+                            com.supernova.launcher.data.ContextTrigger.BLUETOOTH_AUDIO
+                        )
+                    com.supernova.launcher.automation.MacroConditionKind.WIRED_HEADPHONES ->
+                        com.supernova.launcher.data.ContextCondition(
+                            com.supernova.launcher.data.ContextTrigger.WIRED_HEADPHONES
+                        )
+                    com.supernova.launcher.automation.MacroConditionKind.MEDIA_PLAYING ->
+                        com.supernova.launcher.data.ContextCondition(
+                            com.supernova.launcher.data.ContextTrigger.MEDIA_PLAYING
+                        )
+                    else -> null
+                }
+            }
+        }
     private val automationHost = object : com.supernova.launcher.automation.AutomationHost {
         override fun isUiReady(): Boolean =
             viewModel.state.value.loaded && viewModel.state.value.iconsReady &&
@@ -2755,7 +2788,7 @@ class LauncherActivity :
     // The monitor feeds facts for both scenes and contexts; it runs while the
     // launcher is started (background wakeups go through AutomationReceiver).
     private fun startAutomationMonitor() {
-        contextual.start(viewModel.state.value.prefs.dockPages)
+        contextual.start()
     }
 
     // Context Test: force the rule, turn the dock, post Revert/Keep.

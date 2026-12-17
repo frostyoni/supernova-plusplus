@@ -1,9 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ backup and device transfer. Same whitelist as backup_rules:
+     layout, scene files and user configuration only; no history, crash log,
+     automatic backups, baseline/trial snapshots, local usage or runtime state. -->
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="file" path="." />
+        <include domain="file" path="datastore/supernova_store.preferences_pb" />
+        <include domain="file" path="fonts/" />
+        <include domain="file" path="scene_layouts/" />
+        <include domain="file" path="scene_wallpapers/" />
+        <exclude domain="file" path="scene_wallpapers/__automation_baseline__.jpg" />
+        <exclude domain="file" path="scene_wallpapers/__scene_trial__.jpg" />
+
+        <include domain="sharedpref" path="automation_config.xml" />
+        <include domain="sharedpref" path="automation_macros.xml" />
+        <include domain="sharedpref" path="contextual_dock.xml" />
+        <include domain="sharedpref" path="saved_themes.xml" />
+        <include domain="sharedpref" path="custom_transition.xml" />
+        <include domain="sharedpref" path="drawer_motion.xml" />
+        <include domain="sharedpref" path="folder_open_motion.xml" />
+        <include domain="sharedpref" path="folder_motion.xml" />
+        <include domain="sharedpref" path="unlock_motion.xml" />
+        <include domain="sharedpref" path="animation_speed.xml" />
+        <include domain="sharedpref" path="auto_surface.xml" />
+        <include domain="sharedpref" path="bang_macros.xml" />
+        <include domain="sharedpref" path="scrubbed_timelines.xml" />
     </cloud-backup>
     <device-transfer>
-        <include domain="file" path="." />
+        <include domain="file" path="datastore/supernova_store.preferences_pb" />
+        <include domain="file" path="fonts/" />
+        <include domain="file" path="scene_layouts/" />
+        <include domain="file" path="scene_wallpapers/" />
+        <exclude domain="file" path="scene_wallpapers/__automation_baseline__.jpg" />
+        <exclude domain="file" path="scene_wallpapers/__scene_trial__.jpg" />
+
+        <include domain="sharedpref" path="automation_config.xml" />
+        <include domain="sharedpref" path="automation_macros.xml" />
+        <include domain="sharedpref" path="contextual_dock.xml" />
+        <include domain="sharedpref" path="saved_themes.xml" />
+        <include domain="sharedpref" path="custom_transition.xml" />
+        <include domain="sharedpref" path="drawer_motion.xml" />
+        <include domain="sharedpref" path="folder_open_motion.xml" />
+        <include domain="sharedpref" path="folder_motion.xml" />
+        <include domain="sharedpref" path="unlock_motion.xml" />
+        <include domain="sharedpref" path="animation_speed.xml" />
+        <include domain="sharedpref" path="auto_surface.xml" />
+        <include domain="sharedpref" path="bang_macros.xml" />
+        <include domain="sharedpref" path="scrubbed_timelines.xml" />
     </device-transfer>
 </data-extraction-rules>

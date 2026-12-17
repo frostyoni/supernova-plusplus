@@ -1,9 +1,11 @@
-@file:Suppress("MaxLineLength", "TooManyFunctions", "ReturnCount")
+@file:Suppress("MaxLineLength", "TooManyFunctions", "ReturnCount", "NestedBlockDepth")
 
 package com.supernova.launcher.automation
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.supernova.launcher.data.ConditionGroup
+import com.supernova.launcher.data.SceneWallpapers
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -22,10 +24,15 @@ import java.nio.file.StandardCopyOption
 // an export.
 object AutomationStore {
 
-    private const val PREFS = "automation_runtime"
+    // Configuration is its own SharedPreferences file so Android backup can
+    // include hysteresis/widget policy/condition groups while excluding the
+    // runtime file (timers, manual override and scene latches).
+    private const val PREFS_CONFIG = "automation_config"
+    private const val PREFS_RUNTIME = "automation_runtime"
     private const val KEY_HYSTERESIS = "hysteresis_v1"
     private const val KEY_STATE = "state_v1"
-    private const val BASELINE_FILE = "automation_baseline.json"
+    private const val BASELINE_FILE = "automation_scene_baseline.json"
+    private const val LEGACY_BASELINE_FILE = "automation_baseline.json"
 
     @Serializable
     data class WidgetRefreshPolicy(
@@ -50,19 +57,38 @@ object AutomationStore {
     private const val KEY_CONDITION_GROUPS = "condition_groups_v1"
     private val groupSerializer = ListSerializer(ConditionGroup.serializer())
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun configPrefs(context: Context): SharedPreferences {
+        val app = context.applicationContext
+        val config = app.getSharedPreferences(PREFS_CONFIG, Context.MODE_PRIVATE)
+        val legacy = app.getSharedPreferences(PREFS_RUNTIME, Context.MODE_PRIVATE)
+        val legacyKeys = listOf(KEY_HYSTERESIS, KEY_WIDGET_POLICY, KEY_CONDITION_GROUPS)
+        if (legacyKeys.any { legacy.contains(it) }) {
+            val move = legacyKeys.filter { !config.contains(it) && legacy.contains(it) }
+            if (move.isNotEmpty()) {
+                val editor = config.edit()
+                move.forEach { key -> legacy.getString(key, null)?.let { editor.putString(key, it) } }
+                editor.apply()
+            }
+            legacy.edit().apply {
+                legacyKeys.forEach { remove(it) }
+            }.apply()
+        }
+        return config
+    }
+
+    private fun runtimePrefs(context: Context): SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_RUNTIME, Context.MODE_PRIVATE)
 
     fun hysteresis(context: Context): HysteresisDefaults =
         synchronized(lock) {
-            prefs(context).getString(KEY_HYSTERESIS, null)
+            configPrefs(context).getString(KEY_HYSTERESIS, null)
                 ?.let { raw -> runCatching { json.decodeFromString(HysteresisDefaults.serializer(), raw) }.getOrNull() }
                 ?: HysteresisDefaults()
         }
 
     fun saveHysteresis(context: Context, defaults: HysteresisDefaults) {
         synchronized(lock) {
-            prefs(context).edit()
+            configPrefs(context).edit()
                 .putString(KEY_HYSTERESIS, json.encodeToString(HysteresisDefaults.serializer(), defaults))
                 .apply()
         }
@@ -70,14 +96,14 @@ object AutomationStore {
 
     fun widgetRefreshPolicy(context: Context): WidgetRefreshPolicy =
         synchronized(lock) {
-            prefs(context).getString(KEY_WIDGET_POLICY, null)
+            configPrefs(context).getString(KEY_WIDGET_POLICY, null)
                 ?.let { raw -> runCatching { json.decodeFromString(WidgetRefreshPolicy.serializer(), raw) }.getOrNull() }
                 ?: WidgetRefreshPolicy()
         }
 
     fun saveWidgetRefreshPolicy(context: Context, policy: WidgetRefreshPolicy) {
         synchronized(lock) {
-            prefs(context).edit()
+            configPrefs(context).edit()
                 .putString(KEY_WIDGET_POLICY, json.encodeToString(WidgetRefreshPolicy.serializer(), policy))
                 .apply()
         }
@@ -85,14 +111,14 @@ object AutomationStore {
 
     fun conditionGroups(context: Context): List<ConditionGroup> =
         synchronized(lock) {
-            prefs(context).getString(KEY_CONDITION_GROUPS, null)
+            configPrefs(context).getString(KEY_CONDITION_GROUPS, null)
                 ?.let { raw -> runCatching { json.decodeFromString(groupSerializer, raw) }.getOrNull() }
                 ?: emptyList()
         }
 
     fun saveConditionGroups(context: Context, groups: List<ConditionGroup>) {
         synchronized(lock) {
-            prefs(context).edit()
+            configPrefs(context).edit()
                 .putString(KEY_CONDITION_GROUPS, json.encodeToString(groupSerializer, groups))
                 .apply()
         }
@@ -100,30 +126,31 @@ object AutomationStore {
 
     fun state(context: Context): AutomationState =
         synchronized(lock) {
-            prefs(context).getString(KEY_STATE, null)
+            runtimePrefs(context).getString(KEY_STATE, null)
                 ?.let { raw -> runCatching { json.decodeFromString(AutomationState.serializer(), raw) }.getOrNull() }
                 ?: AutomationState()
         }
 
     fun saveState(context: Context, state: AutomationState) {
         synchronized(lock) {
-            prefs(context).edit()
+            runtimePrefs(context).edit()
                 .putString(KEY_STATE, json.encodeToString(AutomationState.serializer(), state))
                 .apply()
         }
     }
 
-    // The implicit baseline snapshot captured before the first automatic
-    // scene takes over when there is no manual scene baseline. Local only.
+    // The implicit baseline snapshot captured fresh whenever the launcher
+    // leaves its baseline for an automatic scene. Local only, excluded from
+    // backups, cleared after a successful baseline restore.
     fun baselineSnapshot(context: Context): String? {
         val file = File(context.applicationContext.filesDir, BASELINE_FILE)
         if (!file.isFile) return null
         return runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    fun saveBaselineSnapshot(context: Context, raw: String) {
+    fun saveBaselineSnapshot(context: Context, raw: String): Boolean {
         val file = File(context.applicationContext.filesDir, BASELINE_FILE)
-        runCatching {
+        return runCatching {
             val partial = File(file.parentFile, "$BASELINE_FILE.part")
             partial.writeText(raw)
             runCatching {
@@ -134,11 +161,23 @@ object AutomationStore {
             }.recoverCatching {
                 Files.move(partial.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }.getOrThrow()
-        }
+        }.isSuccess
     }
 
     fun clearBaselineSnapshot(context: Context) {
-        runCatching { File(context.applicationContext.filesDir, BASELINE_FILE).delete() }
+        val app = context.applicationContext
+        runCatching { File(app.filesDir, BASELINE_FILE).delete() }
+        runCatching { File(app.filesDir, "$BASELINE_FILE.part").delete() }
+        runCatching { File(app.filesDir, LEGACY_BASELINE_FILE).delete() }
+        SceneWallpapers.delete(app, "${SceneWallpapers.AUTOMATION_BASELINE_SLOT}.jpg")
+    }
+
+    // Pre-v1.1.12 builds left an automation_baseline.json that could hold a
+    // weeks-old full backup. Never read it again; remove it on startup.
+    fun discardLegacyBaseline(context: Context) {
+        runCatching {
+            File(context.applicationContext.filesDir, LEGACY_BASELINE_FILE).delete()
+        }
     }
 
     // Configuration carried in backups (runtime is deliberately absent).

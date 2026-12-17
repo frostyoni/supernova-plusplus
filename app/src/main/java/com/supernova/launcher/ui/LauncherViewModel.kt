@@ -981,8 +981,16 @@ class LauncherViewModel(
                 withContext(Dispatchers.Main) { onDone(false) }
                 return@launch
             }
-            val baseline = runCatching { repository.exportBackup(preferences.snapshot()) }.getOrNull()
+            val baseline = runCatching {
+                repository.exportSceneSnapshot(
+                    preferences.snapshot(),
+                    com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT
+                )
+            }.getOrNull()
             if (baseline.isNullOrBlank()) {
+                com.supernova.launcher.data.SceneWallpapers.delete(
+                    getApplication(), "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT}.jpg"
+                )
                 withContext(Dispatchers.Main) { onDone(false) }
                 return@launch
             }
@@ -1018,6 +1026,9 @@ class LauncherViewModel(
     fun keepTrial() {
         val app = getApplication<Application>()
         com.supernova.launcher.data.TrialStore.clear(app)
+        com.supernova.launcher.data.SceneWallpapers.delete(
+            app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT}.jpg"
+        )
         com.supernova.launcher.notification.TrialNotification.cancel(app)
     }
 
@@ -1045,12 +1056,11 @@ class LauncherViewModel(
             val ok = sceneMutex.withLock {
                 try {
                     withContext(Dispatchers.Main) { sceneApplyMotion?.cover() }
-                    repository.importBackup(
+                    repository.restoreSceneBaseline(
                         baseline,
                         preferences.snapshot(),
                         ::isInstalled,
-                        widgetBoundCheck(),
-                        snapshotFirst = false
+                        widgetBoundCheck()
                     )
                     true
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1060,6 +1070,11 @@ class LauncherViewModel(
                     com.supernova.launcher.Diagnostics.caught("revert scene trial", failure)
                     false
                 }
+            }
+            if (ok) {
+                com.supernova.launcher.data.SceneWallpapers.delete(
+                    app, "${com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT}.jpg"
+                )
             }
             withContext(Dispatchers.Main) {
                 val motion = sceneApplyMotion
@@ -1098,12 +1113,16 @@ class LauncherViewModel(
                         ?: scene.layout
                     if (scene.layoutId != null && layout == null) return@withLock false
                     if (layout != null) {
-                        repository.importBackup(
-                            Scenes.withCurrentScenes(layout, current.scenes),
+                        if (snapshotFirst) {
+                            check(repository.writeAutoBackup(current)) {
+                                "couldn't save a backup of the current layout first"
+                            }
+                        }
+                        repository.restoreSceneLayout(
+                            layout,
                             current,
                             ::isInstalled,
-                            widgetBoundCheck(),
-                            snapshotFirst = snapshotFirst
+                            widgetBoundCheck()
                         )
                     } else {
                         preferences.replaceAll(Scenes.apply(current, scene))
@@ -1202,12 +1221,11 @@ class LauncherViewModel(
             val ok = sceneMutex.withLock {
                 try {
                     withContext(Dispatchers.Main) { sceneApplyMotion?.cover() }
-                    repository.importBackup(
+                    repository.restoreSceneBaseline(
                         raw,
                         preferences.snapshot(),
                         ::isInstalled,
-                        widgetBoundCheck(),
-                        snapshotFirst = false
+                        widgetBoundCheck()
                     )
                     true
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {

@@ -1,15 +1,18 @@
 @file:Suppress(
     "TooManyFunctions", "CyclomaticComplexMethod", "MaxLineLength", "ReturnCount",
-    "MagicNumber", "UnusedPrivateProperty"
+    "MagicNumber", "UnusedPrivateProperty", "LongMethod", "ComplexCondition"
 )
 
 package com.supernova.launcher.automation
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import com.supernova.launcher.SupernovaApp
 import com.supernova.launcher.data.ConditionGroup
 import com.supernova.launcher.data.ConditionTrees
@@ -19,6 +22,8 @@ import com.supernova.launcher.data.ContextRule
 import com.supernova.launcher.data.ContextTrigger
 import com.supernova.launcher.data.ContextualDockStore
 import com.supernova.launcher.data.Scene
+import com.supernova.launcher.data.SceneStateSnapshot
+import com.supernova.launcher.data.SceneWallpapers
 import com.supernova.launcher.data.Scenes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +65,37 @@ class AutomationHub(private val app: SupernovaApp) {
     private var applying = false
     private var scheduledWakeAtMs: Long? = null
     private var hostReadyNotified = false
+
+    private val baselineSession = AutomationBaselineSession(object : AutomationBaselineSession.Store {
+        override fun read(): String? = AutomationStore.baselineSnapshot(app)
+        override fun save(raw: String): Boolean = AutomationStore.saveBaselineSnapshot(app, raw)
+        override fun clear() = AutomationStore.clearBaselineSnapshot(app)
+    })
+
+    // Power connected/disconnected and date changed are not on Android's
+    // implicit-broadcast exception list, so a dead process never gets the
+    // manifest receiver's filter for them. While this process is alive these
+    // dynamic registrations deliver them immediately instead.
+    private val processAliveReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val source = AutomationReceiver.sourceFor(intent?.action) ?: return
+            onAlarmOrBroadcast(source)
+        }
+    }
+
+    init {
+        AutomationStore.discardLegacyBaseline(app)
+        runCatching {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+                addAction(Intent.ACTION_DATE_CHANGED)
+            }
+            ContextCompat.registerReceiver(
+                app, processAliveReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+    }
 
     // ---- Read-only views for Settings/diagnostics -------------------------
 
@@ -137,8 +173,9 @@ class AutomationHub(private val app: SupernovaApp) {
     // ---- Facts evaluation --------------------------------------------------
 
     fun onFacts(facts: ContextFacts, source: String, scenesOverride: List<Scene>? = null) {
-        if (scenesOverride != null) cachedScenes = scenesOverride
-        if (host != null) cachedScenes = host!!.currentScenes()
+        val newScenes = host?.currentScenes() ?: scenesOverride
+        val scenesChanged = newScenes != null && newScenes != cachedScenes
+        if (newScenes != null) cachedScenes = newScenes
         val now = System.currentTimeMillis()
         val automationFacts = AutomationFacts(
             outputs = facts.outputs,
@@ -153,8 +190,21 @@ class AutomationHub(private val app: SupernovaApp) {
             mediaKnown = facts.mediaKnown,
             nowMs = now
         )
+        val previous = lastFacts
+        val nextDue = listOfNotNull(
+            lastSceneDecision?.nextEvaluationMs,
+            lastContextDecision?.nextEvaluationMs
+        ).any { it <= now }
+        if (!scenesChanged && previous != null && sameFacts(previous, automationFacts) && !nextDue) {
+            // Same inputs and no pending deadline due: nothing can change.
+            lastFacts = automationFacts
+            return
+        }
         evaluateWith(automationFacts, source)
     }
+
+    private fun sameFacts(a: AutomationFacts, b: AutomationFacts): Boolean =
+        a.copy(nowMs = 0L) == b.copy(nowMs = 0L)
 
     private fun evaluateWith(facts: AutomationFacts, source: String) {
         val previousScene = lastSceneDecision
@@ -170,8 +220,10 @@ class AutomationHub(private val app: SupernovaApp) {
         val sceneEval = AutomationEngine.evaluateScenes(
             AutomationEngine.sceneRules(cachedScenes), facts, defaults, contextEval.state, conditionGroups
         )
-        state = sceneEval.state
-        AutomationStore.saveState(app, state)
+        val nextState = sceneEval.state
+        val stateChanged = nextState != state
+        state = nextState
+        if (stateChanged) AutomationStore.saveState(app, state)
         lastFacts = facts
         lastSceneDecision = sceneEval.decision
         lastContextDecision = contextEval.decision
@@ -187,10 +239,11 @@ class AutomationHub(private val app: SupernovaApp) {
         if (previousScene != null && previousScene.effectiveKey != sceneEval.decision.effectiveKey) {
             host?.onAutomationEffectiveChanged(sceneEval.decision.effectiveKey)
         }
-        val nextWake = listOfNotNull(
-            sceneEval.decision.nextEvaluationMs,
-            contextEval.decision.nextEvaluationMs
-        ).minOrNull()
+        val nextWake = AutomationWakePolicy.nextWakeMs(
+            listOf(sceneEval.decision.nextEvaluationMs, contextEval.decision.nextEvaluationMs),
+            conditionSources(),
+            facts.nowMs
+        )
         scheduleWake(nextWake)
         notifyContext(force = false)
         host?.onAutomationChanged()
@@ -292,7 +345,7 @@ class AutomationHub(private val app: SupernovaApp) {
         if (target == state.appliedSceneKey) return
         applying = true
         if (target == BASELINE_KEY) {
-            val snapshot = AutomationStore.baselineSnapshot(app)
+            val snapshot = baselineSession.snapshotToRestore()
             if (snapshot == null) {
                 applying = false
                 if (state.appliedSceneKey == BASELINE_KEY) return
@@ -302,20 +355,58 @@ class AutomationHub(private val app: SupernovaApp) {
                 )
                 return
             }
-            activeHost.applyAutomationBaseline(snapshot) { ok -> finishApply(target, ok) }
+            if (SceneStateSnapshot.decode(snapshot) == null) {
+                applying = false
+                baselineSession.restoreSucceeded()
+                logEvent(
+                    AutomationEventType.FAILED, AutomationEventSource.SCENE, "baseline",
+                    "Baseline snapshot was unreadable"
+                )
+                return
+            }
+            activeHost.applyAutomationBaseline(snapshot) { ok ->
+                if (ok) baselineSession.restoreSucceeded()
+                finishApply(target, ok)
+            }
             return
         }
-        if (state.appliedSceneKey == BASELINE_KEY &&
-            state.manualBaselineSceneId == null &&
-            AutomationStore.baselineSnapshot(app) == null
+        if (baselineSession.needsFreshBaseline(
+                state.appliedSceneKey, target, state.manualBaselineSceneId
+            )
         ) {
             scope.launch {
-                val snapshot = withContext(Dispatchers.IO) {
-                    runCatching {
-                        app.graph.repository.exportBackup(app.graph.preferences.snapshot())
-                    }.getOrNull()
+                val outcome = baselineSession.captureBeforeScene(
+                    state.appliedSceneKey, target, state.manualBaselineSceneId
+                ) {
+                    withContext(Dispatchers.IO) {
+                        app.graph.repository.exportSceneSnapshot(
+                            app.graph.preferences.snapshot(),
+                            SceneWallpapers.AUTOMATION_BASELINE_SLOT
+                        )
+                    }
                 }
-                if (!snapshot.isNullOrBlank()) AutomationStore.saveBaselineSnapshot(app, snapshot)
+                if (outcome is AutomationBaselineSession.CaptureResult.Failed) {
+                    applying = false
+                    logEvent(
+                        AutomationEventType.FAILED, AutomationEventSource.SCENE, sceneName(target),
+                        "Could not save baseline snapshot; scene not applied"
+                    )
+                    return@launch
+                }
+                val currentHost = host
+                if (currentHost !== activeHost || !activeHost.isUiReady() ||
+                    state.effectiveSceneKey != target || state.appliedSceneKey != BASELINE_KEY ||
+                    state.manualOverride || state.manualBaselineSceneId != null
+                ) {
+                    applying = false
+                    if (state.appliedSceneKey == BASELINE_KEY &&
+                        state.effectiveSceneKey == BASELINE_KEY
+                    ) {
+                        baselineSession.restoreSucceeded()
+                    }
+                    if (currentHost === activeHost && activeHost.isUiReady()) applyEffective()
+                    return@launch
+                }
                 activeHost.applyAutomationScene(target) { ok -> finishApply(target, ok) }
             }
             return
@@ -340,7 +431,7 @@ class AutomationHub(private val app: SupernovaApp) {
             logEvent(AutomationEventType.FAILED, AutomationEventSource.SCENE, label, "Could not apply scene")
         }
         host?.onAutomationChanged()
-        if (state.effectiveSceneKey != state.appliedSceneKey) applyEffective()
+        if (state.effectiveSceneKey != state.appliedSceneKey && target != BASELINE_KEY) applyEffective()
     }
 
     private fun runSceneBoundaryMacros(previousKey: String, currentKey: String) {
@@ -359,6 +450,9 @@ class AutomationHub(private val app: SupernovaApp) {
 
     // Called after a user-initiated scene apply succeeds.
     fun onManualSceneApplied(sceneId: String) {
+        // A manual scene becomes the new baseline; any implicit automatic
+        // baseline snapshot belongs to the scene just left behind.
+        baselineSession.manualSceneApplied()
         state = state.withManualApply(sceneId, System.currentTimeMillis())
             .copy(appliedSceneKey = sceneId)
         AutomationStore.saveState(app, state)

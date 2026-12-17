@@ -858,15 +858,23 @@ object AutomationEngine {
     // time window's From/Until or the next clock hour for HOURLY_USAGE, so an
     // inexact background alarm can evaluate it without continuous polling.
     private fun nextConditionBoundaryWake(condition: ContextCondition, facts: AutomationFacts): Long? {
+        val minuteOfDay = facts.minute.coerceIn(0, DAY_MINUTES - 1)
+        fun nextMidnight(): Long =
+            facts.nowMs + (DAY_MINUTES - minuteOfDay).toLong() * MINUTE_MS
         if (condition.trigger == ContextTrigger.HOURLY_USAGE) {
-            val minuteOfDay = facts.minute.coerceIn(0, DAY_MINUTES - 1)
             val minutesToNextHour = (60 - (minuteOfDay % 60)).coerceAtLeast(1)
             return facts.nowMs + minutesToNextHour * MINUTE_MS
         }
+        // A calendar keyword means today's events, so the next date boundary
+        // needs a wake even though nothing else about it is time-based.
+        if (condition.trigger == ContextTrigger.CALENDAR_KEYWORD) return nextMidnight()
         if (condition.trigger != ContextTrigger.TIME_WINDOW) return null
         val from = condition.fromMinute.coerceIn(0, DAY_MINUTES - 1)
         val until = condition.toMinute.coerceIn(0, DAY_MINUTES - 1)
-        if (from == until) return null
+        if (from == until) {
+            // All-day windows only change at midnight when limited to days.
+            return if (condition.days.isNotEmpty() && condition.days.size < 7) nextMidnight() else null
+        }
         var best: Long? = null
         fun consider(deltaMinutes: Int): Unit {
             if (deltaMinutes <= 0) return

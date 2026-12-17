@@ -262,18 +262,18 @@
             android:name=".TrialReceiver"
             android:exported="false" />
 
-        <!-- Hybrid automation wakeups: power/time broadcasts and the inexact
-             deadline alarm. No foreground service; best-effort by Android. -->
+        <!-- Hybrid automation wakeups: the explicit inexact deadline alarm and
+             time/timezone/Bluetooth broadcasts on Android's implicit
+             exception list. Power/date changes are listened to dynamically
+             while the process is alive (and covered by fallback/midnight
+             alarms when it is not). No foreground service; best-effort. -->
         <receiver
             android:name=".automation.AutomationReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.supernova.launcher.automation.TICK" />
-                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
-                <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
                 <action android:name="android.bluetooth.headset.profile.action.CONNECTION_STATE_CHANGED" />
             </intent-filter>
