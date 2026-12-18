@@ -5,10 +5,13 @@ A feature map for users and contributors.
 Legend: **stable** = used daily, believed solid · **experimental** = usable, rough
 edges known · **dropped** = considered and deliberately not done.
 
-Current release: **v1.1.13** (versionCode 48) — automatic-scene Undo bar,
+Current release: **v1.1.13.2** (versionCode 49) — scene baseline restore
+fixes (dock/folder rank collisions, merged layout resolution, selective
+wallpaper restore with downscaled fingerprints, carry-forward logging and
+safe missing-applied fallback), on top of the automatic-scene Undo bar,
 Home long-press “Why did this change?”, automation simulator, one-tap Car /
 Work / Night scene starters, predictive back on drawer/folders/sheets,
-Balanced default motion and a shorter Settings root with Advanced, on top of
+Balanced default motion and a shorter Settings root with Advanced, plus
 fresh scoped automatic-scene baselines, privacy-safe Android backup rules,
 corrected background wakeups, grouped AND/OR/NOT conditions, condition groups,
 parameterized macros and cloning everywhere.

@@ -1,0 +1,7 @@
+Scene restore fixes.
+
+- Carry scene edits into the baseline before switching scenes
+- Keep user layouts: resolve workspace, dock and folder-member collisions
+- Restore wallpaper only if the scene changed it and you did not; cheap fingerprint, skip scenes without wallpaper
+- Keep the current home and tell you if the saved scene state is missing
+- Log failed carry-forward snapshots; replan monitors on cold start
