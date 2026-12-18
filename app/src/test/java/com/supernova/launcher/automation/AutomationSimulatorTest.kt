@@ -243,7 +243,20 @@ class AutomationSimulatorTest {
         assertTrue(report.tieCount > 0)
         assertTrue(report.ties.isNotEmpty())
         assertTrue(report.ties.first().sceneIds.containsAll(listOf("always", "twin")))
-        assertTrue(report.gapCount > 0)
-        assertTrue(report.gaps.isNotEmpty())
+        assertTrue(report.uncoveredCount > 0)
+        assertTrue(report.uncovered.isNotEmpty())
+        assertFalse(report.capped)
+    }
+
+    @Test
+    fun conflictFinderCapsLargeSweepsAndMarksTheReportPartial() {
+        val charging = ContextCondition(ContextTrigger.CHARGING_ANY)
+        val report = AutomationConflictFinder.find(
+            scenes = listOf(scene("car", conditions = listOf(charging))),
+            contexts = emptyList(),
+            maxCombinations = 20
+        )
+        assertEquals(20, report.tested)
+        assertTrue(report.capped)
     }
 }

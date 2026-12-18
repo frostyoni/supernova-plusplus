@@ -2648,7 +2648,8 @@
     <string name="automation_conflict_finder_never">Never wins</string>
     <string name="automation_conflict_finder_none">None</string>
     <string name="automation_conflict_finder_ties">Ties</string>
-    <string name="automation_conflict_finder_gaps">Gaps (no scene wins)</string>
+    <string name="automation_conflict_finder_uncovered">No scene wins</string>
+    <string name="automation_conflict_finder_capped">Sweep capped at %1$d situations — treat results as partial.</string>
     <string name="automation_conflict_finder_example">%1$s %2$s — %3$s</string>
     <string name="automation_why_at">Why did this change at %1$s?</string>
     <string name="automation_why_at_events">Recorded events around this time</string>

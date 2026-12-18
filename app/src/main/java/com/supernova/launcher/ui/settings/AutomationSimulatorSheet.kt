@@ -381,6 +381,12 @@ object AutomationSimulatorSheet {
     ) {
         val names = scenes.associate { it.id to it.name }
         sheet.note(context.getString(R.string.automation_conflict_finder_tested, report.tested))
+        if (report.capped) {
+            sheet.note(context.getString(
+                R.string.automation_conflict_finder_capped,
+                com.supernova.launcher.automation.AutomationConflictFinder.DEFAULT_MAX_COMBINATIONS
+            ))
+        }
         sheet.row(
             title = context.getString(R.string.automation_conflict_finder_never),
             subtitle = if (report.neverWin.isEmpty()) context.getString(R.string.automation_conflict_finder_none)
@@ -401,12 +407,12 @@ object AutomationSimulatorSheet {
             end = null
         )
         sheet.row(
-            title = context.getString(R.string.automation_conflict_finder_gaps),
-            subtitle = examplesText(context, report.gaps, names),
-            icon = if (report.gapCount == 0) R.drawable.ic_check else R.drawable.ic_settings_warn,
-            iconColor = if (report.gapCount == 0) AutomationUi.okColor(context)
+            title = context.getString(R.string.automation_conflict_finder_uncovered),
+            subtitle = examplesText(context, report.uncovered, names),
+            icon = if (report.uncoveredCount == 0) R.drawable.ic_check else R.drawable.ic_settings_warn,
+            iconColor = if (report.uncoveredCount == 0) AutomationUi.okColor(context)
             else AutomationUi.warnColor(context),
-            value = report.gapCount.toString(),
+            value = report.uncoveredCount.toString(),
             end = null
         )
     }

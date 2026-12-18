@@ -21,17 +21,20 @@ data class SimulationConflictExample(
 
 data class SimulationConflictReport(
     val tested: Int,
+    val capped: Boolean,
     val neverWin: List<String>,
     val tieCount: Int,
     val ties: List<SimulationConflictExample>,
-    val gapCount: Int,
-    val gaps: List<SimulationConflictExample>
+    val uncoveredCount: Int,
+    val uncovered: List<SimulationConflictExample>
 )
 
 // Brute-force sweep of the pure scene evaluator over weekdays, clock hours
 // and relevant signal combinations. Reports scenes that never win, ties at the
-// top rank, and situations where no scene qualifies at all.
+// top rank, and situations where no scene qualifies at all. The sweep stops at
+// maxCombinations so a large rule set cannot turn the dry-run into a stall.
 object AutomationConflictFinder {
+    const val DEFAULT_MAX_COMBINATIONS = 20_000
     private const val DAYS_PER_WEEK = 7
     private const val HOURS_PER_DAY = 24
     private const val MINUTES_PER_HOUR = 60
@@ -42,7 +45,8 @@ object AutomationConflictFinder {
         groups: List<ConditionGroup> = emptyList(),
         calendarKeywords: Set<String> = AutomationSimulator.calendarKeywords(scenes, contexts, groups),
         defaults: HysteresisDefaults = HysteresisDefaults(),
-        maxExamples: Int = 12
+        maxExamples: Int = 12,
+        maxCombinations: Int = DEFAULT_MAX_COMBINATIONS
     ): SimulationConflictReport {
         val conditions = allConditions(scenes, contexts, groups)
         val triggers = conditions.mapTo(HashSet()) { it.trigger }
@@ -75,11 +79,13 @@ object AutomationConflictFinder {
         }
         val winners = HashSet<String>()
         val tieExamples = mutableListOf<SimulationConflictExample>()
-        val gapExamples = mutableListOf<SimulationConflictExample>()
+        val uncoveredExamples = mutableListOf<SimulationConflictExample>()
+        val limit = maxCombinations.coerceAtLeast(1)
         var tested = 0
         var tieCount = 0
-        var gapCount = 0
-        for (day in 1..DAYS_PER_WEEK) {
+        var uncoveredCount = 0
+        var capped = false
+        scan@ for (day in 1..DAYS_PER_WEEK) {
             for (minute in minutes) {
                 for (charging in chargingVariants) {
                     for (mask in 0 until (1 shl activeToggles.size)) {
@@ -87,6 +93,10 @@ object AutomationConflictFinder {
                             (mask shr index) and 1 == 1
                         }.toSet()
                         for (devices in deviceSubsets) {
+                            if (tested >= limit) {
+                                capped = true
+                                break@scan
+                            }
                             val input = charging.copy(
                                 day = day,
                                 minute = minute,
@@ -114,9 +124,9 @@ object AutomationConflictFinder {
                                 }
                             }
                             if (winner == null) {
-                                gapCount++
-                                if (gapExamples.size < maxExamples) {
-                                    gapExamples += SimulationConflictExample(
+                                uncoveredCount++
+                                if (uncoveredExamples.size < maxExamples) {
+                                    uncoveredExamples += SimulationConflictExample(
                                         day, minute, input, emptyList()
                                     )
                                 }
@@ -134,11 +144,12 @@ object AutomationConflictFinder {
         }
         return SimulationConflictReport(
             tested = tested,
+            capped = capped,
             neverWin = automaticScenes.map { it.id }.filter { it !in winners },
             tieCount = tieCount,
             ties = tieExamples,
-            gapCount = gapCount,
-            gaps = gapExamples
+            uncoveredCount = uncoveredCount,
+            uncovered = uncoveredExamples
         )
     }
 
