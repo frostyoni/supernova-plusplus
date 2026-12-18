@@ -1299,8 +1299,13 @@ class SettingsActivity : AppCompatActivity() {
                 val members = titles.mapNotNull { title ->
                     if (title == R.string.settings_advanced) advancedSection()
                     else shown.firstOrNull { it.title == title }
-                } + if (index == groups.lastIndex) unplaced else emptyList()
-                if (members.isEmpty()) return@forEachIndexed
+                }
+                if (label == R.string.settings_group_app) {
+                    addAll(appCardItems(shown, unplaced))
+                    return@forEachIndexed
+                }
+                val all = members + if (index == groups.lastIndex) unplaced else emptyList()
+                if (all.isEmpty()) return@forEachIndexed
                 add(SettingItem.Header(label))
                 // The Style tab is reachable from the list too: it was looked
                 // for here, among the other sections, and taken for gone.
@@ -1318,17 +1323,29 @@ class SettingsActivity : AppCompatActivity() {
                         )
                     )
                 }
-                // Language heads the App card (#462): a choice of its own,
-                // not a section; Android 12 and older only.
-                if (label == R.string.settings_group_app && AppLanguage.offered) add(languageLink())
-                members.forEach { add(sectionLink(it)) }
+                all.forEach { add(sectionLink(it)) }
             }
-            add(restartLink())
         }
     }
 
-    // Last in the App card, under Labs (#293): a launcher is hard to
-    // restart from outside, so the root list offers it directly.
+    private fun appCardItems(
+        shown: List<SettingsSection>,
+        unplaced: List<SettingsSection>
+    ): List<SettingItem> = buildList {
+        add(SettingItem.Header(R.string.settings_group_app))
+        SettingsRootOrder.APP_CARD.forEach { title ->
+            when (title) {
+                R.string.settings_advanced -> add(sectionLink(advancedSection()))
+                R.string.app_language -> if (AppLanguage.offered) add(languageLink())
+                R.string.restart_link -> add(restartLink())
+                else -> shown.firstOrNull { it.title == title }?.let { add(sectionLink(it)) }
+            }
+        }
+        unplaced.forEach { add(sectionLink(it)) }
+    }
+
+    // In the App card, after Language (#293): a launcher is hard to restart
+    // from outside, so the root list offers it directly.
     private fun restartLink(): SettingItem.SectionLink =
         SettingItem.SectionLink(
             R.string.restart_link,
