@@ -48,6 +48,16 @@ class ActionShortcutActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.onUiStarted()
+    }
+
+    override fun onStop() {
+        viewModel.onUiStopped()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         // A rotation shows a new sheet; this one goes without finishing.
         sheet?.setOnDismissListener(null)

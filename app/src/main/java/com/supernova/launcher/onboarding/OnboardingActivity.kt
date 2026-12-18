@@ -90,6 +90,7 @@ import kotlin.random.Random
 // home-role prompt answers, which a process restart loses. Settings' "Quick
 // start" re-runs it with EXTRA_RERUN: the same pages over the current setup,
 // back to Settings at the end.
+@Suppress("LargeClass")
 class OnboardingActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityOnboardingBinding
@@ -207,6 +208,16 @@ class OnboardingActivity : AppCompatActivity() {
                     }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.onUiStarted()
+    }
+
+    override fun onStop() {
+        viewModel.onUiStopped()
+        super.onStop()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

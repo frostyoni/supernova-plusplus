@@ -1464,6 +1464,7 @@ class LauncherActivity :
     private var handledWallpaperColors: android.app.WallpaperColors? = null
     private var pendingWallpaperColors: android.app.WallpaperColors? = null
     private var hasPendingWallpaperColors = false
+    private var activityStarted = false
 
     private fun applyWallpaperColors(colors: android.app.WallpaperColors?) {
         if (colors != null && colors == handledWallpaperColors) return
@@ -1490,7 +1491,7 @@ class LauncherActivity :
     private val wallpaperColorsListener =
         WallpaperManager.OnColorsChangedListener { colors, which ->
             if (which and WallpaperManager.FLAG_SYSTEM != 0) {
-                if ((application as? com.supernova.launcher.SupernovaApp)?.uiVisible != true) {
+                if (!activityStarted) {
                     pendingWallpaperColors = colors
                     hasPendingWallpaperColors = true
                     return@OnColorsChangedListener
@@ -1644,6 +1645,7 @@ class LauncherActivity :
         // Before the widgets start: AppCompat's onStart made the app
         // language the process default (#485; Android 9 has no post-start).
         AppLanguage.keepPhoneDefault(this)
+        activityStarted = true
         viewModel.onUiStarted()
         if (::feed.isInitialized) feed.resumeAfterHidden()
         MainStallWatch.start()
@@ -1668,6 +1670,8 @@ class LauncherActivity :
     }
 
     override fun onStop() {
+        activityStarted = false
+        viewModel.onUiStopped()
         contextual.stop()
         if (::feed.isInitialized) feed.pauseWhileHidden()
         automationHub.detachHost(automationHost)

@@ -76,6 +76,7 @@ class DeviceStatusView(
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             screenOn = intent?.action == Intent.ACTION_SCREEN_ON
+            if (!screenOn) saveHistory()
             schedule()
         }
     }
@@ -87,6 +88,9 @@ class DeviceStatusView(
         isAttachedToWindow && isShown && windowVisible && screenOn
 
     private var snapshot = VitalsSnapshot()
+    private var hasSample = false
+    private var historyDirty = false
+    private var historySamples = 0
     private var displayBattery = 0f
     private var displayMemory = 0f
     private var displayStorage = 0f
@@ -366,15 +370,41 @@ class DeviceStatusView(
         )
     }
 
+    private fun differsFromSnapshot(next: VitalsSnapshot): Boolean =
+        !hasSample ||
+            next.batteryPercent != snapshot.batteryPercent ||
+            next.charging != snapshot.charging ||
+            VitalsMath.formatChargeTime(next.chargeTimeMs) != VitalsMath.formatChargeTime(snapshot.chargeTimeMs) ||
+            next.batteryTempC != snapshot.batteryTempC ||
+            next.memoryRatio != snapshot.memoryRatio ||
+            next.storageRatio != snapshot.storageRatio ||
+            next.memoryUsed != snapshot.memoryUsed ||
+            next.storageUsed != snapshot.storageUsed ||
+            next.cpuPercent != snapshot.cpuPercent ||
+            next.thermalStatus != snapshot.thermalStatus
+
     private fun sample() {
         if (width == 0 || !isActive()) return
         val next = reader.read(prefs.vitalsCpu)
+        if (!differsFromSnapshot(next)) {
+            snapshot = next
+            return
+        }
+        hasSample = true
         val animate = Animations.enabled(prefs)
         history.add(next)
-        saveHistory()
+        historyDirty = true
+        historySamples++
+        if (historySamples >= HISTORY_SAVE_EVERY) saveHistory()
         val oldBattery = displayBattery
         val oldMemory = displayMemory
         val oldStorage = displayStorage
+        val newBattery = next.batteryPercent.toFloat()
+        val newMemory = next.memoryRatio * 100f
+        val newStorage = next.storageRatio * 100f
+        val displayMoved = abs(oldBattery - newBattery) >= 0.01f ||
+            abs(oldMemory - newMemory) >= 0.05f ||
+            abs(oldStorage - newStorage) >= 0.05f
         snapshot = next
         state = VitalsMath.state(next)
         stateColor = when (state) {
@@ -382,13 +412,13 @@ class DeviceStatusView(
             VitalsState.WARM -> WARM
             VitalsState.CRITICAL -> CRITICAL
         }
-        displayBattery = next.batteryPercent.toFloat()
-        displayMemory = next.memoryRatio * 100f
-        displayStorage = next.storageRatio * 100f
         updateSummary()
-        if (!animate) {
+        if (!animate || !displayMoved) {
             batteryAnimator?.cancel()
             batteryAnimator = null
+            displayBattery = newBattery
+            displayMemory = newMemory
+            displayStorage = newStorage
             invalidate()
         } else {
             batteryAnimator?.cancel()
@@ -396,9 +426,9 @@ class DeviceStatusView(
                 duration = 320L
                 addUpdateListener {
                     val p = it.animatedValue as Float
-                    displayBattery = oldBattery + (next.batteryPercent - oldBattery) * p
-                    displayMemory = oldMemory + (next.memoryRatio * 100f - oldMemory) * p
-                    displayStorage = oldStorage + (next.storageRatio * 100f - oldStorage) * p
+                    displayBattery = oldBattery + (newBattery - oldBattery) * p
+                    displayMemory = oldMemory + (newMemory - oldMemory) * p
+                    displayStorage = oldStorage + (newStorage - oldStorage) * p
                     invalidate()
                 }
                 start()
@@ -426,6 +456,7 @@ class DeviceStatusView(
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE) saveHistory()
         if (visibility == VISIBLE && isActive() &&
             com.supernova.launcher.automation.AutomationStore.widgetRefreshPolicy(context).refreshOnVisibility
         ) {
@@ -438,6 +469,7 @@ class DeviceStatusView(
         super.onWindowVisibilityChanged(visibility)
         windowVisible = visibility == VISIBLE
         updateReceivers()
+        if (visibility != VISIBLE) saveHistory()
         if (visibility == VISIBLE && isActive() &&
             com.supernova.launcher.automation.AutomationStore.widgetRefreshPolicy(context).refreshOnVisibility
         ) {
@@ -527,6 +559,9 @@ class DeviceStatusView(
     }
 
     private fun saveHistory() {
+        if (!historyDirty) return
+        historyDirty = false
+        historySamples = 0
         store.edit()
             .putString(historyKey(KEY_TEMP), history.temperature().joinToString(","))
             .putString(historyKey(KEY_CPU), history.cpu().joinToString(","))
@@ -541,6 +576,7 @@ class DeviceStatusView(
 
     companion object {
         private const val HISTORY_SIZE = 60
+        private const val HISTORY_SAVE_EVERY = 4
         private const val GB = 1_073_741_824L
         private const val STORE = "supernova_vitals"
         private const val KEY_TEMP = "temperature"

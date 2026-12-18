@@ -7,12 +7,14 @@ import android.os.SystemClock
 // Notes a frozen main thread in the crash log: how long it froze, how long
 // after the process started, and where the main thread was a second in.
 // "Home took ten seconds" came with nothing to go on; this is the evidence a
-// shared log brings. It runs only while the launcher is in front (started),
-// so it never wakes the phone in the background.
+// shared log brings. It runs only for a while after the launcher starts (or
+// returns to front) and never in the background, so a home screen left open
+// is not pinged every second all day.
 object MainStallWatch {
     private const val STALL_MS = 1_000L
     private const val GIVE_UP_MS = 30_000L
     private const val POLL_MS = 100L
+    private const val WATCH_WINDOW_MS = 30_000L
     private const val FRAMES = 25
 
     private val main = Handler(Looper.getMainLooper())
@@ -21,32 +23,42 @@ object MainStallWatch {
     private var running = false
 
     @Volatile
+    private var startedAt = 0L
+
+    @Volatile
     private var answeredAt = 0L
     private var watcher: Thread? = null
 
     // Main thread only, from onStart and onStop.
     fun start() {
-        if (running) return
-        running = true
-        watcher = Thread(::watch, "stall-watch").apply {
-            isDaemon = true
-            start()
+        synchronized(this) {
+            if (running) return
+            running = true
+            startedAt = SystemClock.uptimeMillis()
+            watcher = Thread(::watch, "stall-watch").apply {
+                isDaemon = true
+                start()
+            }
         }
     }
 
     fun stop() {
-        running = false
-        watcher?.interrupt()
-        watcher = null
+        synchronized(this) {
+            running = false
+            watcher?.interrupt()
+            watcher = null
+        }
     }
 
     // The main thread answers a ping a second. One unanswered after a
     // second is a freeze, which began after the last answer and ended at
-    // this one's: its length is given as that range.
+    // this one's: its length is given as that range. After WATCH_WINDOW_MS
+    // without a freeze the watcher lets go: startup and returns from an app
+    // are where a home-screen stall shows up.
     private fun watch() {
         var lastAnswer = SystemClock.uptimeMillis()
         try {
-            while (running) {
+            while (running && SystemClock.uptimeMillis() - startedAt < WATCH_WINDOW_MS) {
                 val askedAt = SystemClock.uptimeMillis()
                 answeredAt = 0L
                 main.post { answeredAt = SystemClock.uptimeMillis() }
@@ -56,6 +68,13 @@ object MainStallWatch {
             }
         } catch (_: InterruptedException) {
             // Stopped.
+        } finally {
+            synchronized(this) {
+                if (watcher === Thread.currentThread()) {
+                    running = false
+                    watcher = null
+                }
+            }
         }
     }
 

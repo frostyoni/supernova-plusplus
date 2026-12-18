@@ -105,6 +105,7 @@ class SupernovaNotificationListener : NotificationListenerService() {
         state.value = BadgeState()
         seen = emptyList()
         previews = emptyMap()
+        synchronized(faceCache) { faceCache.clear() }
         super.onListenerDisconnected()
     }
 
@@ -136,6 +137,13 @@ class SupernovaNotificationListener : NotificationListenerService() {
     private val refreshRunnable = Runnable { refresh() }
     @Volatile private var dirty = false
     @Volatile private var pendingRanking: RankingMap? = null
+
+    // A notification's face can be parsed from its extras and icons, which
+    // touches every badged app's messaging style on each refresh. Keep what
+    // was parsed for the notification at its post time: a burst of other
+    // apps' updates must not re-read it.
+    private data class FaceEntry(val postTime: Long, val face: BadgeFace)
+    private val faceCache = HashMap<String, FaceEntry>()
 
     private fun scheduleRefresh() {
         if (!isUiVisible()) {
@@ -183,32 +191,46 @@ class SupernovaNotificationListener : NotificationListenerService() {
             item.copy(counted = candidates[index] in counted)
         }
         refreshedAt = android.os.SystemClock.elapsedRealtime()
+        val cachedFaces = synchronized(faceCache) { HashMap(faceCache) }
+        val computedFaces = HashMap<String, BadgeFace>()
         // Counts and faces land together, so one redraw sees both.
         state.value = BadgeState(
             counts = BadgeCounting.counts(candidates),
             faces = badged
                 .groupBy(::appKey)
-                .mapValues { (_, group) -> faceOf(group.maxBy { it.postTime }) },
+                .mapValues { (_, group) ->
+                    faceFor(group.maxBy { it.postTime }, cachedFaces, computedFaces)
+                },
             shortcutCounts = BadgeCounting.shortcutCounts(candidates),
             shortcutFaces = badged
                 .filter { it.notification.shortcutId != null }
                 .groupBy { BadgeTarget(appKey(it), it.notification.shortcutId) }
-                .mapValues { (_, group) -> faceOf(group.maxBy { it.postTime }) }
+                .mapValues { (_, group) ->
+                    faceFor(group.maxBy { it.postTime }, cachedFaces, computedFaces)
+                }
         )
-        // Every badged notification's title/text per app, newest first, for
-        // the popup menu's preview lines: it shows two, and a swiped one's
-        // place goes to the next, so each notification behind the badge can
-        // be cleared there. Rebuilt wholesale so removals never leak.
-        // The same notifications as the badge: the preview shows the content
-        // of an app "with a badge".
-        previews = badged
+        val activeKeys = active.mapTo(HashSet(active.size)) { it.key }
+        synchronized(faceCache) {
+            faceCache.keys.retainAll(activeKeys)
+            computedFaces.forEach { (key, face) -> faceCache[key] = FaceEntry(face.postTime, face) }
+        }
+        previews = previewsOf(badged)
+    }
+
+    // Every badged notification's title/text per app, newest first, for
+    // the popup menu's preview lines: it shows two, and a swiped one's
+    // place goes to the next, so each notification behind the badge can
+    // be cleared there. Rebuilt wholesale so removals never leak.
+    // The same notifications as the badge: the preview shows the content
+    // of an app "with a badge".
+    private fun previewsOf(badged: List<StatusBarNotification>): Map<String, List<NotificationPreview>> =
+        badged
             .groupBy(::appKey)
             .mapValues { (_, group) ->
                 group.sortedByDescending { it.postTime }
                     .mapNotNull(::previewOf)
             }
             .filterValues { it.isNotEmpty() }
-    }
 
     private fun isUiVisible(): Boolean =
         (application as? com.supernova.launcher.SupernovaApp)?.uiVisible == true
@@ -235,6 +257,16 @@ class SupernovaNotificationListener : NotificationListenerService() {
             groupKey = sbn.groupKey.orEmpty(),
             shortcutId = notification.shortcutId
         )
+    }
+
+    private fun faceFor(
+        sbn: StatusBarNotification,
+        cachedFaces: Map<String, FaceEntry>,
+        computedFaces: MutableMap<String, BadgeFace>
+    ): BadgeFace {
+        val cached = cachedFaces[sbn.key]
+        if (cached != null && cached.postTime == sbn.postTime) return cached.face
+        return computedFaces.getOrPut(sbn.key) { faceOf(sbn) }
     }
 
     private fun faceOf(sbn: StatusBarNotification): BadgeFace {

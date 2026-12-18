@@ -1041,7 +1041,13 @@ class SettingsActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.onUiStarted()
+    }
+
     override fun onStop() {
+        viewModel.onUiStopped()
         super.onStop()
         saveOpenAccordions()
         if (!isChangingConfigurations) {

@@ -129,14 +129,28 @@ class LauncherViewModel(
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
     private val refreshDeferred = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val iconWarmDeferred = java.util.concurrent.atomic.AtomicBoolean(false)
+    // This view model's own screen, not just any Supernova screen: a
+    // stopped Settings task in recents must not rescan alongside the
+    // launcher, nor the stopped launcher alongside Settings.
+    private val hostActive = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    private fun uiVisible(): Boolean =
-        (getApplication<Application>() as? com.supernova.launcher.SupernovaApp)?.uiVisible == true
+    private fun isHostActive(): Boolean = hostActive.get()
 
-    // Called from the launcher activity's onStart: package callbacks while
-    // the launcher was hidden only set refreshDeferred, so scan once now.
+    // Called from each host activity's onStart: package and icon changes
+    // made while this screen was hidden are caught up now.
     fun onUiStarted() {
+        hostActive.set(true)
         if (refreshDeferred.getAndSet(false)) refreshRequests.tryEmit(true)
+        if (iconWarmDeferred.getAndSet(false)) {
+            viewModelScope.launch(Dispatchers.Default) {
+                catalog.warmIcons(homeApps(repository.modelFlow.first()))
+            }
+        }
+    }
+
+    fun onUiStopped() {
+        hostActive.set(false)
     }
 
     // What state holds until the first real one: not loaded, but with the
@@ -276,7 +290,7 @@ class LauncherViewModel(
         // overwrite a newer list.
         viewModelScope.launch(Dispatchers.Default) {
             refreshRequests.collect { immediate ->
-                if (!uiVisible()) {
+                if (!isHostActive()) {
                     refreshDeferred.set(true)
                     return@collect
                 }
@@ -287,7 +301,7 @@ class LauncherViewModel(
                 // to nothing. It also starves the rescan while a long burst
                 // keeps arriving, where this scans every COALESCE_MS.
                 if (!immediate) delay(REFRESH_COALESCE_MS)
-                if (!uiVisible()) {
+                if (!isHostActive()) {
                     refreshDeferred.set(true)
                     return@collect
                 }
@@ -377,10 +391,16 @@ class LauncherViewModel(
                 signalConfigAppliedIfReady()
                 if (!firstConfig && redraw) {
                     // What the home screen shows draws before it rebinds, so
-                    // it changes at once rather than icon by icon; the rest
-                    // follows in the refresh's warm (#288).
-                    withContext(Dispatchers.Default) { warmHomeFirst() }
-                    requestRefresh(immediate = true)
+                    // it changes at once rather than icon by icon (#288). An
+                    // icon-setting change moves no app list, so warm the home
+                    // screen directly instead of enumerating every app.
+                    if (isHostActive()) {
+                        withContext(Dispatchers.Default) {
+                            catalog.warmIcons(homeApps(repository.modelFlow.first()))
+                        }
+                    } else {
+                        iconWarmDeferred.set(true)
+                    }
                     iconGeneration.value += 1
                 }
             }
@@ -709,7 +729,7 @@ class LauncherViewModel(
     // broadcasts can arrive while another app is in front, so defer the
     // enumeration and icon warm until a Supernova screen is visible again.
     private fun requestRefresh(immediate: Boolean) {
-        if (!uiVisible()) {
+        if (!isHostActive()) {
             refreshDeferred.set(true)
             return
         }
@@ -733,7 +753,7 @@ class LauncherViewModel(
         // render lock keeps this safe alongside main-thread misses. Skip the
         // icon warm if the UI went away mid-scan; the next visible start
         // rescans and warms what it needs.
-        if (uiVisible()) {
+        if (isHostActive()) {
             catalog.warmIcons(homeApps(repository.modelFlow.first()))
         } else {
             refreshDeferred.set(true)
