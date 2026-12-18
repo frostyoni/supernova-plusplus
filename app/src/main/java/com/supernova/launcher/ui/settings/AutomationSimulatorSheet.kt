@@ -382,10 +382,13 @@ object AutomationSimulatorSheet {
         val names = scenes.associate { it.id to it.name }
         sheet.note(context.getString(R.string.automation_conflict_finder_tested, report.tested))
         if (report.capped) {
-            sheet.note(context.getString(
-                R.string.automation_conflict_finder_capped,
-                com.supernova.launcher.automation.AutomationConflictFinder.DEFAULT_MAX_COMBINATIONS
-            ))
+            val limit = com.supernova.launcher.automation.AutomationConflictFinder
+                .DEFAULT_MAX_COMBINATIONS
+            sheet.note(
+                context.resources.getQuantityString(
+                    R.plurals.automation_conflict_finder_capped, limit, limit
+                )
+            )
         }
         sheet.row(
             title = context.getString(R.string.automation_conflict_finder_never),

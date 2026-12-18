@@ -50,6 +50,7 @@ Release signing is configured outside the repository. Never commit a keystore, p
 - GitHub release tags mirror `versionName` without the leading `v` if one is used.
 - Add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for every publish. The build attaches that directory as app assets, so Settings → About → What's new reads the release notes matching the versionCode. Keep the file under 500 characters for store limits.
 - Update `README.md` (current release), `docs/FEATURES.md`, `PRIVACY.md` and this file when a release adds user-facing features, permissions or stored data.
+- Localization: every translatable string and plural must exist in each locale's `values-xx/strings.xml` or its explicit English fallback `values-xx/strings_fallback.xml`. `LocaleCoverageTest` enforces this; MissingTranslation is intentionally not in `lint-baseline.xml`, so CI catches new keys that do not land in a locale.
 
 ## Package identity
 
