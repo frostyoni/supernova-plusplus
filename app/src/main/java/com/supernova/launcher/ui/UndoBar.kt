@@ -29,6 +29,11 @@ class UndoBar {
     // A removal's Undo is waiting.
     val isUp: Boolean get() = showing != null
 
+    // Expire the bar without invoking its Undo (the state it pointed at is stale).
+    fun dismiss() {
+        showing?.bar?.dismiss()
+    }
+
     // `setup` places the bar (anchor, elevation); it runs again on a bar
     // taken over, from the bar's own resting state.
     fun show(host: View, text: CharSequence, duration: Int, entry: Entry, setup: (Snackbar) -> Unit = {}) {

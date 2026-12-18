@@ -694,6 +694,48 @@ class AutomationHubTest {
     }
 
     @Test
+    fun staleSceneApplyUndoCannotUndoAnotherScene() = runHubTest {
+        val env = FakeEnv()
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene()))
+        hub.attachHost(host)
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals("car", hub.automationState().appliedSceneKey)
+
+        var undone = true
+        hub.undoAutomaticScene("other") { undone = it }
+        advanceUntilIdle()
+        assertFalse(undone)
+        assertEquals("car", hub.automationState().appliedSceneKey)
+        assertEquals(listOf("car"), host.appliedScenes)
+        assertTrue(env.baseline != null)
+    }
+
+    @Test
+    fun expiredSceneEndUndoCardCannotRestoreStaleSnapshot() = runHubTest {
+        val env = FakeEnv()
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene()))
+        hub.attachHost(host)
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+        assertEquals(listOf("car"), host.endedScenes)
+
+        hub.expireSceneEndUndo("car")
+        assertTrue(env.sceneEndUndoClears >= 1)
+        var undone = true
+        hub.undoAutomaticSceneEnd("car") { undone = it }
+        advanceUntilIdle()
+        assertFalse(undone)
+        assertTrue(host.restoredSnapshots.isEmpty())
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+    }
+
+    @Test
     fun coldStartSceneLoadAndRuleChangesReplanMonitorAndRemovedRuleEndsScene() = runHubTest {
         val env = FakeEnv()
         val hub = AutomationHub(env, this)

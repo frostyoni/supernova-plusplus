@@ -619,10 +619,14 @@ class AutomationHub internal constructor(
     // baseline (the manual baseline scene when one exists, otherwise the
     // implicit baseline snapshot) and hold automatic scenes there until the
     // user resumes automatic switching.
-    fun undoAutomaticScene(onDone: (Boolean) -> Unit = {}) {
+    fun undoAutomaticScene(
+        expectedSceneId: String? = null,
+        onDone: (Boolean) -> Unit = {}
+    ) {
         val activeHost = host
         if (applying || activeHost == null || !activeHost.isUiReady() ||
-            state.manualOverride || state.appliedSceneKey == BASELINE_KEY
+            state.manualOverride || state.appliedSceneKey == BASELINE_KEY ||
+            (expectedSceneId != null && state.appliedSceneKey != expectedSceneId)
         ) {
             onDone(false)
             return
@@ -766,6 +770,11 @@ class AutomationHub internal constructor(
             }
             onDone(true)
         }
+    }
+
+    fun expireSceneEndUndo(sceneId: String) {
+        if (sceneEndUndo?.sceneId != sceneId) return
+        clearSceneEndUndo()
     }
 
     private fun clearSceneEndUndo() {

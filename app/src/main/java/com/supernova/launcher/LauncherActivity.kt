@@ -489,6 +489,7 @@ class LauncherActivity :
     private val undoBar = com.supernova.launcher.ui.UndoBar()
     private var activityResumed = false
     private var pendingSceneUndo: PendingSceneUndo? = null
+    private var activeSceneUndo: PendingSceneUndo? = null
 
     private enum class SceneUndoKind { APPLIED, APPLIED_BACKGROUND, ENDED }
 
@@ -615,12 +616,14 @@ class LauncherActivity :
 
         override fun onAutomationChanged() {
             updateAutomationPauseChip()
+            expireStaleSceneUndo()
         }
 
         override fun onAutomationEffectiveChanged(sceneKey: String) {
             if (::widgets.isInitialized) widgets.refreshNativeWidgetsOnSceneChange()
             if (::feed.isInitialized && feed.isOpen) feed.refreshSources()
             updateAutomationPauseChip()
+            expireStaleSceneUndo()
         }
 
         override fun onAutomationSceneApplied(sceneId: String) {
@@ -1905,11 +1908,13 @@ class LauncherActivity :
 
     private fun showSceneUndo(pending: PendingSceneUndo, name: String) {
         if (!::binding.isInitialized) return
+        activeSceneUndo = pending
         val undo = com.supernova.launcher.ui.UndoBar.Entry(
             onUndo = {
+                if (activeSceneUndo === pending) activeSceneUndo = null
                 when (pending.kind) {
                     SceneUndoKind.APPLIED, SceneUndoKind.APPLIED_BACKGROUND -> {
-                        automationHub.undoAutomaticScene { ok ->
+                        automationHub.undoAutomaticScene(pending.sceneId) { ok ->
                             if (!ok) {
                                 Toast.makeText(
                                     this@LauncherActivity,
@@ -1932,7 +1937,12 @@ class LauncherActivity :
                     }
                 }
             },
-            onEnd = { _, _ -> }
+            onEnd = { _, _ ->
+                if (activeSceneUndo === pending) activeSceneUndo = null
+                if (pending.kind == SceneUndoKind.ENDED) {
+                    automationHub.expireSceneEndUndo(pending.sceneId)
+                }
+            }
         )
         val text = when (pending.kind) {
             SceneUndoKind.APPLIED -> getString(R.string.automation_scene_applied, name)
@@ -1949,13 +1959,42 @@ class LauncherActivity :
         }
     }
 
+    private fun sceneUndoStillValid(
+        pending: PendingSceneUndo,
+        state: com.supernova.launcher.automation.AutomationState
+    ): Boolean = when (pending.kind) {
+        SceneUndoKind.APPLIED, SceneUndoKind.APPLIED_BACKGROUND ->
+            !state.manualOverride && state.appliedSceneKey == pending.sceneId
+        SceneUndoKind.ENDED ->
+            !state.manualOverride && state.appliedSceneKey == com.supernova.launcher.automation.BASELINE_KEY &&
+                state.effectiveSceneKey == com.supernova.launcher.automation.BASELINE_KEY
+    }
+
+    private fun expireStaleSceneUndo() {
+        if (!::binding.isInitialized) return
+        val state = automationHub.automationState()
+        pendingSceneUndo?.takeIf { !sceneUndoStillValid(it, state) }?.let { stale ->
+            pendingSceneUndo = null
+            if (stale.kind == SceneUndoKind.ENDED) automationHub.expireSceneEndUndo(stale.sceneId)
+        }
+        activeSceneUndo?.takeIf { !sceneUndoStillValid(it, state) }?.let { stale ->
+            activeSceneUndo = null
+            undoBar.dismiss()
+            if (stale.kind == SceneUndoKind.ENDED) automationHub.expireSceneEndUndo(stale.sceneId)
+        }
+    }
+
     private fun maybeShowPendingSceneUndo() {
         if (!isLauncherInteractive()) return
         val pending = pendingSceneUndo ?: return
         pendingSceneUndo = null
-        val name = viewModel.scenes.value.firstOrNull { it.id == pending.sceneId }?.name
-            ?: pending.sceneId
-        showSceneUndo(pending, name)
+        if (!sceneUndoStillValid(pending, automationHub.automationState())) {
+            if (pending.kind == SceneUndoKind.ENDED) automationHub.expireSceneEndUndo(pending.sceneId)
+        } else {
+            val name = viewModel.scenes.value.firstOrNull { it.id == pending.sceneId }?.name
+                ?: pending.sceneId
+            showSceneUndo(pending, name)
+        }
     }
 
     override fun onPostResume() {
