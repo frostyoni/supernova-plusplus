@@ -26,6 +26,12 @@ class SupernovaApp : Application() {
     // all of our UI is hidden.
     private var startedActivities = 0
 
+    // True while any Supernova screen is started. Background listeners use
+    // this to skip work that only matters for a visible launcher.
+    @Volatile
+    var uiVisible: Boolean = false
+        private set
+
     override fun onCreate() {
         super.onCreate()
         installCrashHandler()
@@ -38,11 +44,17 @@ class SupernovaApp : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: android.app.Activity) {
                 startedActivities++
+                if (startedActivities == 1) {
+                    uiVisible = true
+                    com.supernova.launcher.notification.SupernovaNotificationListener
+                        .refreshForUi(this@SupernovaApp)
+                }
             }
 
             override fun onActivityStopped(activity: android.app.Activity) {
                 if (startedActivities > 0) startedActivities--
                 if (startedActivities == 0) {
+                    uiVisible = false
                     // Fully hidden: keep the pinned home/dock/neighbour set
                     // hot, drop the cold drawer/off-page tail. The disk cache
                     // refills on demand when the launcher returns.

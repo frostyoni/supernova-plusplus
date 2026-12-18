@@ -94,13 +94,13 @@ class SupernovaNotificationListener : NotificationListenerService() {
         super.onListenerConnected()
         connected = true
         live = java.lang.ref.WeakReference(this)
-        handler.removeCallbacks(refreshRunnable)
-        handler.post(refreshRunnable)
+        scheduleRefresh()
     }
 
     override fun onListenerDisconnected() {
         connected = false
         live = null
+        dirty = false
         handler.removeCallbacks(refreshRunnable)
         state.value = BadgeState()
         seen = emptyList()
@@ -108,15 +108,24 @@ class SupernovaNotificationListener : NotificationListenerService() {
         super.onListenerDisconnected()
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = scheduleRefresh()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        pendingRanking = null
+        scheduleRefresh()
+    }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) = scheduleRefresh()
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        pendingRanking = null
+        scheduleRefresh()
+    }
 
     // Whether a notification may badge lives in its ranking, and the system
     // "App icon badges" switch or a channel's badge toggle changes only that:
     // no post or removal follows, so without this the counts kept the old
     // verdict until the next notification arrived.
-    override fun onNotificationRankingUpdate(rankingMap: RankingMap?) = scheduleRefresh()
+    override fun onNotificationRankingUpdate(rankingMap: RankingMap?) {
+        pendingRanking = rankingMap
+        scheduleRefresh()
+    }
 
     // Each refresh reads every active notification back over binder, so a
     // burst of posts (a group and its children, a sync) is read once, a
@@ -125,30 +134,53 @@ class SupernovaNotificationListener : NotificationListenerService() {
     // timer) took its time from the launcher's frames and touches.
     private val handler = android.os.Handler(refreshThread.looper)
     private val refreshRunnable = Runnable { refresh() }
+    @Volatile private var dirty = false
+    @Volatile private var pendingRanking: RankingMap? = null
 
     private fun scheduleRefresh() {
+        if (!isUiVisible()) {
+            // Notification work only matters when a Supernova screen is
+            // visible; read the backlog once when the UI comes back.
+            dirty = true
+            pendingRanking = null
+            return
+        }
         handler.removeCallbacks(refreshRunnable)
         handler.postDelayed(refreshRunnable, REFRESH_DELAY_MS)
     }
 
     private fun refresh() {
+        if (!isUiVisible()) {
+            dirty = true
+            pendingRanking = null
+            return
+        }
+        dirty = false
         val active = runCatching { activeNotifications }.getOrNull() ?: return
-        val ranking = runCatching { currentRanking }.getOrNull()
+        val ranking = pendingRanking?.also { pendingRanking = null }
+            ?: runCatching { currentRanking }.getOrNull()
         val scratch = NotificationListenerService.Ranking()
-        val candidates = active.map { candidateOf(it, ranking, scratch) }
-        val counted = BadgeCounting.badged(candidates).toHashSet()
-        val badged = active.filterIndexed { index, _ -> candidates[index] in counted }
-        seen = active.mapIndexed { index, sbn ->
+        val candidates = ArrayList<BadgeCounting.Candidate>(active.size)
+        val seenNow = ArrayList<BadgeReport.Seen>(active.size)
+        for (index in active.indices) {
+            val sbn = active[index]
             val ranked = ranking?.getRanking(sbn.key, scratch) == true
-            BadgeReport.Seen(
+            val candidate = candidateOf(sbn, ranked, scratch)
+            candidates += candidate
+            seenNow += BadgeReport.Seen(
                 packageName = sbn.packageName,
                 userId = sbn.user.hashCode(),
-                candidate = candidates[index],
-                counted = candidates[index] in counted,
+                candidate = candidate,
+                counted = false,
                 ranked = ranked,
                 dndHidesBadge = ranked &&
                     (scratch.suppressedVisualEffects and NotificationManager.Policy.SUPPRESSED_EFFECT_BADGE) != 0
             )
+        }
+        val counted = BadgeCounting.badged(candidates).toHashSet()
+        val badged = active.filterIndexed { index, _ -> candidates[index] in counted }
+        seen = seenNow.mapIndexed { index, item ->
+            item.copy(counted = candidates[index] in counted)
         }
         refreshedAt = android.os.SystemClock.elapsedRealtime()
         // Counts and faces land together, so one redraw sees both.
@@ -178,16 +210,19 @@ class SupernovaNotificationListener : NotificationListenerService() {
             .filterValues { it.isNotEmpty() }
     }
 
+    private fun isUiVisible(): Boolean =
+        (application as? com.supernova.launcher.SupernovaApp)?.uiVisible == true
+
     private fun appKey(sbn: StatusBarNotification): String = "${sbn.user.hashCode()}/${sbn.packageName}"
 
     private fun candidateOf(
         sbn: StatusBarNotification,
-        ranking: NotificationListenerService.RankingMap?,
+        ranked: Boolean,
         scratch: NotificationListenerService.Ranking
     ): BadgeCounting.Candidate {
         val notification = sbn.notification
         val extras = notification.extras
-        val canShowBadge = ranking == null || !ranking.getRanking(sbn.key, scratch) || scratch.canShowBadge()
+        val canShowBadge = !ranked || scratch.canShowBadge()
         return BadgeCounting.Candidate(
             appKey = appKey(sbn),
             number = notification.number,
@@ -263,6 +298,20 @@ class SupernovaNotificationListener : NotificationListenerService() {
         fun clear(key: String): Boolean {
             val service = live?.get() ?: return false
             return com.supernova.launcher.runLogged("clear notification") { service.cancelNotification(key) }.isSuccess
+        }
+
+        // Called when a Supernova screen comes to the foreground. If the
+        // listener skipped events while the UI was hidden, read the current
+        // set once now instead of waking the process for every notification
+        // in the background.
+        @Suppress("ReturnCount")
+        fun refreshForUi(context: Context) {
+            val app = context.applicationContext as? com.supernova.launcher.SupernovaApp ?: return
+            if (!app.uiVisible) return
+            val service = live?.get() ?: return
+            if (!service.dirty) return
+            service.handler.removeCallbacks(service.refreshRunnable)
+            service.handler.post(service.refreshRunnable)
         }
 
         // Access granted but no connection: some systems drop the binding

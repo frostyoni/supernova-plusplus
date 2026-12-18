@@ -64,14 +64,15 @@ class DeviceStatusView(
     }
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (com.supernova.launcher.automation.AutomationStore.widgetRefreshPolicy(context ?: this@DeviceStatusView.context)
+            if (isActive() &&
+                com.supernova.launcher.automation.AutomationStore.widgetRefreshPolicy(context ?: this@DeviceStatusView.context)
                     .refreshOnSystemEvents
             ) {
                 sample()
             }
         }
     }
-    private val sceneRefresh = Runnable { sample() }
+    private val sceneRefresh = Runnable { if (isActive()) sample() }
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             screenOn = intent?.action == Intent.ACTION_SCREEN_ON
@@ -79,6 +80,11 @@ class DeviceStatusView(
         }
     }
     private var screenOn = true
+    private var windowVisible = false
+    private var receiversRegistered = false
+
+    private fun isActive(): Boolean =
+        isAttachedToWindow && isShown && windowVisible && screenOn
 
     private var snapshot = VitalsSnapshot()
     private var displayBattery = 0f
@@ -134,34 +140,51 @@ class DeviceStatusView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        context.registerReceiver(
-            screenReceiver,
-            IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_SCREEN_OFF)
-            }
-        )
-        screenOn = context.getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        windowVisible = windowVisibility == VISIBLE
+        updateReceivers()
         schedule()
-        if (isShown) sample()
+        if (width > 0 && isActive()) sample()
     }
 
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(sampleRunnable)
         batteryAnimator?.cancel()
         batteryAnimator = null
-        runCatching { context.unregisterReceiver(batteryReceiver) }
-        runCatching { context.unregisterReceiver(screenReceiver) }
+        unregisterReceivers()
         saveHistory()
         super.onDetachedFromWindow()
+    }
+
+    private fun updateReceivers() {
+        val want = isAttachedToWindow && windowVisible
+        if (want && !receiversRegistered) {
+            context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            context.registerReceiver(
+                screenReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                }
+            )
+            screenOn = context.getSystemService(PowerManager::class.java)?.isInteractive ?: true
+            receiversRegistered = true
+        } else if (!want && receiversRegistered) {
+            unregisterReceivers()
+        }
+    }
+
+    private fun unregisterReceivers() {
+        if (!receiversRegistered) return
+        receiversRegistered = false
+        runCatching { context.unregisterReceiver(batteryReceiver) }
+        runCatching { context.unregisterReceiver(screenReceiver) }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         expanded = item.spanX >= 4 || w.toFloat() / h.coerceAtLeast(1) >= 1.55f
         if (w > 0 && h > 0) {
-            if (isShown && screenOn) sample()
+            if (isActive()) sample()
             schedule()
         }
     }
@@ -344,7 +367,7 @@ class DeviceStatusView(
     }
 
     private fun sample() {
-        if (width == 0) return
+        if (width == 0 || !isActive()) return
         val next = reader.read(prefs.vitalsCpu)
         val animate = Animations.enabled(prefs)
         history.add(next)
@@ -385,7 +408,7 @@ class DeviceStatusView(
 
     private val sampleRunnable = object : Runnable {
         override fun run() {
-            if (!isShown || !screenOn) return
+            if (!isActive()) return
             sample()
             handler.postDelayed(this, refreshMs())
         }
@@ -393,14 +416,17 @@ class DeviceStatusView(
 
     private fun schedule() {
         handler.removeCallbacks(sampleRunnable)
-        if (isAttachedToWindow && isShown && screenOn) {
+        if (isActive()) {
             handler.postDelayed(sampleRunnable, refreshMs())
+        } else {
+            batteryAnimator?.cancel()
+            batteryAnimator = null
         }
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE && isShown && screenOn &&
+        if (visibility == VISIBLE && isActive() &&
             com.supernova.launcher.automation.AutomationStore.widgetRefreshPolicy(context).refreshOnVisibility
         ) {
             sample()
@@ -410,7 +436,9 @@ class DeviceStatusView(
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == VISIBLE && isShown && screenOn &&
+        windowVisible = visibility == VISIBLE
+        updateReceivers()
+        if (visibility == VISIBLE && isActive() &&
             com.supernova.launcher.automation.AutomationStore.widgetRefreshPolicy(context).refreshOnVisibility
         ) {
             sample()

@@ -56,6 +56,13 @@ class AutomationReceiver : BroadcastReceiver() {
 object BackgroundFacts {
     fun collect(context: Context, conditions: List<ContextCondition>): ContextFacts {
         val now = Calendar.getInstance()
+        val triggers = conditions.mapTo(HashSet()) { it.trigger }
+        val needsAudio = triggers.any {
+            it == ContextTrigger.WIRED_HEADPHONES ||
+                it == ContextTrigger.BLUETOOTH_AUDIO ||
+                it == ContextTrigger.AUDIO_DEVICE
+        }
+        val needsCharger = AutomationWakePolicy.hasChargerDependency(conditions)
         val keywords = conditions
             .filter { it.trigger == ContextTrigger.CALENDAR_KEYWORD }
             .mapNotNull { it.keyword?.trim()?.takeIf(String::isNotEmpty) }
@@ -66,17 +73,21 @@ object BackgroundFacts {
             keywords.filter { CalendarKeyword.matchesToday(context, it) }.toSet()
         }
         return ContextFacts(
-            outputs = AudioOutputs.current(context),
+            outputs = if (needsAudio) AudioOutputs.current(context) else emptyList(),
             mediaPlaying = false,
             mediaKnown = false,
-            charger = ChargerProbe.peek(context),
+            charger = if (needsCharger) ChargerProbe.peek(context) else null,
             calendarKeywords = calendarHits,
             minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE),
             day = isoDay(now),
-            charging = ChargerProbe.chargingState(context),
+            charging = if (needsCharger) ChargerProbe.chargingState(context) else null,
             dateKey = now.get(Calendar.YEAR) * 10000 + (now.get(Calendar.MONTH) + 1) * 100 +
                 now.get(Calendar.DAY_OF_MONTH),
-            launchCounts = com.supernova.launcher.data.LocalLaunchUsage.counts(context)
+            launchCounts = if (ContextTrigger.HOURLY_USAGE in triggers) {
+                com.supernova.launcher.data.LocalLaunchUsage.counts(context)
+            } else {
+                emptyMap()
+            }
         )
     }
 

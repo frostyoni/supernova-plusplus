@@ -128,6 +128,16 @@ class LauncherViewModel(
         replay = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
+    private val refreshDeferred = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun uiVisible(): Boolean =
+        (getApplication<Application>() as? com.supernova.launcher.SupernovaApp)?.uiVisible == true
+
+    // Called from the launcher activity's onStart: package callbacks while
+    // the launcher was hidden only set refreshDeferred, so scan once now.
+    fun onUiStarted() {
+        if (refreshDeferred.getAndSet(false)) refreshRequests.tryEmit(true)
+    }
 
     // What state holds until the first real one: not loaded, but with the
     // settings as the process last read them rather than the defaults. A
@@ -266,6 +276,10 @@ class LauncherViewModel(
         // overwrite a newer list.
         viewModelScope.launch(Dispatchers.Default) {
             refreshRequests.collect { immediate ->
+                if (!uiVisible()) {
+                    refreshDeferred.set(true)
+                    return@collect
+                }
                 // Package changes arrive in bursts, so let the burst settle
                 // and enumerate once over the result. Deliberately a plain
                 // delay rather than Flow.debounce: debounce is still
@@ -273,6 +287,10 @@ class LauncherViewModel(
                 // to nothing. It also starves the rescan while a long burst
                 // keeps arriving, where this scans every COALESCE_MS.
                 if (!immediate) delay(REFRESH_COALESCE_MS)
+                if (!uiVisible()) {
+                    refreshDeferred.set(true)
+                    return@collect
+                }
                 doRefresh()
             }
         }
@@ -687,8 +705,14 @@ class LauncherViewModel(
         currentPageFlow.value = page
     }
 
-    // Ask for a rescan; the collector in init decides when it runs.
+    // Ask for a rescan; the collector in init decides when it runs. Package
+    // broadcasts can arrive while another app is in front, so defer the
+    // enumeration and icon warm until a Supernova screen is visible again.
     private fun requestRefresh(immediate: Boolean) {
+        if (!uiVisible()) {
+            refreshDeferred.set(true)
+            return
+        }
         refreshRequests.tryEmit(immediate)
     }
 
@@ -706,9 +730,14 @@ class LauncherViewModel(
         appListCache.save(apps)
         pruneUninstalled(apps)
         // Pre-warm off the main thread so binds become cache hits; the
-        // render lock keeps this safe alongside main-thread misses. The home
-        // screen's icons first, after a redraw (#288); all hits otherwise.
-        catalog.warmIcons(homeApps(repository.modelFlow.first()) + apps)
+        // render lock keeps this safe alongside main-thread misses. Skip the
+        // icon warm if the UI went away mid-scan; the next visible start
+        // rescans and warms what it needs.
+        if (uiVisible()) {
+            catalog.warmIcons(homeApps(repository.modelFlow.first()))
+        } else {
+            refreshDeferred.set(true)
+        }
         if (stale) iconGeneration.value += 1
     }
 
@@ -784,10 +813,10 @@ class LauncherViewModel(
             lookRefresh.withLock {
                 if (refreshLook(state.value.prefs)) iconGeneration.value += 1 else return@launch
             }
-            // Nothing else warms after a theme flip: the drawer drew its
-            // icons one by one as it was opened.
+            // The drawer warms its own icons when opened; keep only the home
+            // screen hot after a theme flip.
             withContext(Dispatchers.Default) {
-                catalog.warmIcons(homeApps(repository.modelFlow.first()) + appsFlow.value)
+                catalog.warmIcons(homeApps(repository.modelFlow.first()))
             }
         }
     }

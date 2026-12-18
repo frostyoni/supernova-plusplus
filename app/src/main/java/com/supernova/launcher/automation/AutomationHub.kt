@@ -855,7 +855,6 @@ class AutomationHub internal constructor(
 
     private companion object {
         val BACKGROUND_TRIGGER_SOURCES = setOf(
-            "timer",
             "power connected",
             "power disconnected",
             "time changed",

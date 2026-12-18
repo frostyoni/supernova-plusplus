@@ -1462,29 +1462,40 @@ class LauncherActivity :
     // and over unchanged, and each report rebound every page, in the
     // background too (#500); all that follows reads only these colors.
     private var handledWallpaperColors: android.app.WallpaperColors? = null
+    private var pendingWallpaperColors: android.app.WallpaperColors? = null
+    private var hasPendingWallpaperColors = false
+
+    private fun applyWallpaperColors(colors: android.app.WallpaperColors?) {
+        if (colors != null && colors == handledWallpaperColors) return
+        handledWallpaperColors = colors
+        if (colors != null) com.supernova.launcher.ui.WallpaperStatusIcons.announced = colors
+        com.supernova.launcher.ui.theme.Styles.onWallpaperChanged()
+        // A Wallpaper palette's themed icons: nothing recreates the
+        // activity for that one.
+        viewModel.refreshThemedIcons()
+        // Based-on-wallpaper status icons; the guard skips it when
+        // their colour stays.
+        applySystemChrome(viewModel.state.value.prefs)
+        appliedDockChrome = null
+        // Palette-derived colors moved under everything the dock
+        // draws, and none of that is in its signature.
+        renderedDock = null
+        applyDockChrome(viewModel.state.value.prefs)
+        if (::drawer.isInitialized) drawer.invalidateStyle()
+        if (::search.isInitialized) search.invalidateStyle()
+        if (::feed.isInitialized) feed.invalidateStyle()
+        workspaceAdapter.invalidateAll()
+    }
 
     private val wallpaperColorsListener =
         WallpaperManager.OnColorsChangedListener { colors, which ->
             if (which and WallpaperManager.FLAG_SYSTEM != 0) {
-                if (colors != null && colors == handledWallpaperColors) return@OnColorsChangedListener
-                handledWallpaperColors = colors
-                if (colors != null) com.supernova.launcher.ui.WallpaperStatusIcons.announced = colors
-                com.supernova.launcher.ui.theme.Styles.onWallpaperChanged()
-                // A Wallpaper palette's themed icons: nothing recreates the
-                // activity for that one.
-                viewModel.refreshThemedIcons()
-                // Based-on-wallpaper status icons; the guard skips it when
-                // their colour stays.
-                applySystemChrome(viewModel.state.value.prefs)
-                appliedDockChrome = null
-                // Palette-derived colors moved under everything the dock
-                // draws, and none of that is in its signature.
-                renderedDock = null
-                applyDockChrome(viewModel.state.value.prefs)
-                if (::drawer.isInitialized) drawer.invalidateStyle()
-                if (::search.isInitialized) search.invalidateStyle()
-                if (::feed.isInitialized) feed.invalidateStyle()
-                workspaceAdapter.invalidateAll()
+                if ((application as? com.supernova.launcher.SupernovaApp)?.uiVisible != true) {
+                    pendingWallpaperColors = colors
+                    hasPendingWallpaperColors = true
+                    return@OnColorsChangedListener
+                }
+                applyWallpaperColors(colors)
             }
         }
 
@@ -1633,6 +1644,8 @@ class LauncherActivity :
         // Before the widgets start: AppCompat's onStart made the app
         // language the process default (#485; Android 9 has no post-start).
         AppLanguage.keepPhoneDefault(this)
+        viewModel.onUiStarted()
+        if (::feed.isInitialized) feed.resumeAfterHidden()
         MainStallWatch.start()
         startedSinceResume = true
         widgets.startListening()
@@ -1656,6 +1669,7 @@ class LauncherActivity :
 
     override fun onStop() {
         contextual.stop()
+        if (::feed.isInitialized) feed.pauseWhileHidden()
         automationHub.detachHost(automationHost)
         moveMode.cancel(silently = true)
         // The launched app covers the launcher now: its circle can go, and
@@ -1688,6 +1702,12 @@ class LauncherActivity :
         super.onResume()
         activityResumed = true
         updateAutomationPauseChip()
+        if (hasPendingWallpaperColors && ::binding.isInitialized) {
+            val colors = pendingWallpaperColors
+            pendingWallpaperColors = null
+            hasPendingWallpaperColors = false
+            applyWallpaperColors(colors)
+        }
         if (::binding.isInitialized) binding.root.post { maybeShowPendingSceneUndo() }
         // Cleared after onNewIntent, which runs first on the way back in.
         startedSinceResume = false

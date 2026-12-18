@@ -100,6 +100,7 @@ class FeedController(
 
     private var ui: ViewFeedPaneBinding? = null
     private var shown = false
+    private var pausedWhileHidden = false
 
     private val adapter = FeedAdapter(
         FeedAdapter.Callbacks(
@@ -167,6 +168,7 @@ class FeedController(
         if (isOpen || dragging) return
         val pane = ensureInflated().root
         isOpen = true
+        pausedWhileHidden = false
         beginShown()
         pane.visibility = View.VISIBLE
         pane.doOnLayout {
@@ -197,6 +199,7 @@ class FeedController(
         if (!isOpen && !dragging) return
         isOpen = false
         dragging = false
+        pausedWhileHidden = false
         stopTracking()
         endShown()
         val pane = ui?.root ?: return
@@ -494,9 +497,27 @@ class FeedController(
         rebuild()
     }
 
+    // The activity stopped with the pane open: keep the pane state so it
+    // returns as it was, but let go of its media/calendar/notification
+    // listeners while another app is in front.
+    fun pauseWhileHidden() {
+        if (!isOpen || !shown) return
+        pausedWhileHidden = true
+        endShown()
+    }
+
+    fun resumeAfterHidden() {
+        if (!pausedWhileHidden) return
+        pausedWhileHidden = false
+        if (isOpen) beginShown()
+    }
+
     // The activity is being destroyed with the pane open: let go of every
     // source, or their system listeners keep the old activity alive.
-    fun release() = endShown()
+    fun release() {
+        pausedWhileHidden = false
+        endShown()
+    }
 
     private fun endShown() {
         if (!shown) return
