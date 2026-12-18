@@ -22,6 +22,7 @@ data class SimulationConflictExample(
 data class SimulationConflictReport(
     val tested: Int,
     val capped: Boolean,
+    val sampledDays: Set<Int>,
     val neverWin: List<String>,
     val tieCount: Int,
     val ties: List<SimulationConflictExample>,
@@ -80,59 +81,73 @@ object AutomationConflictFinder {
         val winners = HashSet<String>()
         val tieExamples = mutableListOf<SimulationConflictExample>()
         val uncoveredExamples = mutableListOf<SimulationConflictExample>()
+        val sampledDays = HashSet<Int>()
+        val minutesList = minutes.toList()
+        val toggleCount = 1 shl activeToggles.size
+        val deviceCount = deviceSubsets.size
+        val total = DAYS_PER_WEEK.toLong() * minutesList.size * chargingVariants.size *
+            toggleCount * deviceCount
         val limit = maxCombinations.coerceAtLeast(1)
+        val capped = total > limit
+        val sampleCount = minOf(total, limit.toLong()).toInt()
+        val indices = if (!capped) {
+            (0L until total).asSequence()
+        } else {
+            (0 until sampleCount).asSequence().map { i -> (i.toLong() * total) / sampleCount }
+        }
         var tested = 0
         var tieCount = 0
         var uncoveredCount = 0
-        var capped = false
-        scan@ for (day in 1..DAYS_PER_WEEK) {
-            for (minute in minutes) {
-                for (charging in chargingVariants) {
-                    for (mask in 0 until (1 shl activeToggles.size)) {
-                        val toggles = activeToggles.filterIndexed { index, _ ->
-                            (mask shr index) and 1 == 1
-                        }.toSet()
-                        for (devices in deviceSubsets) {
-                            if (tested >= limit) {
-                                capped = true
-                                break@scan
-                            }
-                            val input = charging.copy(
-                                day = day,
-                                minute = minute,
-                                bluetoothAudio = Toggle.BLUETOOTH in toggles,
-                                wiredHeadphones = Toggle.WIRED in toggles,
-                                mediaPlaying = Toggle.MEDIA in toggles,
-                                calendarMatch = Toggle.CALENDAR in toggles,
-                                hourlyUsageMet = Toggle.USAGE in toggles,
-                                audioDeviceNames = devices
-                            )
-                            val result = AutomationSimulator.simulate(
-                                scenes, contexts, groups, input, calendarKeywords, defaults
-                            )
-                            tested++
-                            val winner = result.sceneDecision.automaticWinnerId
-                            if (winner != null) winners += winner
-                            val qualified = result.sceneDecision.scenes.filter { it.qualified }
-                            val tie = topTie(qualified)
-                            if (tie.size > 1) {
-                                tieCount++
-                                if (tieExamples.size < maxExamples) {
-                                    tieExamples += SimulationConflictExample(
-                                        day, minute, input, tie.map { it.sceneId }
-                                    )
-                                }
-                            }
-                            if (winner == null) {
-                                uncoveredCount++
-                                if (uncoveredExamples.size < maxExamples) {
-                                    uncoveredExamples += SimulationConflictExample(
-                                        day, minute, input, emptyList()
-                                    )
-                                }
-                            }
-                        }
-                    }
+        for (sampleIndex in indices) {
+            var rem = sampleIndex
+            val deviceIndex = (rem % deviceCount).toInt()
+            rem /= deviceCount
+            val mask = (rem % toggleCount).toInt()
+            rem /= toggleCount
+            val chargeIndex = (rem % chargingVariants.size).toInt()
+            rem /= chargingVariants.size
+            val minuteIndex = (rem % minutesList.size).toInt()
+            rem /= minutesList.size
+            val day = (rem + 1).toInt()
+            val minute = minutesList[minuteIndex]
+            val charging = chargingVariants[chargeIndex]
+            val devices = deviceSubsets[deviceIndex]
+            val toggles = activeToggles.filterIndexed { index, _ ->
+                (mask shr index) and 1 == 1
+            }.toSet()
+            val input = charging.copy(
+                day = day,
+                minute = minute,
+                bluetoothAudio = Toggle.BLUETOOTH in toggles,
+                wiredHeadphones = Toggle.WIRED in toggles,
+                mediaPlaying = Toggle.MEDIA in toggles,
+                calendarMatch = Toggle.CALENDAR in toggles,
+                hourlyUsageMet = Toggle.USAGE in toggles,
+                audioDeviceNames = devices
+            )
+            val result = AutomationSimulator.simulate(
+                scenes, contexts, groups, input, calendarKeywords, defaults
+            )
+            tested++
+            sampledDays += day
+            val winner = result.sceneDecision.automaticWinnerId
+            if (winner != null) winners += winner
+            val qualified = result.sceneDecision.scenes.filter { it.qualified }
+            val tie = topTie(qualified)
+            if (tie.size > 1) {
+                tieCount++
+                if (tieExamples.size < maxExamples) {
+                    tieExamples += SimulationConflictExample(
+                        day, minute, input, tie.map { it.sceneId }
+                    )
+                }
+            }
+            if (winner == null) {
+                uncoveredCount++
+                if (uncoveredExamples.size < maxExamples) {
+                    uncoveredExamples += SimulationConflictExample(
+                        day, minute, input, emptyList()
+                    )
                 }
             }
         }
@@ -145,7 +160,9 @@ object AutomationConflictFinder {
         return SimulationConflictReport(
             tested = tested,
             capped = capped,
-            neverWin = automaticScenes.map { it.id }.filter { it !in winners },
+            sampledDays = sampledDays,
+            neverWin = if (capped) emptyList()
+            else automaticScenes.map { it.id }.filter { it !in winners },
             tieCount = tieCount,
             ties = tieExamples,
             uncoveredCount = uncoveredCount,

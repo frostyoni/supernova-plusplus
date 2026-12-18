@@ -258,5 +258,38 @@ class AutomationSimulatorTest {
         )
         assertEquals(20, report.tested)
         assertTrue(report.capped)
+        assertTrue(report.neverWin.isEmpty())
+    }
+
+    @Test
+    fun cappedConflictFinderSpreadsAcrossAllDaysAndSkipsNeverWins() {
+        val weekday = scene(
+            "weekday",
+            conditions = listOf(
+                ContextCondition(
+                    ContextTrigger.TIME_WINDOW,
+                    days = setOf(1, 2, 3, 4, 5), fromMinute = 0, toMinute = 1439
+                )
+            )
+        )
+        val weekend = scene(
+            "weekend",
+            priority = 5,
+            conditions = listOf(
+                ContextCondition(
+                    ContextTrigger.TIME_WINDOW,
+                    days = setOf(6, 7), fromMinute = 0, toMinute = 1439
+                )
+            )
+        )
+        val report = AutomationConflictFinder.find(
+            scenes = listOf(weekday, weekend),
+            contexts = emptyList(),
+            maxCombinations = 14
+        )
+        assertTrue(report.capped)
+        assertEquals(14, report.tested)
+        assertEquals((1..7).toSet(), report.sampledDays)
+        assertTrue("capped sweep must not claim neverWin", report.neverWin.isEmpty())
     }
 }
