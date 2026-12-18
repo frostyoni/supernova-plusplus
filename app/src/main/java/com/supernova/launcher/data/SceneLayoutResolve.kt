@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@file:Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth")
 
 package com.supernova.launcher.data
 
@@ -17,15 +17,19 @@ internal object SceneLayoutResolve {
         current: LauncherModel,
         cols: Int,
         rows: Int,
+        dockSlots: Int = 5,
         maxPages: Int = LauncherRepository.MAX_PAGES
     ): LauncherModel {
         val safeCols = cols.coerceAtLeast(1)
         val safeRows = rows.coerceAtLeast(1)
         val rescued = rescueMissingFolders(model, listOf(model, applied, current, baseline))
         val dissolved = LauncherRepository.withAllSparseFoldersDissolved(rescued)
-        val items = dissolved.items.toMutableList()
         val currentMap = current.items.associateBy { it.id }
         val appliedMap = applied.items.associateBy { it.id }
+        val ranked = resolveDockRanks(
+            dissolved.items, currentMap, appliedMap, dockSlots.coerceAtLeast(1)
+        )
+        val items = resolveFolderRanks(ranked, currentMap, appliedMap).toMutableList()
         val workspace = items.withIndex()
             .filter { it.value.container == ContainerType.WORKSPACE }
             .sortedWith(compareBy({ priority(it.value, currentMap, appliedMap) }, { it.index }))
@@ -91,6 +95,80 @@ internal object SceneLayoutResolve {
             defaultPage = dissolved.defaultPage.coerceIn(0, pageCount - 1),
             swipeHiddenPages = hidden
         )
+    }
+
+    // Dock slots are ranks. Keep the user's item in its slot and move a
+    // restored baseline item to a free slot (or the home screen when the
+    // dock is full).
+    private fun resolveDockRanks(
+        items: List<LauncherItem>,
+        current: Map<String, LauncherItem>,
+        applied: Map<String, LauncherItem>,
+        dockSlots: Int
+    ): List<LauncherItem> {
+        val dock = items.withIndex().filter { it.value.container == ContainerType.DOCK }
+        if (dock.size < 2) return items
+        val result = items.toMutableList()
+        val used = HashSet<Int>()
+        val ordered = dock.sortedWith(
+            compareBy({ priority(it.value, current, applied) }, { it.index })
+        )
+        for ((index, original) in ordered) {
+            val item = if (original.rank >= 0 && used.add(original.rank)) {
+                original
+            } else {
+                val free = (0 until dockSlots).firstOrNull { it !in used }
+                if (free != null) {
+                    used.add(free)
+                    original.copy(rank = free)
+                } else {
+                    original.copy(
+                        container = ContainerType.WORKSPACE,
+                        page = 0,
+                        cellX = 0,
+                        cellY = 0,
+                        workspaceX = null,
+                        workspaceY = null,
+                        rank = 0,
+                        folderId = null
+                    )
+                }
+            }
+            result[index] = item
+        }
+        return result
+    }
+
+    // Folder members are ordered by rank within their folder. User edits keep
+    // their ranks; a restored member that collides moves after the last one.
+    private fun resolveFolderRanks(
+        items: List<LauncherItem>,
+        current: Map<String, LauncherItem>,
+        applied: Map<String, LauncherItem>
+    ): List<LauncherItem> {
+        val result = items.toMutableList()
+        val folders = items.withIndex()
+            .filter { it.value.container == ContainerType.FOLDER && !it.value.folderId.isNullOrBlank() }
+            .groupBy { it.value.folderId }
+        for (entries in folders.values) {
+            if (entries.size < 2) continue
+            val used = HashSet<Int>()
+            var nextRank = entries.maxOf { it.value.rank } + 1
+            val ordered = entries.sortedWith(
+                compareBy({ priority(it.value, current, applied) }, { it.index })
+            )
+            for ((index, original) in ordered) {
+                val item = if (original.rank >= 0 && used.add(original.rank)) {
+                    original
+                } else {
+                    while (nextRank in used) nextRank++
+                    used.add(nextRank)
+                    original.copy(rank = nextRank++)
+                }
+                result[index] = item
+            }
+        }
+        return result
     }
 
     private fun rescueMissingFolders(

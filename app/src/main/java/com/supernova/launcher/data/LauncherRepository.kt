@@ -1637,7 +1637,8 @@ class LauncherRepository private constructor(
         val merged = rawMerged.copy(
             model = SceneLayoutResolve.resolve(
                 rawMerged.model, baseline.model, applied.model, current.model,
-                currentPrefs.gridCols, currentPrefs.gridRows
+                currentPrefs.gridCols, currentPrefs.gridRows,
+                dockSlots = currentPrefs.dockCount * currentPrefs.dockPages.coerceAtLeast(1)
             )
         )
         val restoredPrefs = if (widgetBound(merged.prefs.searchBarWidgetId, merged.prefs.searchBarWidgetProvider)) {

@@ -440,7 +440,8 @@ class AutomationHub internal constructor(
         )
         val resolved = com.supernova.launcher.data.SceneLayoutResolve.resolve(
             carried.model, baseline.model, applied.model, current.model,
-            current.prefs.gridCols, current.prefs.gridRows
+            current.prefs.gridCols, current.prefs.gridRows,
+            dockSlots = current.prefs.dockCount * current.prefs.dockPages.coerceAtLeast(1)
         )
         env.saveBaselineSnapshot(SceneStateSnapshot.encode(carried.copy(model = resolved)))
     }

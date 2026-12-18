@@ -43,7 +43,8 @@ class LauncherRepositoryRestoreTest {
         cellX: Int = 0,
         cellY: Int = 0,
         container: ContainerType = ContainerType.WORKSPACE,
-        folderId: String? = null
+        folderId: String? = null,
+        rank: Int = 0
     ) = LauncherItem(
         id = id,
         itemType = ItemType.APP,
@@ -52,6 +53,7 @@ class LauncherRepositoryRestoreTest {
         cellX = cellX,
         cellY = cellY,
         folderId = folderId,
+        rank = rank,
         label = id,
         packageName = "com.example.$id",
         className = "com.example.$id.Main"
@@ -99,6 +101,21 @@ class LauncherRepositoryRestoreTest {
         )
     }
 
+    private fun assertUniqueDockRanks(model: LauncherModel) {
+        val ranks = model.items.filter { it.container == ContainerType.DOCK }.map { it.rank }
+        assertEquals("duplicate dock ranks: $ranks", ranks.size, ranks.toSet().size)
+    }
+
+    private fun assertUniqueFolderRanks(model: LauncherModel) {
+        val groups = model.items
+            .filter { it.container == ContainerType.FOLDER && !it.folderId.isNullOrBlank() }
+            .groupBy { it.folderId }
+        groups.forEach { (folderId, members) ->
+            val ranks = members.map { it.rank }
+            assertEquals("duplicate folder ranks in $folderId: $ranks", ranks.size, ranks.toSet().size)
+        }
+    }
+
     private fun assertNoWorkspaceOverlap(model: LauncherModel, cols: Int = 5, rows: Int = 6) {
         val workspace = model.items.filter { it.container == ContainerType.WORKSPACE }
         for (i in workspace.indices) {
@@ -113,6 +130,84 @@ class LauncherRepositoryRestoreTest {
                 assertFalse("overlap: $a and $b", overlap)
             }
         }
+    }
+
+    @Test
+    fun restoreBaselineResolvesDockRankCollisionAndKeepsUserDockSlot() = runTest {
+        val base = LauncherModel(
+            pageCount = 1,
+            items = listOf(
+                app("dock0", container = ContainerType.DOCK, rank = 0),
+                app("dock1", container = ContainerType.DOCK, rank = 1),
+                app("sceneRemoved", container = ContainerType.DOCK, rank = 2)
+            )
+        )
+        val appliedScene = LauncherModel(
+            pageCount = 1,
+            items = listOf(
+                app("dock0", container = ContainerType.DOCK, rank = 0),
+                app("dock1", container = ContainerType.DOCK, rank = 1)
+            )
+        )
+        // While the scene was active the user dropped a new app in the freed slot.
+        val current = LauncherModel(
+            pageCount = 1,
+            items = listOf(
+                app("dock0", container = ContainerType.DOCK, rank = 0),
+                app("dock1", container = ContainerType.DOCK, rank = 1),
+                app("userDock", container = ContainerType.DOCK, rank = 2)
+            )
+        )
+        val port = FakePort(snapshot(current))
+        restore(port, snapshot(base), snapshot(appliedScene))
+        val restored = port.writes.single().first.model
+        val byId = restored.items.associateBy { it.id }
+        assertTrue(byId.containsKey("sceneRemoved"))
+        assertTrue(byId.containsKey("userDock"))
+        assertEquals(2, byId.getValue("userDock").rank)
+        assertEquals(ContainerType.DOCK, byId.getValue("sceneRemoved").container)
+        assertUniqueDockRanks(restored)
+        assertNoWorkspaceOverlap(restored)
+    }
+
+    @Test
+    fun restoreBaselineResolvesFolderMemberRankCollisionAndKeepsUserOrder() = runTest {
+        val base = LauncherModel(
+            pageCount = 1,
+            items = listOf(
+                folder("work", cellX = 0, cellY = 0),
+                app("keep", container = ContainerType.FOLDER, folderId = "work", rank = 0),
+                app("sceneRemoved", container = ContainerType.FOLDER, folderId = "work", rank = 1),
+                app("tail", container = ContainerType.FOLDER, folderId = "work", rank = 2)
+            )
+        )
+        val appliedScene = LauncherModel(
+            pageCount = 1,
+            items = listOf(
+                folder("work", cellX = 0, cellY = 0),
+                app("keep", container = ContainerType.FOLDER, folderId = "work", rank = 0),
+                app("tail", container = ContainerType.FOLDER, folderId = "work", rank = 2)
+            )
+        )
+        // The user reordered the remaining members while the scene was active.
+        val current = LauncherModel(
+            pageCount = 1,
+            items = listOf(
+                folder("work", cellX = 0, cellY = 0),
+                app("keep", container = ContainerType.FOLDER, folderId = "work", rank = 0),
+                app("tail", container = ContainerType.FOLDER, folderId = "work", rank = 1)
+            )
+        )
+        val port = FakePort(snapshot(current))
+        restore(port, snapshot(base), snapshot(appliedScene))
+        val restored = port.writes.single().first.model
+        val byId = restored.items.associateBy { it.id }
+        assertTrue(byId.containsKey("sceneRemoved"))
+        assertEquals(ContainerType.FOLDER, byId.getValue("sceneRemoved").container)
+        assertEquals(1, byId.getValue("tail").rank)
+        assertEquals(2, byId.getValue("sceneRemoved").rank)
+        assertUniqueFolderRanks(restored)
+        assertNoWorkspaceOverlap(restored)
     }
 
     @Test
