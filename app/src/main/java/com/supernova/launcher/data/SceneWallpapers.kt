@@ -93,8 +93,9 @@ object SceneWallpapers {
         }
     }.getOrNull()
 
-    // Cheap downscaled hash of the live wallpaper; never allocates a full-size
-    // bitmap or re-encodes JPEG.
+    // Cheap downscaled hash of the live wallpaper. WallpaperManager.drawable
+    // still decodes the wallpaper, but only an 8x8 bitmap is drawn and no JPEG
+    // is encoded.
     fun currentFingerprint(context: Context): String? = runCatching {
         val drawable = WallpaperManager.getInstance(context).drawable ?: return@runCatching null
         fingerprintOf(drawable)

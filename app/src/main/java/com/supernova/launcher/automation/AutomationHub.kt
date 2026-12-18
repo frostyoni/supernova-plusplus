@@ -397,9 +397,7 @@ class AutomationHub internal constructor(
                 val outcome = baselineSession.captureBeforeScene(
                     state.appliedSceneKey, target, state.manualBaselineSceneId
                 ) {
-                    env.captureSnapshot(
-                        if (sceneUsesWallpaper(target)) SceneWallpapers.AUTOMATION_BASELINE_SLOT else null
-                    )
+                    env.captureSnapshot(SceneWallpapers.AUTOMATION_BASELINE_SLOT)
                 }
                 if (outcome is AutomationBaselineSession.CaptureResult.Failed) {
                     applying = false

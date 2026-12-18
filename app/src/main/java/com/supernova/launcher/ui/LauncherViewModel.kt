@@ -987,7 +987,7 @@ class LauncherViewModel(
             val baseline = runCatching {
                 repository.exportSceneSnapshot(
                     preferences.snapshot(),
-                    wallpaperSlot = if (wantsWallpaper) SceneWallpapers.SCENE_TRIAL_SLOT else null
+                    wallpaperSlot = SceneWallpapers.SCENE_TRIAL_SLOT
                 )
             }.getOrNull()
             if (baseline.isNullOrBlank()) {

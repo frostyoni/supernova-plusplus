@@ -19,6 +19,7 @@ import com.supernova.launcher.data.Scene
 import com.supernova.launcher.data.SceneStateMerge
 import com.supernova.launcher.data.SceneStateSnapshot
 import com.supernova.launcher.data.SceneWallpapers
+import com.supernova.launcher.data.WallpaperFingerprint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -48,6 +49,7 @@ class AutomationHubTest {
         var snapshot = SceneStateSnapshot(model = LauncherModel(), prefs = LauncherPrefs())
         val snapshotSlots = mutableListOf<String?>()
         var fingerprintCaptures = 0
+        var liveFingerprint = "baseline-fingerprint"
         var now = 1_700_000_000_000L
         val wakes = mutableListOf<Long?>()
         var onAction: ((String) -> Unit)? = null
@@ -86,7 +88,7 @@ class AutomationHubTest {
             return SceneStateSnapshot.encode(
                 snapshot.copy(
                     wallpaper = wallpaperSlot?.let { "$it.jpg" },
-                    wallpaperFingerprint = wallpaperSlot?.let { "baseline-fingerprint" }
+                    wallpaperFingerprint = wallpaperSlot?.let { liveFingerprint }
                 )
             )
         }
@@ -94,7 +96,7 @@ class AutomationHubTest {
         override suspend fun captureSnapshotFingerprint(): String? {
             fingerprintCaptures++
             return SceneStateSnapshot.encode(
-                snapshot.copy(wallpaper = null, wallpaperFingerprint = "applied-fingerprint")
+                snapshot.copy(wallpaper = null, wallpaperFingerprint = liveFingerprint)
             )
         }
         override suspend fun backgroundFacts(conditions: List<ContextCondition>): ContextFacts =
@@ -282,7 +284,7 @@ class AutomationHubTest {
     }
 
     @Test
-    fun sceneWithoutWallpaperSkipsWallpaperCaptureAndFingerprint() = runHubTest {
+    fun sceneWithoutWallpaperCapturesBaselineButSkipsAppliedFingerprint() = runHubTest {
         val env = FakeEnv()
         val hub = AutomationHub(env, this)
         val host = FakeHost(scenes = listOf(bluetoothScene()))
@@ -292,14 +294,79 @@ class AutomationHubTest {
         advanceUntilIdle()
 
         assertEquals("car", hub.automationState().appliedSceneKey)
-        assertEquals(listOf(null, null), env.snapshotSlots)
+        assertEquals(listOf(SceneWallpapers.AUTOMATION_BASELINE_SLOT, null), env.snapshotSlots)
         assertEquals(0, env.fingerprintCaptures)
         val baseline = SceneStateSnapshot.decode(env.baseline!!)!!
-        assertNull(baseline.wallpaper)
-        assertNull(baseline.wallpaperFingerprint)
+        assertEquals("${SceneWallpapers.AUTOMATION_BASELINE_SLOT}.jpg", baseline.wallpaper)
+        assertEquals("baseline-fingerprint", baseline.wallpaperFingerprint)
         val applied = SceneStateSnapshot.decode(env.appliedSnapshot!!)!!
         assertNull(applied.wallpaper)
         assertNull(applied.wallpaperFingerprint)
+    }
+
+    @Test
+    fun noWallpaperSceneThenWallpaperSceneRestoresOriginalBaselineWallpaper() = runHubTest {
+        val env = FakeEnv()
+        val originalFp = "original-wallpaper-fp"
+        val workFp = "work-wallpaper-fp"
+        env.liveFingerprint = originalFp
+        val hub = AutomationHub(env, this)
+        val carCondition = ContextCondition(ContextTrigger.BLUETOOTH_AUDIO)
+        val workCondition = ContextCondition(ContextTrigger.CHARGING_ANY)
+        val car = Scene(
+            id = "car", name = "Car", priority = 10,
+            conditions = listOf(carCondition), activationTree = ConditionTrees.leaf(carCondition)
+        )
+        val work = Scene(
+            id = "work", name = "Work", priority = 20, wallpaper = "work.jpg",
+            conditions = listOf(workCondition), activationTree = ConditionTrees.leaf(workCondition)
+        )
+        val host = FakeHost(scenes = listOf(car, work))
+        host.onApplyScene = { sceneId ->
+            if (sceneId == "work") env.liveFingerprint = workFp
+        }
+        host.onApplyBaseline = { baselineRaw, appliedRaw ->
+            val baseline = SceneStateSnapshot.decode(baselineRaw)!!
+            val applied = appliedRaw?.let(SceneStateSnapshot::decode)
+            val baselineFp = baseline.wallpaperFingerprint
+            val appliedFp = applied?.wallpaperFingerprint
+            val restore = baseline.wallpaper != null && baselineFp != null && appliedFp != null &&
+                !WallpaperFingerprint.matches(baselineFp, appliedFp) &&
+                WallpaperFingerprint.matches(appliedFp, env.liveFingerprint)
+            env.snapshot = env.snapshot.copy(
+                wallpaper = baseline.wallpaper.takeIf { restore },
+                wallpaperFingerprint = baselineFp.takeIf { restore }
+            )
+        }
+        hub.attachHost(host)
+
+        // Scene A carries no wallpaper, so it does not change the live one.
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals("car", hub.automationState().appliedSceneKey)
+
+        // Switch to scene B, which applies its own wallpaper.
+        hub.onFacts(
+            ContextFacts(
+                outputs = listOf(AudioOutput(OutputKind.BLUETOOTH, "AA:BB", "Car")),
+                charging = com.supernova.launcher.data.ChargingCondition.CHARGING,
+                mediaKnown = true,
+                minute = 12 * 60,
+                day = 1
+            ),
+            "audio"
+        )
+        advanceUntilIdle()
+        assertEquals("work", hub.automationState().appliedSceneKey)
+        val appliedB = SceneStateSnapshot.decode(env.appliedSnapshot!!)!!
+        assertEquals(workFp, appliedB.wallpaperFingerprint)
+
+        // Ending B brings back the original home wallpaper.
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+        assertEquals("${SceneWallpapers.AUTOMATION_BASELINE_SLOT}.jpg", env.snapshot.wallpaper)
+        assertEquals(originalFp, env.snapshot.wallpaperFingerprint)
     }
 
     @Test
