@@ -43,14 +43,24 @@ object SceneSettings {
     ): List<SettingItem> {
         val scenes = viewModel.scenes.value
         val conflicts = SetupConflicts.scenes(scenes, AutomationStore.conditionGroups(context))
-        val hub = (context.applicationContext as? SupernovaApp)?.automation
+        val hub by lazy { (context.applicationContext as? SupernovaApp)?.automation }
         return buildList {
-            if (hub?.automationState()?.manualOverride == true) {
+            if (!AutomationStore.isEnabled(context)) {
+                add(
+                    SettingItem.Row(
+                        R.string.automation_off_row,
+                        subtitle = { context.getString(R.string.automation_master_off) },
+                        onClick = { actions.openSection(R.string.settings_section_automation) },
+                        look = SettingItem.RowLook(icon = R.drawable.ic_settings_warn, warn = true)
+                    ).describedBy(R.string.automation_master_off)
+                )
+            }
+            if (AutomationStore.isEnabled(context) && hub?.automationState()?.manualOverride == true) {
                 add(
                     SettingItem.Row(
                         R.string.scene_override_banner_title,
                         subtitle = {
-                            val id = hub.automationState().manualBaselineSceneId
+                            val id = hub?.automationState()?.manualBaselineSceneId
                             val name = id?.let { sceneId ->
                                 viewModel.scenes.value.firstOrNull { it.id == sceneId }?.name ?: sceneId
                             } ?: context.getString(R.string.automation_baseline_snapshot)
@@ -116,7 +126,9 @@ object SceneSettings {
                             } else {
                                 context.getString(R.string.scene_setting_count, scene.values.size)
                             }
-                        val shown = if (hub?.automationState()?.effectiveSceneKey == scene.id) {
+                        val shown = if (AutomationStore.isEnabled(context) &&
+                            hub?.automationState()?.effectiveSceneKey == scene.id
+                        ) {
                             context.getString(R.string.scene_in_effect) + " · " + base
                         } else base
                         if (mine.isEmpty()) shown

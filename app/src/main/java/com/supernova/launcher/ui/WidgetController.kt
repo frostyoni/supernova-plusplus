@@ -1019,6 +1019,7 @@ class WidgetController(
 
     // Auto-surface: the item with its front on the member that should show now.
     fun surfacedStack(item: LauncherItem): LauncherItem {
+        if (!com.supernova.launcher.automation.AutomationStore.isEnabled(activity)) return item
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val index = com.supernova.launcher.data.AutoSurfaceStore
             .pickFront(activity, item, surfaceRuleId, hour) ?: return item

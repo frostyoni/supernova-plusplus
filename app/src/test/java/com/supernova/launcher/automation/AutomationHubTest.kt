@@ -53,6 +53,8 @@ class AutomationHubTest {
         var sceneEndUndoClears = 0
         var now = 1_700_000_000_000L
         val wakes = mutableListOf<Long?>()
+        var automationEnabled = true
+        var receiverRegistered = false
         var onAction: ((String) -> Unit)? = null
 
         override fun state(): AutomationState = state
@@ -78,6 +80,7 @@ class AutomationHubTest {
             appliedSnapshot = raw
             return true
         }
+        override fun isAutomationEnabled(): Boolean = automationEnabled
         override fun isContextsEnabled(): Boolean = contextsEnabled
         override fun contextRules(): List<ContextRule> = contexts
         override fun appendEvent(event: AutomationEvent) {
@@ -114,6 +117,12 @@ class AutomationHubTest {
         }
         override fun registerProcessReceiver(onAction: (String) -> Unit) {
             this.onAction = onAction
+            receiverRegistered = true
+        }
+
+        override fun unregisterProcessReceiver() {
+            onAction = null
+            receiverRegistered = false
         }
     }
 
@@ -212,6 +221,45 @@ class AutomationHubTest {
                         it.detail == "Applied scene snapshot was missing; kept current home"
                     )
         }
+
+    @Test
+    fun masterSwitchOffStopsEvaluationWakeupsAndProcessReceiver() = runHubTest {
+        val env = FakeEnv()
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene()))
+        hub.attachHost(host)
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(listOf("car"), host.appliedScenes)
+        assertTrue(env.receiverRegistered)
+
+        env.automationEnabled = false
+        hub.onEnabledChanged()
+        val eventsBefore = env.events.size
+        val wakesBefore = env.wakes.size
+        assertTrue(hub.conditionSources().isEmpty())
+        hub.onFacts(bluetoothFacts(), "audio")
+        var completed = false
+        hub.onAlarmOrBroadcast("timer") { completed = true }
+        advanceUntilIdle()
+
+        assertFalse(env.receiverRegistered)
+        assertNull(env.onAction)
+        assertTrue(completed)
+        assertTrue("no wake remains scheduled", env.wakes.drop(wakesBefore).all { it == null })
+        assertTrue(env.wakes.drop(wakesBefore).isNotEmpty())
+        assertEquals(eventsBefore, env.events.size)
+        assertEquals(listOf("car"), host.appliedScenes)
+
+        env.automationEnabled = true
+        hub.onEnabledChanged()
+        advanceUntilIdle()
+        assertTrue(env.receiverRegistered)
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+        assertEquals(1, host.appliedBaselines.size)
+    }
 
     @Test
     fun missingBaselineWhileSceneAppliedResetsStateKeepsLayoutAndTellsOnce() = runHubTest {

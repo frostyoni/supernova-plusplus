@@ -2663,4 +2663,8 @@
     <string name="automation_scene_applied_at">%1$s applied %2$s</string>
     <string name="automation_scene_ended">Returned home after %1$s — Undo keeps it</string>
     <string name="automation_undo_end_failed">Couldn\'t return to the scene</string>
+    <string name="automation_master">Automation</string>
+    <string name="automation_master_summary">Automatic scenes, contexts and background checks are on.</string>
+    <string name="automation_master_off">Off — automatic scenes, contexts and background checks are paused.</string>
+    <string name="automation_off_row">Automation is off</string>
 </resources>

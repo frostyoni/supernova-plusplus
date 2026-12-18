@@ -52,6 +52,23 @@ object AutomationSettings {
         actions: SettingsCatalogue.Actions = SettingsCatalogue.Actions()
     ): List<SettingItem> = buildList {
         add(
+            SettingItem.Toggle(
+                R.string.automation_master,
+                get = { AutomationStore.isEnabled(context) },
+                set = { enabled ->
+                    AutomationStore.setEnabled(context, enabled)
+                    (context.applicationContext as? SupernovaApp)?.automation?.onEnabledChanged()
+                    actions.refreshSettings()
+                },
+                subtitleText = {
+                    context.getString(
+                        if (AutomationStore.isEnabled(context)) R.string.automation_master_summary
+                        else R.string.automation_master_off
+                    )
+                }
+            ).describedBy(R.string.automation_master_summary)
+        )
+        add(
             SettingItem.Row(
                 R.string.guides_hub_title,
                 subtitle = { context.getString(R.string.guides_hub_subtitle) },
@@ -64,19 +81,24 @@ object AutomationSettings {
             SettingItem.Row(
                 R.string.automation_manual_override,
                 subtitle = {
-                    val state = hub(context)?.automationState()
-                    if (state?.manualOverride == true) {
-                        val name = state.manualBaselineSceneId?.let { id ->
-                            viewModel.scenes.value.firstOrNull { it.id == id }?.name ?: id
-                        } ?: context.getString(R.string.automation_baseline_snapshot)
-                        context.getString(R.string.automation_manual_override_on, name)
+                    if (!AutomationStore.isEnabled(context)) {
+                        context.getString(R.string.automation_master_off)
                     } else {
-                        context.getString(R.string.automation_manual_override_off)
+                        val state = hub(context)?.automationState()
+                        if (state?.manualOverride == true) {
+                            val name = state.manualBaselineSceneId?.let { id ->
+                                viewModel.scenes.value.firstOrNull { it.id == id }?.name ?: id
+                            } ?: context.getString(R.string.automation_baseline_snapshot)
+                            context.getString(R.string.automation_manual_override_on, name)
+                        } else {
+                            context.getString(R.string.automation_manual_override_off)
+                        }
                     }
                 },
                 onClick = { manualOverrideAction(context, viewModel, actions) },
                 look = SettingItem.RowLook(icon = R.drawable.ic_settings_scenes)
-            ).describedBy(R.string.automation_manual_override_summary)
+            ).waitsOn(R.string.automation_master, { !AutomationStore.isEnabled(context) })
+                .describedBy(R.string.automation_manual_override_summary)
         )
         add(
             SettingItem.Row(

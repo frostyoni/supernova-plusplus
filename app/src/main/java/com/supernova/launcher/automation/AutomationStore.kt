@@ -4,6 +4,7 @@ package com.supernova.launcher.automation
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.supernova.launcher.data.ConditionGroup
 import com.supernova.launcher.data.SceneWallpapers
 import kotlinx.serialization.Serializable
@@ -30,6 +31,7 @@ object AutomationStore {
     private const val PREFS_CONFIG = "automation_config"
     private const val PREFS_RUNTIME = "automation_runtime"
     private const val KEY_HYSTERESIS = "hysteresis_v1"
+    private const val KEY_ENABLED = "enabled_v1"
     private const val KEY_STATE = "state_v1"
     private const val BASELINE_FILE = "automation_scene_baseline.json"
     private const val APPLIED_FILE = "automation_scene_applied.json"
@@ -47,6 +49,7 @@ object AutomationStore {
     @Serializable
     data class Backup(
         val version: Int = BACKUP_VERSION,
+        val enabled: Boolean = true,
         val hysteresis: HysteresisDefaults = HysteresisDefaults(),
         val widgetRefresh: WidgetRefreshPolicy = WidgetRefreshPolicy(),
         val conditionGroups: List<ConditionGroup> = emptyList()
@@ -79,6 +82,19 @@ object AutomationStore {
 
     private fun runtimePrefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_RUNTIME, Context.MODE_PRIVATE)
+
+    // Master switch: off stops automatic evaluation, foreground listeners,
+    // background wakeups and process receivers while keeping the configured
+    // scenes, contexts, macros and history for when it is turned back on.
+    fun isEnabled(context: Context): Boolean =
+        synchronized(lock) { configPrefs(context).getBoolean(KEY_ENABLED, true) }
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        synchronized(lock) {
+            if (configPrefs(context).getBoolean(KEY_ENABLED, true) == enabled) return
+            configPrefs(context).edit { putBoolean(KEY_ENABLED, enabled) }
+        }
+    }
 
     fun hysteresis(context: Context): HysteresisDefaults =
         synchronized(lock) {
@@ -134,9 +150,9 @@ object AutomationStore {
 
     fun saveState(context: Context, state: AutomationState) {
         synchronized(lock) {
-            runtimePrefs(context).edit()
-                .putString(KEY_STATE, json.encodeToString(AutomationState.serializer(), state))
-                .apply()
+            runtimePrefs(context).edit {
+                putString(KEY_STATE, json.encodeToString(AutomationState.serializer(), state))
+            }
         }
     }
 
@@ -221,6 +237,7 @@ object AutomationStore {
             Backup.serializer(),
             Backup(
                 version = BACKUP_VERSION,
+                enabled = isEnabled(context),
                 hysteresis = hysteresis(context),
                 widgetRefresh = widgetRefreshPolicy(context),
                 conditionGroups = conditionGroups(context)
@@ -244,6 +261,7 @@ object AutomationStore {
     // False for unreadable or newer input (leave current configuration alone).
     fun restoreBackup(context: Context, raw: String): Boolean {
         val backup = decodeBackup(raw) ?: return false
+        setEnabled(context, backup.enabled)
         saveHysteresis(context, backup.hysteresis)
         saveWidgetRefreshPolicy(context, backup.widgetRefresh)
         saveConditionGroups(context, backup.conditionGroups)

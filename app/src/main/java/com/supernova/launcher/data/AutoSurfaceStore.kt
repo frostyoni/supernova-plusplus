@@ -36,6 +36,7 @@ object AutoSurfaceStore {
     }
 
     fun recordOpen(context: Context, packageName: String) {
+        if (!isEnabled(context)) return
         val key = OPENS + packageName + ":" + band(now())
         val count = prefs(context).getInt(key, 0)
         prefs(context).edit().putInt(key, count + 1).apply()

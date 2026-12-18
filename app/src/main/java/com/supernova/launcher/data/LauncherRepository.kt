@@ -1883,7 +1883,7 @@ class LauncherRepository private constructor(
                     // The running hub caches hysteresis defaults; pick up
                     // the restored configuration without waiting for restart.
                     (context.applicationContext as? com.supernova.launcher.SupernovaApp)
-                        ?.automation?.reloadConfig()
+                        ?.automation?.onEnabledChanged()
                 }
             }
             payload.contextualDock?.let { raw ->

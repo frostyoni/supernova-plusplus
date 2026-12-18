@@ -25,8 +25,9 @@ import java.util.Calendar
 class AutomationReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
-        val app = context.applicationContext as? SupernovaApp ?: return
-        val action = intent?.action ?: return
+        val app = context.applicationContext as? SupernovaApp
+        val action = intent?.action
+        if (app == null || action == null || !AutomationStore.isEnabled(context)) return
         val source = sourceFor(action) ?: action
         val pending = goAsync()
         app.automation.onAlarmOrBroadcast(source) { pending.finish() }

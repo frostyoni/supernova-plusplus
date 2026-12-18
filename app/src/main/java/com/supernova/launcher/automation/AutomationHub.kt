@@ -92,7 +92,47 @@ class AutomationHub internal constructor(
 
     init {
         env.discardLegacyBaseline()
-        env.registerProcessReceiver(::onAlarmOrBroadcast)
+        if (env.isAutomationEnabled()) {
+            env.registerProcessReceiver(::onAlarmOrBroadcast)
+        } else {
+            // A master switch turned off in an earlier process may have left
+            // an alarm behind; make sure nothing wakes this one.
+            env.cancelWake()
+        }
+    }
+
+    // Called after the Settings master switch changes. Turning off cancels
+    // the scheduled wake, unregisters the process receiver and drops the
+    // active context; turning on restores the receiver and evaluates fresh
+    // facts so deadlines and background wakeups resume.
+    fun onEnabledChanged() {
+        if (env.isAutomationEnabled()) {
+            env.registerProcessReceiver(::onAlarmOrBroadcast)
+            defaults = env.hysteresis()
+            state = env.state()
+            conditionGroups = env.conditionGroups()
+            lastFacts = null
+            lastSceneDecision = null
+            lastContextDecision = null
+            lastContextRuleId = null
+            val activeHost = host
+            if (activeHost != null && activeHost.isUiReady()) {
+                hostReadyNotified = false
+                onHostReady()
+            } else {
+                onAlarmOrBroadcast("enabled")
+            }
+            host?.onAutomationRulesChanged()
+            return
+        }
+        scheduledWakeAtMs = null
+        env.cancelWake()
+        env.unregisterProcessReceiver()
+        contextPreview = null
+        lastFacts = null
+        notifyContext(force = true)
+        host?.onAutomationRulesChanged()
+        host?.onAutomationChanged()
     }
 
     // ---- Read-only views for Settings/diagnostics -------------------------
@@ -114,7 +154,7 @@ class AutomationHub internal constructor(
         val changed = scenes != cachedScenes
         cachedScenes = scenes
         if (!changed) return
-        lastFacts?.let { evaluateWith(it, "scenes") }
+        if (env.isAutomationEnabled()) lastFacts?.let { evaluateWith(it, "scenes") }
         host?.onAutomationRulesChanged()
     }
 
@@ -122,11 +162,12 @@ class AutomationHub internal constructor(
         defaults = env.hysteresis()
         state = env.state()
         conditionGroups = env.conditionGroups()
-        lastFacts?.let { evaluateWith(it, "rules") }
+        if (env.isAutomationEnabled()) lastFacts?.let { evaluateWith(it, "rules") }
         host?.onAutomationRulesChanged()
     }
 
     fun conditionSources(): List<ContextCondition> {
+        if (!env.isAutomationEnabled()) return emptyList()
         val groups = conditionGroups
         val contextConditions = if (env.isContextsEnabled()) {
             env.contextRules().filter { it.enabled }.flatMap {
@@ -151,7 +192,7 @@ class AutomationHub internal constructor(
         cachedScenes = host.currentScenes()
         hostReadyNotified = false
         notifyContext(force = true)
-        if (host.isUiReady()) onHostReady()
+        if (env.isAutomationEnabled() && host.isUiReady()) onHostReady()
     }
 
     fun detachHost(host: AutomationHost) {
@@ -159,6 +200,7 @@ class AutomationHub internal constructor(
     }
 
     fun onHostReady() {
+        if (!env.isAutomationEnabled()) return
         hostReadyNotified = true
         notifyContext(force = true)
         applyEffective()
@@ -166,6 +208,7 @@ class AutomationHub internal constructor(
     }
 
     fun onHostStateChanged() {
+        if (!env.isAutomationEnabled()) return
         if (host?.isUiReady() == true && !hostReadyNotified) onHostReady()
         applyEffective()
         notifyContext(force = false)
@@ -175,6 +218,7 @@ class AutomationHub internal constructor(
     // ---- Facts evaluation --------------------------------------------------
 
     fun onFacts(facts: ContextFacts, source: String, scenesOverride: List<Scene>? = null) {
+        if (!env.isAutomationEnabled()) return
         val newScenes = host?.currentScenes() ?: scenesOverride
         val scenesChanged = newScenes != null && newScenes != cachedScenes
         if (newScenes != null) cachedScenes = newScenes
@@ -209,6 +253,7 @@ class AutomationHub internal constructor(
         a.copy(nowMs = 0L) == b.copy(nowMs = 0L)
 
     private fun evaluateWith(facts: AutomationFacts, source: String) {
+        if (!env.isAutomationEnabled()) return
         val previousScene = lastSceneDecision
         val previousContext = lastContextDecision
         val contextRules = if (env.isContextsEnabled()) {
@@ -340,7 +385,7 @@ class AutomationHub internal constructor(
     // ---- Applying the effective scene -------------------------------------
 
     private fun applyEffective() {
-        if (applying) return
+        if (applying || !env.isAutomationEnabled()) return
         val activeHost = host ?: return
         if (!activeHost.isUiReady()) return
         val target = state.effectiveSceneKey
@@ -592,6 +637,7 @@ class AutomationHub internal constructor(
 
     // Called after a user-initiated scene apply succeeds.
     fun onManualSceneApplied(sceneId: String) {
+        if (!env.isAutomationEnabled()) return
         // A manual scene becomes the new baseline; any implicit automatic
         // baseline snapshot belongs to the scene just left behind.
         clearSceneEndUndo()
@@ -812,8 +858,12 @@ class AutomationHub internal constructor(
 
     private fun notifyContext(force: Boolean) {
         val activeHost = host ?: return
-        val rule = contextPreview ?: state.contextWinnerId?.let { id ->
-            env.contextRules().firstOrNull { it.id == id }
+        val rule = contextPreview ?: if (!env.isAutomationEnabled()) {
+            null
+        } else {
+            state.contextWinnerId?.let { id ->
+                env.contextRules().firstOrNull { it.id == id }
+            }
         }
         if (!force && rule?.id == lastContextRuleId) return
         lastContextRuleId = rule?.id
@@ -827,6 +877,13 @@ class AutomationHub internal constructor(
     }
 
     private fun scheduleWake(nextMs: Long?) {
+        if (!env.isAutomationEnabled()) {
+            if (scheduledWakeAtMs != null) {
+                env.cancelWake()
+                scheduledWakeAtMs = null
+            }
+            return
+        }
         if (nextMs == null) {
             if (scheduledWakeAtMs != null) {
                 env.cancelWake()
@@ -841,6 +898,12 @@ class AutomationHub internal constructor(
 
     // Called by AutomationReceiver on the main thread.
     fun onAlarmOrBroadcast(source: String, onComplete: () -> Unit = {}) {
+        if (!env.isAutomationEnabled()) {
+            scheduledWakeAtMs = null
+            env.cancelWake()
+            onComplete()
+            return
+        }
         scheduledWakeAtMs = null
         scope.launch {
             try {

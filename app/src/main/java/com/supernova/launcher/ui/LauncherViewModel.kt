@@ -1294,8 +1294,12 @@ class LauncherViewModel(
                     if (appliedOk) {
                         if (endTrial) endOpenSceneTrial()
                         if (source == com.supernova.launcher.automation.SceneApplySource.MANUAL) {
-                            (getApplication<Application>() as? com.supernova.launcher.SupernovaApp)
-                                ?.automation?.onManualSceneApplied(sceneId)
+                            val app = getApplication<Application>() as? com.supernova.launcher.SupernovaApp
+                            if (app != null &&
+                                com.supernova.launcher.automation.AutomationStore.isEnabled(app)
+                            ) {
+                                app.automation.onManualSceneApplied(sceneId)
+                            }
                         }
                     }
                     onDone(appliedOk)
@@ -2075,8 +2079,11 @@ class LauncherViewModel(
     }
 
     fun noteLaunch(app: LaunchableApp) {
-        com.supernova.launcher.data.AutoSurfaceStore.recordOpen(getApplication(), app.packageName)
-        com.supernova.launcher.data.LocalLaunchUsage.record(getApplication(), app.packageName)
+        val application = getApplication<Application>()
+        if (com.supernova.launcher.automation.AutomationStore.isEnabled(application)) {
+            com.supernova.launcher.data.AutoSurfaceStore.recordOpen(application, app.packageName)
+        }
+        com.supernova.launcher.data.LocalLaunchUsage.record(application, app.packageName)
         persist { preferences.recordLaunch(hiddenKey(app)) }
     }
 

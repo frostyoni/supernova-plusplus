@@ -34,6 +34,7 @@ internal interface AutomationHubEnv {
     fun clearBaselineSnapshot()
     fun appliedSceneSnapshot(): String?
     fun saveAppliedSceneSnapshot(raw: String): Boolean
+    fun isAutomationEnabled(): Boolean
     fun isContextsEnabled(): Boolean
     fun contextRules(): List<ContextRule>
     fun appendEvent(event: AutomationEvent)
@@ -46,6 +47,7 @@ internal interface AutomationHubEnv {
     fun scheduleWake(nextMs: Long)
     fun cancelWake()
     fun registerProcessReceiver(onAction: (String) -> Unit)
+    fun unregisterProcessReceiver() {}
 }
 
 internal class AndroidAutomationHubEnv(private val app: SupernovaApp) : AutomationHubEnv {
@@ -61,6 +63,7 @@ internal class AndroidAutomationHubEnv(private val app: SupernovaApp) : Automati
     override fun appliedSceneSnapshot(): String? = AutomationStore.appliedSceneSnapshot(app)
     override fun saveAppliedSceneSnapshot(raw: String): Boolean =
         AutomationStore.saveAppliedSceneSnapshot(app, raw)
+    override fun isAutomationEnabled(): Boolean = AutomationStore.isEnabled(app)
     override fun isContextsEnabled(): Boolean = ContextualDockStore.isEnabled(app)
     override fun contextRules(): List<ContextRule> = ContextualDockStore.rules(app)
     override fun appendEvent(event: AutomationEvent) = AutomationHistory.append(app, event)
@@ -111,7 +114,10 @@ internal class AndroidAutomationHubEnv(private val app: SupernovaApp) : Automati
     // implicit-broadcast exception list, so a dead process never gets the
     // manifest receiver's filter for them. While this process is alive these
     // dynamic registrations deliver them immediately instead.
+    private var processReceiver: BroadcastReceiver? = null
+
     override fun registerProcessReceiver(onAction: (String) -> Unit) {
+        if (processReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 val source = AutomationReceiver.sourceFor(intent?.action) ?: return
@@ -127,7 +133,14 @@ internal class AndroidAutomationHubEnv(private val app: SupernovaApp) : Automati
             ContextCompat.registerReceiver(
                 app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
             )
+            processReceiver = receiver
         }
+    }
+
+    override fun unregisterProcessReceiver() {
+        val receiver = processReceiver ?: return
+        processReceiver = null
+        runCatching { app.unregisterReceiver(receiver) }
     }
 
     private companion object {

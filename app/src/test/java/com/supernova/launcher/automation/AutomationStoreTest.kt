@@ -4,6 +4,7 @@ package com.supernova.launcher.automation
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -80,7 +81,14 @@ class AutomationStoreTest {
         // Older backup without the new fields still decodes.
         val minimal = json.decodeFromString(AutomationStore.Backup.serializer(), "{}")
         assertEquals(AutomationStore.BACKUP_VERSION, minimal.version)
+        assertTrue(minimal.enabled)
         assertEquals(HysteresisDefaults(), minimal.hysteresis)
+        val disabled = AutomationStore.Backup(enabled = false)
+        val disabledDecoded = json.decodeFromString(
+            AutomationStore.Backup.serializer(),
+            json.encodeToString(AutomationStore.Backup.serializer(), disabled)
+        )
+        assertFalse(disabledDecoded.enabled)
     }
 
     @Test

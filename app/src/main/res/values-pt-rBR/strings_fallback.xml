@@ -1466,4 +1466,8 @@
         <item quantity="other">Sweep sampled %1$d situations evenly across the week — ties and no-winner results are partial.</item>
     </plurals>
     <string name="automation_conflict_finder_not_checked">Not checked (sweep capped)</string>
+    <string name="automation_master">Automation</string>
+    <string name="automation_master_summary">Automatic scenes, contexts and background checks are on.</string>
+    <string name="automation_master_off">Off — automatic scenes, contexts and background checks are paused.</string>
+    <string name="automation_off_row">Automation is off</string>
 </resources>

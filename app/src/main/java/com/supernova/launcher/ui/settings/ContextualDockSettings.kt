@@ -64,6 +64,16 @@ object ContextualDockSettings {
         val dockPages = viewModel.state.value.prefs.dockPages.coerceAtLeast(1)
         val masterOff: (LauncherPrefs) -> Boolean = { !ContextualDockStore.isEnabled(context) }
         return buildList {
+            if (!AutomationStore.isEnabled(context)) {
+                add(
+                    SettingItem.Row(
+                        R.string.automation_off_row,
+                        subtitle = { context.getString(R.string.automation_master_off) },
+                        onClick = { actions.openSection(R.string.settings_section_automation) },
+                        look = SettingItem.RowLook(icon = R.drawable.ic_settings_warn, warn = true)
+                    ).describedBy(R.string.automation_master_off)
+                )
+            }
             add(
                 SettingItem.Toggle(
                     R.string.settings_section_contexts,
