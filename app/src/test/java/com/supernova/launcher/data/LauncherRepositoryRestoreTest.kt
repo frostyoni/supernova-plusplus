@@ -372,6 +372,37 @@ class LauncherRepositoryRestoreTest {
     }
 
     @Test
+    fun restoreExactSceneSnapshotRestoresCapturedEditsWallpaperAndPrefs() = runTest {
+        val model = LauncherModel(
+            pageCount = 1,
+            items = listOf(
+                app("a", cellX = 0, cellY = 0),
+                app("userAdded", cellX = 1, cellY = 0)
+            )
+        )
+        val prefs = LauncherPrefs().withDesktop { copy(gridCols = 4) }
+        val snapshot = SceneStateSnapshot(
+            model = model,
+            prefs = prefs,
+            wallpaper = "__scene_end_undo__.jpg",
+            wallpaperFingerprint = fingerprint(3)
+        )
+        val port = FakePort(snapshot(LauncherModel()))
+        val repository = LauncherRepository(port)
+        val result = repository.restoreSceneSnapshotExact(
+            SceneStateSnapshot.encode(snapshot),
+            LauncherPrefs(),
+            isInstalled = { _, _ -> true },
+            widgetBound = { _, _ -> false }
+        )
+        assertEquals(2, result.restored)
+        assertEquals(model.items, port.current.model.items)
+        assertEquals(4, port.current.prefs.gridCols)
+        assertEquals("__scene_end_undo__.jpg", port.current.wallpaper)
+        assertEquals("__scene_end_undo__.jpg", port.writes.single().first.wallpaper)
+    }
+
+    @Test
     fun restoreBaselineRescuesUserItemFromMissingSceneOnlyFolder() = runTest {
         val base = LauncherModel(pageCount = 1, items = listOf(app("base", cellX = 0, cellY = 0)))
         val appliedScene = LauncherModel(

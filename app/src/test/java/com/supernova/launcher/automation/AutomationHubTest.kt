@@ -50,6 +50,7 @@ class AutomationHubTest {
         val snapshotSlots = mutableListOf<String?>()
         var fingerprintCaptures = 0
         var liveFingerprint = "baseline-fingerprint"
+        var sceneEndUndoClears = 0
         var now = 1_700_000_000_000L
         val wakes = mutableListOf<Long?>()
         var onAction: ((String) -> Unit)? = null
@@ -99,6 +100,9 @@ class AutomationHubTest {
                 snapshot.copy(wallpaper = null, wallpaperFingerprint = liveFingerprint)
             )
         }
+        override fun clearSceneEndUndoSnapshot() {
+            sceneEndUndoClears++
+        }
         override suspend fun backgroundFacts(conditions: List<ContextCondition>): ContextFacts =
             ContextFacts()
         override suspend fun storedScenes(): List<Scene> = emptyList()
@@ -118,11 +122,13 @@ class AutomationHubTest {
         val endedScenes = mutableListOf<String>()
         val appliedBaselines = mutableListOf<String>()
         val appliedSnapshots = mutableListOf<String?>()
+        val restoredSnapshots = mutableListOf<String>()
         val baselineUnavailable = mutableListOf<BaselineUnavailableReason>()
         var rulesChanged = 0
         var onRulesChanged: () -> Unit = {}
         var onApplyScene: ((String) -> Unit)? = null
         var onApplyBaseline: ((String, String?) -> Unit)? = null
+        var onApplySnapshot: ((String) -> Unit)? = null
         var uiReady = true
 
         override fun isUiReady(): Boolean = uiReady
@@ -140,6 +146,11 @@ class AutomationHubTest {
             appliedBaselines += snapshotJson
             appliedSnapshots += appliedSnapshotJson
             onApplyBaseline?.invoke(snapshotJson, appliedSnapshotJson)
+            onDone(true)
+        }
+        override fun applyAutomationSnapshot(snapshotJson: String, onDone: (Boolean) -> Unit) {
+            restoredSnapshots += snapshotJson
+            onApplySnapshot?.invoke(snapshotJson)
             onDone(true)
         }
         override fun onAutomationContextRule(rule: ContextRule?) = Unit
@@ -631,33 +642,55 @@ class AutomationHubTest {
     }
 
     @Test
-    fun endingSceneReportsUndoAndRestoresSceneAsManualHold() = runHubTest {
+    fun endingSceneUndoRestoresExactSavedScreenWithEditMadeDuringScene() = runHubTest {
         val env = FakeEnv()
+        val baseModel = LauncherModel(pageCount = 1, items = listOf(appItem("a", "A", 0, 0)))
+        val basePrefs = LauncherPrefs().withDesktop { copy(gridCols = 5) }
+        env.snapshot = SceneStateSnapshot(model = baseModel, prefs = basePrefs)
         val hub = AutomationHub(env, this)
         val host = FakeHost(scenes = listOf(bluetoothScene()))
+        val sceneModel = LauncherModel(pageCount = 1, items = listOf(appItem("sceneOnly", "Scene", 0, 1)))
+        val scenePrefs = basePrefs.withDesktop { copy(gridCols = 4) }
+        host.onApplyScene = {
+            env.snapshot = SceneStateSnapshot(model = sceneModel, prefs = scenePrefs)
+        }
         host.onApplyBaseline = { baselineRaw, appliedRaw ->
             val baseline = SceneStateSnapshot.decode(baselineRaw)!!
             val applied = appliedRaw?.let(SceneStateSnapshot::decode)
             env.snapshot = SceneStateMerge.merge(baseline, applied, env.snapshot, env.snapshot.prefs.scenes)
         }
+        host.onApplySnapshot = { raw -> env.snapshot = SceneStateSnapshot.decode(raw)!! }
         hub.attachHost(host)
         hub.onFacts(bluetoothFacts(), "audio")
         advanceUntilIdle()
         assertEquals("car", hub.automationState().appliedSceneKey)
 
+        // An edit made while the scene was active must survive the end/undo round trip.
+        env.snapshot = env.snapshot.copy(
+            model = env.snapshot.model.copy(
+                items = env.snapshot.model.items + appItem("userAdded", "Mine", 2, 1)
+            )
+        )
         hub.onFacts(quietFacts(), "audio")
         advanceUntilIdle()
         assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
         assertEquals(listOf("car"), host.endedScenes)
+        assertTrue(host.restoredSnapshots.isEmpty())
 
         var undone = false
         hub.undoAutomaticSceneEnd("car") { undone = it }
         advanceUntilIdle()
         assertTrue(undone)
+        val restored = env.snapshot
+        assertTrue(restored.model.items.any { it.id == "userAdded" })
+        assertEquals(4, restored.prefs.gridCols)
+        assertEquals("${SceneWallpapers.SCENE_END_UNDO_SLOT}.jpg", restored.wallpaper)
+        assertEquals(1, host.restoredSnapshots.size)
+        assertEquals(1, env.sceneEndUndoClears)
         assertEquals("car", hub.automationState().appliedSceneKey)
         assertTrue(hub.automationState().manualOverride)
         assertEquals("car", hub.automationState().manualBaselineSceneId)
-        assertEquals(listOf("car", "car"), host.appliedScenes)
+        assertEquals(listOf("car"), host.appliedScenes)
     }
 
     @Test
@@ -711,6 +744,7 @@ class AutomationHubTest {
         env.contextsEnabled = false
         host.scenes = emptyList()
         hub.setScenes(emptyList())
+        advanceUntilIdle()
         assertEquals(3, host.rulesChanged)
         assertFalse(plan.hasWork)
         assertEquals(1, host.appliedBaselines.size)

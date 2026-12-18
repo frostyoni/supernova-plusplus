@@ -605,6 +605,10 @@ class LauncherActivity :
             viewModel.applyBaselineSnapshot(snapshotJson, appliedSnapshotJson, onDone)
         }
 
+        override fun applyAutomationSnapshot(snapshotJson: String, onDone: (Boolean) -> Unit) {
+            viewModel.applyExactSceneSnapshot(snapshotJson, onDone)
+        }
+
         override fun onAutomationContextRule(rule: com.supernova.launcher.data.ContextRule?) {
             onContextChanged(rule)
         }

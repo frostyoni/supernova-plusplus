@@ -1315,6 +1315,45 @@ class LauncherViewModel(
         }
     }
 
+    // Undo an automatic scene end: restore the exact snapshot captured before
+    // the baseline restore, with every edit made during the scene.
+    fun applyExactSceneSnapshot(
+        raw: String,
+        onDone: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = sceneMutex.withLock {
+                try {
+                    withContext(Dispatchers.Main) { sceneApplyMotion?.cover() }
+                    repository.restoreSceneSnapshotExact(
+                        raw,
+                        preferences.snapshot(),
+                        ::isInstalled,
+                        widgetBoundCheck()
+                    )
+                    true
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    withContext(Dispatchers.Main) { sceneApplyMotion?.cancelCover() }
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    com.supernova.launcher.Diagnostics.caught("undo scene end", failure)
+                    false
+                }
+            }
+            withContext(Dispatchers.Main) {
+                val motion = sceneApplyMotion
+                when {
+                    motion == null -> onDone(ok)
+                    !ok -> {
+                        motion.cancelCover()
+                        onDone(false)
+                    }
+                    else -> motion.reveal { onDone(true) }
+                }
+            }
+        }
+    }
+
     fun saveScenes(scenes: List<Scene>) {
         viewModelScope.launch(Dispatchers.IO) {
             sceneMutex.withLock {

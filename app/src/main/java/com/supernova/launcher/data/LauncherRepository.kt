@@ -1572,6 +1572,40 @@ class LauncherRepository private constructor(
         )
     }
 
+    // Restore an exact scoped on-screen snapshot, used by the undo card after
+    // an automatic scene end. No merge: every layout/settings/edit in the
+    // snapshot comes back together, including its wallpaper file.
+    suspend fun restoreSceneSnapshotExact(
+        raw: String,
+        currentPrefs: LauncherPrefs,
+        isInstalled: (packageName: String, userSerial: Long) -> Boolean,
+        widgetBound: (appWidgetId: Int, provider: String?) -> Boolean
+    ): ImportResult {
+        val snapshot = SceneStateSnapshot.decode(raw)
+            ?: throw com.supernova.launcher.data.imports.UnreadableBackupException(
+                com.supernova.launcher.R.string.import_not_a_backup
+            )
+        val validated = validateSceneModel(snapshot.model, isInstalled, widgetBound)
+        val exact = snapshot.copy(
+            model = validated.model,
+            prefs = snapshot.prefsWithScenes(currentPrefs.scenes)
+        )
+        val restoredPrefs = if (widgetBound(exact.prefs.searchBarWidgetId, exact.prefs.searchBarWidgetProvider)) {
+            exact.prefs
+        } else {
+            exact.prefs.withSearch { copy(searchBarWidgetId = 0, searchBarWidgetProvider = "") }
+        }
+        lock.withLock {
+            sceneBaselinePort.writeRestored(exact, restoredPrefs)
+        }
+        sceneBaselinePort.repin(exact.model.items)
+        return ImportResult(
+            restored = exact.model.items.size,
+            droppedMissingApps = validated.missingCount,
+            widgetsNeedingRebind = RestoredWidgets.needingRebind(exact.model)
+        )
+    }
+
     private data class ValidatedScene(val model: LauncherModel, val missingCount: Int)
 
     private fun validateSceneModel(

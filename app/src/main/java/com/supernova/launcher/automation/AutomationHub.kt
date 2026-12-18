@@ -38,6 +38,10 @@ interface AutomationHost {
         appliedSnapshotJson: String?,
         onDone: (Boolean) -> Unit
     )
+    // Restore an exact scoped snapshot without merging (scene-end undo).
+    fun applyAutomationSnapshot(snapshotJson: String, onDone: (Boolean) -> Unit) {
+        onDone(false)
+    }
     fun onAutomationContextRule(rule: ContextRule?)
     fun onAutomationChanged()
     fun onAutomationEffectiveChanged(sceneKey: String)
@@ -77,6 +81,8 @@ class AutomationHub internal constructor(
     private var applying = false
     private var scheduledWakeAtMs: Long? = null
     private var hostReadyNotified = false
+    private data class SceneEndUndo(val sceneId: String, val snapshotRaw: String)
+    private var sceneEndUndo: SceneEndUndo? = null
 
     private val baselineSession = AutomationBaselineSession(object : AutomationBaselineSession.Store {
         override fun read(): String? = env.baselineSnapshot()
@@ -364,9 +370,30 @@ class AutomationHub internal constructor(
                 resetToBaselineWithoutSnapshot(BaselineUnavailableReason.APPLIED_MISSING)
                 return
             }
-            activeHost.applyAutomationBaseline(snapshot, appliedSnapshot) { ok ->
-                if (ok) baselineSession.restoreSucceeded()
-                finishApply(target, ok)
+            val endingScene = state.appliedSceneKey.takeIf { it != BASELINE_KEY }
+            scope.launch {
+                val undoRaw = endingScene?.let {
+                    runCatching { env.captureSnapshot(SceneWallpapers.SCENE_END_UNDO_SLOT) }
+                        .getOrNull()?.takeIf { saved -> SceneStateSnapshot.decode(saved) != null }
+                }
+                val currentHost = host
+                if (currentHost !== activeHost || !activeHost.isUiReady() ||
+                    state.effectiveSceneKey != BASELINE_KEY ||
+                    state.appliedSceneKey != endingScene || state.manualOverride
+                ) {
+                    applying = false
+                    if (currentHost === activeHost && activeHost.isUiReady()) applyEffective()
+                    return@launch
+                }
+                if (endingScene != null && undoRaw != null) {
+                    sceneEndUndo = SceneEndUndo(endingScene, undoRaw)
+                } else {
+                    clearSceneEndUndo()
+                }
+                activeHost.applyAutomationBaseline(snapshot, appliedSnapshot) { ok ->
+                    if (ok) baselineSession.restoreSucceeded() else clearSceneEndUndo()
+                    finishApply(target, ok)
+                }
             }
             return
         }
@@ -490,6 +517,7 @@ class AutomationHub internal constructor(
     // read. Keep the layout on screen, mark the state as baseline so a later
     // automatic scene captures a fresh snapshot, and tell the user once.
     private fun resetToBaselineWithoutSnapshot(reason: BaselineUnavailableReason) {
+        clearSceneEndUndo()
         state = state.copy(
             appliedSceneKey = BASELINE_KEY,
             effectiveSceneKey = BASELINE_KEY
@@ -527,6 +555,7 @@ class AutomationHub internal constructor(
         applying = false
         val previousApplied = state.appliedSceneKey
         if (ok) {
+            if (target != BASELINE_KEY) clearSceneEndUndo()
             state = state.copy(appliedSceneKey = target)
             env.saveState(state)
             val label = if (target == BASELINE_KEY) "baseline" else sceneName(target)
@@ -541,7 +570,9 @@ class AutomationHub internal constructor(
         }
         host?.onAutomationChanged()
         if (ok && target != BASELINE_KEY) host?.onAutomationSceneApplied(target)
-        if (ok && target == BASELINE_KEY && previousApplied != BASELINE_KEY) {
+        if (ok && target == BASELINE_KEY && previousApplied != BASELINE_KEY &&
+            sceneEndUndo?.sceneId == previousApplied
+        ) {
             host?.onAutomationSceneEnded(previousApplied)
         }
         if (state.effectiveSceneKey != state.appliedSceneKey && target != BASELINE_KEY) applyEffective()
@@ -565,6 +596,7 @@ class AutomationHub internal constructor(
     fun onManualSceneApplied(sceneId: String) {
         // A manual scene becomes the new baseline; any implicit automatic
         // baseline snapshot belongs to the scene just left behind.
+        clearSceneEndUndo()
         baselineSession.manualSceneApplied()
         state = state.withManualApply(sceneId, env.nowMs())
             .copy(appliedSceneKey = sceneId)
@@ -684,27 +716,32 @@ class AutomationHub internal constructor(
         }
     }
 
-    // Undo an automatic scene end: bring the scene that just ended back and
-    // hold it as a manual override until the user resumes automation.
+    // Undo an automatic scene end: restore the exact snapshot saved before
+    // the baseline restore, then hold the scene manually so it does not end
+    // again on the next evaluation.
     fun undoAutomaticSceneEnd(sceneId: String, onDone: (Boolean) -> Unit = {}) {
         val activeHost = host
+        val undo = sceneEndUndo?.takeIf { it.sceneId == sceneId }
         if (applying || activeHost == null || !activeHost.isUiReady() ||
             state.appliedSceneKey != BASELINE_KEY || state.effectiveSceneKey != BASELINE_KEY ||
-            cachedScenes.none { it.id == sceneId } || state.manualOverride
+            cachedScenes.none { it.id == sceneId } || state.manualOverride ||
+            undo == null || SceneStateSnapshot.decode(undo.snapshotRaw) == null
         ) {
             onDone(false)
             return
         }
+        sceneEndUndo = null
         applying = true
-        activeHost.applyAutomationScene(sceneId) { ok ->
+        activeHost.applyAutomationSnapshot(undo.snapshotRaw) { ok ->
             applying = false
+            runCatching { env.clearSceneEndUndoSnapshot() }
             if (!ok) {
                 logEvent(
                     AutomationEventType.FAILED, AutomationEventSource.SCENE,
                     sceneName(sceneId), "Could not undo scene end"
                 )
                 onDone(false)
-                return@applyAutomationScene
+                return@applyAutomationSnapshot
             }
             val now = env.nowMs()
             state = state.copy(
@@ -718,7 +755,7 @@ class AutomationHub internal constructor(
             env.saveState(state)
             logEvent(
                 AutomationEventType.APPLIED, AutomationEventSource.SCENE,
-                sceneName(sceneId), "Undid scene end; kept scene manually"
+                sceneName(sceneId), "Undid scene end; restored saved screen"
             )
             val facts = lastFacts
             if (facts != null) {
@@ -729,6 +766,12 @@ class AutomationHub internal constructor(
             }
             onDone(true)
         }
+    }
+
+    private fun clearSceneEndUndo() {
+        if (sceneEndUndo == null) return
+        sceneEndUndo = null
+        runCatching { env.clearSceneEndUndoSnapshot() }
     }
 
     fun releaseManualOverride() {

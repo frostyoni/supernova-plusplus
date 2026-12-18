@@ -17,6 +17,7 @@ import com.supernova.launcher.data.ContextFacts
 import com.supernova.launcher.data.ContextRule
 import com.supernova.launcher.data.ContextualDockStore
 import com.supernova.launcher.data.Scene
+import com.supernova.launcher.data.SceneWallpapers
 import com.supernova.launcher.data.Scenes
 
 // Everything the hub reads from or writes to the outside world. Production
@@ -39,6 +40,7 @@ internal interface AutomationHubEnv {
     fun nowMs(): Long
     suspend fun captureSnapshot(wallpaperSlot: String?): String?
     suspend fun captureSnapshotFingerprint(): String?
+    fun clearSceneEndUndoSnapshot()
     suspend fun backgroundFacts(conditions: List<ContextCondition>): ContextFacts
     suspend fun storedScenes(): List<Scene>
     fun scheduleWake(nextMs: Long)
@@ -71,6 +73,10 @@ internal class AndroidAutomationHubEnv(private val app: SupernovaApp) : Automati
         app.graph.repository.exportSceneSnapshot(
             app.graph.preferences.snapshot(), captureFingerprint = true
         )
+
+    override fun clearSceneEndUndoSnapshot() {
+        SceneWallpapers.delete(app, "${SceneWallpapers.SCENE_END_UNDO_SLOT}.jpg")
+    }
 
     override suspend fun backgroundFacts(conditions: List<ContextCondition>): ContextFacts =
         BackgroundFacts.collect(app, conditions)

@@ -18,6 +18,7 @@ object SceneWallpapers {
     const val SCENE_APPLIED_SLOT = "__scene_applied__"
     const val SCENE_TRIAL_SLOT = "__scene_trial__"
     const val SCENE_TRIAL_APPLIED_SLOT = "__scene_trial_applied__"
+    const val SCENE_END_UNDO_SLOT = "__scene_end_undo__"
     private const val MAX_SOURCE_BYTES = 64L * 1024L * 1024L
     private const val MAX_BASE64_CHARS = (MAX_SOURCE_BYTES * 4L / 3L).toInt() + 8
     private const val JPEG_QUALITY = 92
