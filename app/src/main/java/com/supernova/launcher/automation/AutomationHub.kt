@@ -1,6 +1,6 @@
 @file:Suppress(
     "TooManyFunctions", "CyclomaticComplexMethod", "MaxLineLength", "ReturnCount",
-    "MagicNumber", "UnusedPrivateProperty", "LongMethod", "ComplexCondition"
+    "MagicNumber", "UnusedPrivateProperty", "LongMethod", "ComplexCondition", "LargeClass"
 )
 
 package com.supernova.launcher.automation
@@ -374,7 +374,7 @@ class AutomationHub internal constructor(
             // was active into the baseline first, so the next scene's applied
             // snapshot does not record those user edits as its own changes.
             scope.launch {
-                carryUserEditsIntoBaseline()
+                carryUserEditsIntoBaseline(target)
                 val currentHost = host
                 if (currentHost !== activeHost || !activeHost.isUiReady() ||
                     state.effectiveSceneKey != target || state.appliedSceneKey == target ||
@@ -433,13 +433,38 @@ class AutomationHub internal constructor(
     // Carry edits made during the active scene into the stored baseline
     // before another scene takes over. The baseline keeps its own scene
     // changes reverted, while changes made since the scene was applied win.
-    private suspend fun carryUserEditsIntoBaseline() {
-        val baselineRaw = env.baselineSnapshot() ?: return
-        val appliedRaw = env.appliedSceneSnapshot() ?: return
-        val currentRaw = runCatching { env.captureSnapshot(null) }.getOrNull() ?: return
-        val baseline = SceneStateSnapshot.decode(baselineRaw) ?: return
-        val applied = SceneStateSnapshot.decode(appliedRaw) ?: return
-        val current = SceneStateSnapshot.decode(currentRaw) ?: return
+    @Suppress("ReturnCount")
+    private suspend fun carryUserEditsIntoBaseline(target: String) {
+        val baselineRaw = env.baselineSnapshot()
+        if (baselineRaw.isNullOrBlank()) {
+            logCarryForwardSkipped(target, "baseline snapshot was missing")
+            return
+        }
+        val appliedRaw = env.appliedSceneSnapshot()
+        if (appliedRaw.isNullOrBlank()) {
+            logCarryForwardSkipped(target, "applied scene snapshot was missing")
+            return
+        }
+        val currentRaw = runCatching { env.captureSnapshot(null) }.getOrNull()
+        if (currentRaw.isNullOrBlank()) {
+            logCarryForwardSkipped(target, "current snapshot could not be captured")
+            return
+        }
+        val baseline = SceneStateSnapshot.decode(baselineRaw)
+        if (baseline == null) {
+            logCarryForwardSkipped(target, "baseline snapshot was unreadable")
+            return
+        }
+        val applied = SceneStateSnapshot.decode(appliedRaw)
+        if (applied == null) {
+            logCarryForwardSkipped(target, "applied scene snapshot was unreadable")
+            return
+        }
+        val current = SceneStateSnapshot.decode(currentRaw)
+        if (current == null) {
+            logCarryForwardSkipped(target, "current snapshot was unreadable")
+            return
+        }
         val carried = com.supernova.launcher.data.SceneStateMerge.merge(
             baseline, applied, current, current.prefs.scenes, restoreWallpaper = true
         )
@@ -448,7 +473,16 @@ class AutomationHub internal constructor(
             current.prefs.gridCols, current.prefs.gridRows,
             dockSlots = current.prefs.dockCount * current.prefs.dockPages.coerceAtLeast(1)
         )
-        env.saveBaselineSnapshot(SceneStateSnapshot.encode(carried.copy(model = resolved)))
+        if (!env.saveBaselineSnapshot(SceneStateSnapshot.encode(carried.copy(model = resolved)))) {
+            logCarryForwardSkipped(target, "carried baseline could not be saved")
+        }
+    }
+
+    private fun logCarryForwardSkipped(target: String, reason: String) {
+        logEvent(
+            AutomationEventType.FAILED, AutomationEventSource.SCENE, "carry-forward",
+            "$reason; ${sceneName(target)} applied without carrying edits"
+        )
     }
 
     // The upgrade removed the old baseline, or the snapshot can no longer be

@@ -303,6 +303,56 @@ class AutomationHubTest {
     }
 
     @Test
+    fun sceneSwitchWithMissingCarrySnapshotStillAppliesNextSceneAndLogs() = runHubTest {
+        val base = SceneStateSnapshot.encode(SceneStateSnapshot(model = LauncherModel(), prefs = LauncherPrefs()))
+        val cases = listOf(
+            Triple(null, base, "baseline snapshot was missing"),
+            Triple(base, null, "applied scene snapshot was missing")
+        )
+        for ((baseline, applied, reason) in cases) {
+            val env = FakeEnv()
+            env.state = AutomationState(effectiveSceneKey = "car", appliedSceneKey = "car")
+            env.baseline = baseline
+            env.appliedSnapshot = applied
+            val hub = AutomationHub(env, this)
+            val carCondition = ContextCondition(ContextTrigger.BLUETOOTH_AUDIO)
+            val workCondition = ContextCondition(ContextTrigger.CHARGING_ANY)
+            val car = Scene(
+                id = "car", name = "Car", priority = 10,
+                conditions = listOf(carCondition), activationTree = ConditionTrees.leaf(carCondition)
+            )
+            val work = Scene(
+                id = "work", name = "Work", priority = 20,
+                conditions = listOf(workCondition), activationTree = ConditionTrees.leaf(workCondition)
+            )
+            val host = FakeHost(scenes = listOf(car, work))
+            hub.attachHost(host)
+
+            hub.onFacts(
+                ContextFacts(
+                    outputs = listOf(AudioOutput(OutputKind.BLUETOOTH, "AA:BB", "Car")),
+                    charging = com.supernova.launcher.data.ChargingCondition.CHARGING,
+                    mediaKnown = true,
+                    minute = 12 * 60,
+                    day = 1
+                ),
+                "audio"
+            )
+            advanceUntilIdle()
+
+            assertEquals(listOf("work"), host.appliedScenes)
+            assertEquals("work", hub.automationState().appliedSceneKey)
+            val logged = env.events.filter {
+                it.type == AutomationEventType.FAILED &&
+                    it.source == AutomationEventSource.SCENE &&
+                    it.title == "carry-forward"
+            }
+            assertEquals(1, logged.size)
+            assertTrue(logged.single().detail.contains(reason))
+        }
+    }
+
+    @Test
     @Suppress("LongMethod")
     fun missingAppliedSnapshotWhileSceneAppliedKeepsLayoutAndTellsOnce() = runHubTest {
         val env = FakeEnv()
