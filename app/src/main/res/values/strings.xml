@@ -1410,7 +1410,7 @@
     <string name="anim_speed_fast">Fast</string>
     <string name="anim_speed_custom">Custom</string>
     <string name="animation_speed_custom">Custom animation speed</string>
-    <string name="animation_speed_custom_note">Duration multiplier (100% = normal, 50% = 2x faster, 500% = 5x slower). Tap the value to enter an exact percent.</string>
+    <string name="animation_speed_custom_note" formatted="false">Duration multiplier (100% = normal, 50% = 2x faster, 500% = 5x slower). Tap the value to enter an exact percent.</string>
     <string name="motion_duration_title">Duration</string>
     <string name="motion_duration_global">Global</string>
     <string name="motion_duration_custom">Custom</string>
@@ -2649,9 +2649,10 @@
     <string name="automation_conflict_finder_none">None</string>
     <string name="automation_conflict_finder_ties">Ties</string>
     <string name="automation_conflict_finder_uncovered">No scene wins</string>
+    <string name="automation_conflict_finder_not_checked">Not checked (sweep capped)</string>
     <plurals name="automation_conflict_finder_capped">
-        <item quantity="one">Sweep capped at %1$d situation — treat results as partial.</item>
-        <item quantity="other">Sweep capped at %1$d situations — treat results as partial.</item>
+        <item quantity="one">Sweep sampled %1$d situation evenly across the week — ties and no-winner results are partial.</item>
+        <item quantity="other">Sweep sampled %1$d situations evenly across the week — ties and no-winner results are partial.</item>
     </plurals>
     <string name="automation_conflict_finder_example">%1$s %2$s — %3$s</string>
     <string name="automation_why_at">Why did this change at %1$s?</string>
@@ -2660,6 +2661,6 @@
     <string name="automation_why_at_open_simulator">Open in simulator</string>
     <string name="automation_paused_chip">Automation paused · Resume</string>
     <string name="automation_scene_applied_at">%1$s applied %2$s</string>
-    <string name="automation_scene_ended">Returned to home after %1$s</string>
+    <string name="automation_scene_ended">Returned home after %1$s — Undo keeps it</string>
     <string name="automation_undo_end_failed">Couldn\'t return to the scene</string>
 </resources>

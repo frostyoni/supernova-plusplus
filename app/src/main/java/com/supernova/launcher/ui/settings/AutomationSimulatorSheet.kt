@@ -390,16 +390,26 @@ object AutomationSimulatorSheet {
                 )
             )
         }
-        sheet.row(
-            title = context.getString(R.string.automation_conflict_finder_never),
-            subtitle = if (report.neverWin.isEmpty()) context.getString(R.string.automation_conflict_finder_none)
-            else report.neverWin.joinToString(", ") { names[it] ?: it },
-            icon = if (report.neverWin.isEmpty()) R.drawable.ic_check else R.drawable.ic_settings_warn,
-            iconColor = if (report.neverWin.isEmpty()) AutomationUi.okColor(context)
-            else AutomationUi.warnColor(context),
-            value = report.neverWin.size.toString(),
-            end = null
-        )
+        if (report.capped) {
+            sheet.row(
+                title = context.getString(R.string.automation_conflict_finder_never),
+                subtitle = context.getString(R.string.automation_conflict_finder_not_checked),
+                icon = R.drawable.ic_menu_info,
+                iconColor = AutomationUi.mutedColor(context),
+                end = null
+            )
+        } else {
+            sheet.row(
+                title = context.getString(R.string.automation_conflict_finder_never),
+                subtitle = if (report.neverWin.isEmpty()) context.getString(R.string.automation_conflict_finder_none)
+                else report.neverWin.joinToString(", ") { names[it] ?: it },
+                icon = if (report.neverWin.isEmpty()) R.drawable.ic_check else R.drawable.ic_settings_warn,
+                iconColor = if (report.neverWin.isEmpty()) AutomationUi.okColor(context)
+                else AutomationUi.warnColor(context),
+                value = report.neverWin.size.toString(),
+                end = null
+            )
+        }
         sheet.row(
             title = context.getString(R.string.automation_conflict_finder_ties),
             subtitle = examplesText(context, report.ties, names),
@@ -412,9 +422,8 @@ object AutomationSimulatorSheet {
         sheet.row(
             title = context.getString(R.string.automation_conflict_finder_uncovered),
             subtitle = examplesText(context, report.uncovered, names),
-            icon = if (report.uncoveredCount == 0) R.drawable.ic_check else R.drawable.ic_settings_warn,
-            iconColor = if (report.uncoveredCount == 0) AutomationUi.okColor(context)
-            else AutomationUi.warnColor(context),
+            icon = R.drawable.ic_menu_info,
+            iconColor = AutomationUi.mutedColor(context),
             value = report.uncoveredCount.toString(),
             end = null
         )

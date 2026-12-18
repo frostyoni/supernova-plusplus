@@ -370,12 +370,10 @@ class AutomationHub internal constructor(
                 resetToBaselineWithoutSnapshot(BaselineUnavailableReason.APPLIED_MISSING)
                 return
             }
-            val endingScene = state.appliedSceneKey.takeIf { it != BASELINE_KEY }
+            val endingScene = state.appliedSceneKey
             scope.launch {
-                val undoRaw = endingScene?.let {
-                    runCatching { env.captureSnapshot(SceneWallpapers.SCENE_END_UNDO_SLOT) }
-                        .getOrNull()?.takeIf { saved -> SceneStateSnapshot.decode(saved) != null }
-                }
+                val undoRaw = runCatching { env.captureSnapshot(SceneWallpapers.SCENE_END_UNDO_SLOT) }
+                    .getOrNull()?.takeIf { saved -> SceneStateSnapshot.decode(saved) != null }
                 val currentHost = host
                 if (currentHost !== activeHost || !activeHost.isUiReady() ||
                     state.effectiveSceneKey != BASELINE_KEY ||
@@ -385,7 +383,7 @@ class AutomationHub internal constructor(
                     if (currentHost === activeHost && activeHost.isUiReady()) applyEffective()
                     return@launch
                 }
-                if (endingScene != null && undoRaw != null) {
+                if (undoRaw != null) {
                     sceneEndUndo = SceneEndUndo(endingScene, undoRaw)
                 } else {
                     clearSceneEndUndo()

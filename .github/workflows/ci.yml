@@ -20,6 +20,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew :app:testDebugUnitTest :app:detekt :app:lint
+      - run: ./gradlew :app:lintVitalRelease
       - uses: actions/upload-artifact@v4
         if: always()
         with:
