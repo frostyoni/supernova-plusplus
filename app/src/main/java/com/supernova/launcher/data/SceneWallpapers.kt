@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -20,6 +21,9 @@ object SceneWallpapers {
     private const val MAX_SOURCE_BYTES = 64L * 1024L * 1024L
     private const val MAX_BASE64_CHARS = (MAX_SOURCE_BYTES * 4L / 3L).toInt() + 8
     private const val JPEG_QUALITY = 92
+    private const val STORED_FINGERPRINT_SAMPLE_TARGET = WallpaperFingerprint.SIZE * 4
+
+    data class Captured(val name: String, val fingerprint: String?)
 
     private fun dir(context: Context): File = File(context.filesDir, "scene_wallpapers").apply { mkdirs() }
 
@@ -37,17 +41,24 @@ object SceneWallpapers {
         return File(dir(context), safe)
     }
 
-    fun capture(context: Context, id: String): String? = runCatching {
-        val bytes = captureBytes(context) ?: return@runCatching null
-        val name = safeName("$id.jpg") ?: return@runCatching null
-        File(dir(context), name).outputStream().use { it.write(bytes) }
-        name
-    }.getOrNull()
+    fun capture(context: Context, id: String): String? =
+        captureWallpaper(context, id, fingerprint = false)?.name
 
-    // The current wallpaper encoded the same way capture() stores shots.
-    private fun captureBytes(context: Context): ByteArray? = runCatching {
-        val manager = WallpaperManager.getInstance(context)
-        val drawable = manager.drawable ?: return@runCatching null
+    fun captureWithFingerprint(context: Context, id: String): Captured? =
+        captureWallpaper(context, id, fingerprint = true)
+
+    private fun captureWallpaper(context: Context, id: String, fingerprint: Boolean): Captured? =
+        runCatching {
+            val manager = WallpaperManager.getInstance(context)
+            val drawable = manager.drawable ?: return@runCatching null
+            val name = safeName("$id.jpg") ?: return@runCatching null
+            val bytes = encodeCurrent(context, drawable) ?: return@runCatching null
+            val print = if (fingerprint) fingerprintOf(drawable) else null
+            File(dir(context), name).outputStream().use { it.write(bytes) }
+            Captured(name, print)
+        }.getOrNull()
+
+    private fun encodeCurrent(context: Context, drawable: Drawable): ByteArray? {
         val sourceWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: 1080
         val sourceHeight = drawable.intrinsicHeight.takeIf { it > 0 } ?: 2400
         val metrics = context.resources.displayMetrics
@@ -62,25 +73,67 @@ object SceneWallpapers {
             drawable.draw(Canvas(bitmap))
             val out = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-            out.toByteArray()
+            return out.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun fingerprintOf(drawable: Drawable): String? = runCatching {
+        val size = WallpaperFingerprint.SIZE
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        try {
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(Canvas(bitmap))
+            val pixels = IntArray(size * size)
+            bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
+            WallpaperFingerprint.encode(pixels)
         } finally {
             bitmap.recycle()
         }
     }.getOrNull()
 
-    fun same(context: Context, first: String?, second: String?): Boolean {
-        if (first.isNullOrBlank() || second.isNullOrBlank()) return false
-        if (first == second) return true
-        val a = file(context, first)?.takeIf { it.isFile && it.length() > 0 } ?: return false
-        val b = file(context, second)?.takeIf { it.isFile && it.length() > 0 } ?: return false
-        return runCatching { a.readBytes().contentEquals(b.readBytes()) }.getOrDefault(false)
-    }
+    // Cheap downscaled hash of the live wallpaper; never allocates a full-size
+    // bitmap or re-encodes JPEG.
+    fun currentFingerprint(context: Context): String? = runCatching {
+        val drawable = WallpaperManager.getInstance(context).drawable ?: return@runCatching null
+        fingerprintOf(drawable)
+    }.getOrNull()
 
-    fun matchesCurrent(context: Context, name: String?): Boolean {
-        val stored = file(context, name)?.takeIf { it.isFile && it.length() > 0 } ?: return false
-        val current = captureBytes(context) ?: return false
-        return runCatching { stored.readBytes().contentEquals(current) }.getOrDefault(false)
-    }
+    // Fingerprint for an old snapshot's stored JPEG, decoded at a small
+    // sampled size so legacy snapshots need no full-size bitmap either.
+    fun storedFingerprint(context: Context, name: String?): String? = runCatching {
+        val source = file(context, name)?.takeIf { it.isFile && it.length() > 0 }
+            ?: return@runCatching null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(source.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= STORED_FINGERPRINT_SAMPLE_TARGET &&
+            bounds.outHeight / (sample * 2) >= STORED_FINGERPRINT_SAMPLE_TARGET
+        ) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = BitmapFactory.decodeFile(source.path, options) ?: return@runCatching null
+        try {
+            val scaled = Bitmap.createScaledBitmap(
+                decoded, WallpaperFingerprint.SIZE, WallpaperFingerprint.SIZE, true
+            )
+            try {
+                val pixels = IntArray(WallpaperFingerprint.SIZE * WallpaperFingerprint.SIZE)
+                scaled.getPixels(
+                    pixels, 0, WallpaperFingerprint.SIZE, 0, 0,
+                    WallpaperFingerprint.SIZE, WallpaperFingerprint.SIZE
+                )
+                WallpaperFingerprint.encode(pixels)
+            } finally {
+                if (scaled !== decoded) scaled.recycle()
+            }
+        } finally {
+            decoded.recycle()
+        }
+    }.getOrNull()
 
     fun apply(context: Context, name: String?): Boolean {
         val source = file(context, name)?.takeIf { it.isFile && it.length() > 0 } ?: return false

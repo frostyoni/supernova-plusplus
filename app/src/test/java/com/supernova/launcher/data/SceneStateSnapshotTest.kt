@@ -27,7 +27,8 @@ class SceneStateSnapshotTest {
             folderOpenAnimation = "POP",
             folderOpenOffset = "ABOVE",
             animationSpeedPercent = 140,
-            wallpaper = "__automation_baseline__.jpg"
+            wallpaper = "__automation_baseline__.jpg",
+            wallpaperFingerprint = "abcdef"
         )
         val raw = SceneStateSnapshot.encode(snapshot)
         val decoded = SceneStateSnapshot.decode(raw)
@@ -68,6 +69,7 @@ class SceneStateSnapshotTest {
         assertNull(snapshot.folderMotion)
         assertNull(snapshot.animationSpeedPercent)
         assertNull(snapshot.wallpaper)
+        assertNull(snapshot.wallpaperFingerprint)
     }
 
     @Test

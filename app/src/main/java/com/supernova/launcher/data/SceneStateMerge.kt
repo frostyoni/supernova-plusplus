@@ -46,10 +46,11 @@ object SceneStateMerge {
             animationSpeedPercent = pick(
                 baseline.animationSpeedPercent, applied.animationSpeedPercent, current.animationSpeedPercent
             ),
-            // Wallpaper needs an image comparison, so callers decide: only
-            // pass true when the scene changed it and the user has not changed
-            // it since.
-            wallpaper = baseline.wallpaper.takeIf { restoreWallpaper }
+            // Wallpaper needs a fingerprint comparison, so callers decide:
+            // only pass true when the scene changed it and the user has not
+            // changed it since.
+            wallpaper = baseline.wallpaper.takeIf { restoreWallpaper },
+            wallpaperFingerprint = baseline.wallpaperFingerprint.takeIf { restoreWallpaper }
         )
     }
 

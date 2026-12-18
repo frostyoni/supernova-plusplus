@@ -17,8 +17,8 @@ internal interface SceneBaselinePort {
     suspend fun currentSnapshot(prefs: LauncherPrefs): SceneStateSnapshot
     suspend fun writeRestored(snapshot: SceneStateSnapshot, prefs: LauncherPrefs)
     fun repin(items: List<LauncherItem>)
-    fun wallpapersEqual(first: String?, second: String?): Boolean
-    fun currentWallpaperMatches(name: String?): Boolean
+    fun storedWallpaperFingerprint(name: String?): String?
+    fun currentWallpaperFingerprint(): String?
     fun reportBaselineUnavailable()
 }
 
@@ -87,11 +87,11 @@ internal class AndroidSceneBaselinePort(
         ShortcutPins.repin(context, items)
     }
 
-    override fun wallpapersEqual(first: String?, second: String?): Boolean =
-        SceneWallpapers.same(context, first, second)
+    override fun storedWallpaperFingerprint(name: String?): String? =
+        SceneWallpapers.storedFingerprint(context, name)
 
-    override fun currentWallpaperMatches(name: String?): Boolean =
-        SceneWallpapers.matchesCurrent(context, name)
+    override fun currentWallpaperFingerprint(): String? =
+        SceneWallpapers.currentFingerprint(context)
 
     override fun reportBaselineUnavailable() {
         com.supernova.launcher.Diagnostics.note(

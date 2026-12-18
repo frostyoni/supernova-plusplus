@@ -98,6 +98,9 @@ class AutomationHub internal constructor(
         return cachedScenes.firstOrNull { it.id == id }?.name ?: id
     }
 
+    private fun sceneUsesWallpaper(sceneId: String): Boolean =
+        cachedScenes.any { it.id == sceneId && !it.wallpaper.isNullOrBlank() }
+
     fun setScenes(scenes: List<Scene>) {
         val changed = scenes != cachedScenes
         cachedScenes = scenes
@@ -394,7 +397,9 @@ class AutomationHub internal constructor(
                 val outcome = baselineSession.captureBeforeScene(
                     state.appliedSceneKey, target, state.manualBaselineSceneId
                 ) {
-                    env.captureSnapshot(SceneWallpapers.AUTOMATION_BASELINE_SLOT)
+                    env.captureSnapshot(
+                        if (sceneUsesWallpaper(target)) SceneWallpapers.AUTOMATION_BASELINE_SLOT else null
+                    )
                 }
                 if (outcome is AutomationBaselineSession.CaptureResult.Failed) {
                     applying = false
@@ -472,7 +477,8 @@ class AutomationHub internal constructor(
             // middle point of the merge, so edits made during the scene stay.
             scope.launch {
                 val appliedRaw = runCatching {
-                    env.captureSnapshot(SceneWallpapers.SCENE_APPLIED_SLOT)
+                    if (sceneUsesWallpaper(target)) env.captureSnapshotFingerprint()
+                    else env.captureSnapshot(null)
                 }.getOrNull()
                 if (!appliedRaw.isNullOrBlank()) env.saveAppliedSceneSnapshot(appliedRaw)
                 completeApply(target, true)

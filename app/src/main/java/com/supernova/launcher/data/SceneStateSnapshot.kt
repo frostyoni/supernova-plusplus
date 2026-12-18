@@ -22,7 +22,8 @@ data class SceneStateSnapshot(
     val folderOpenAnimation: String? = null,
     val folderOpenOffset: String? = null,
     val animationSpeedPercent: Int? = null,
-    val wallpaper: String? = null
+    val wallpaper: String? = null,
+    val wallpaperFingerprint: String? = null
 ) {
     // Scene definitions are edited live and must survive a restore; only the
     // layout/setting payload comes back from the snapshot.
@@ -49,7 +50,9 @@ data class SceneStateSnapshot(
             SceneStateSnapshot(
                 model = payload.model,
                 prefs = payload.prefs,
-                customFontBase64 = payload.customFontBase64
+                customFontBase64 = payload.customFontBase64,
+                wallpaper = null,
+                wallpaperFingerprint = null
             )
         }.getOrNull()
     }

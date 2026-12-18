@@ -18,6 +18,7 @@ import com.supernova.launcher.data.OutputKind
 import com.supernova.launcher.data.Scene
 import com.supernova.launcher.data.SceneStateMerge
 import com.supernova.launcher.data.SceneStateSnapshot
+import com.supernova.launcher.data.SceneWallpapers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -46,6 +47,7 @@ class AutomationHubTest {
         val events = mutableListOf<AutomationEvent>()
         var snapshot = SceneStateSnapshot(model = LauncherModel(), prefs = LauncherPrefs())
         val snapshotSlots = mutableListOf<String?>()
+        var fingerprintCaptures = 0
         var now = 1_700_000_000_000L
         val wakes = mutableListOf<Long?>()
         var onAction: ((String) -> Unit)? = null
@@ -82,7 +84,17 @@ class AutomationHubTest {
         override suspend fun captureSnapshot(wallpaperSlot: String?): String? {
             snapshotSlots += wallpaperSlot
             return SceneStateSnapshot.encode(
-                snapshot.copy(wallpaper = wallpaperSlot?.let { "$it.jpg" })
+                snapshot.copy(
+                    wallpaper = wallpaperSlot?.let { "$it.jpg" },
+                    wallpaperFingerprint = wallpaperSlot?.let { "baseline-fingerprint" }
+                )
+            )
+        }
+
+        override suspend fun captureSnapshotFingerprint(): String? {
+            fingerprintCaptures++
+            return SceneStateSnapshot.encode(
+                snapshot.copy(wallpaper = null, wallpaperFingerprint = "applied-fingerprint")
             )
         }
         override suspend fun backgroundFacts(conditions: List<ContextCondition>): ContextFacts =
@@ -149,14 +161,16 @@ class AutomationHubTest {
         }
     }
 
-    private fun bluetoothScene() = ContextCondition(ContextTrigger.BLUETOOTH_AUDIO).let { condition ->
-        Scene(
-            id = "car",
-            name = "Car",
-            conditions = listOf(condition),
-            activationTree = ConditionTrees.leaf(condition)
-        )
-    }
+    private fun bluetoothScene(wallpaper: String? = null) =
+        ContextCondition(ContextTrigger.BLUETOOTH_AUDIO).let { condition ->
+            Scene(
+                id = "car",
+                name = "Car",
+                wallpaper = wallpaper,
+                conditions = listOf(condition),
+                activationTree = ConditionTrees.leaf(condition)
+            )
+        }
 
     private fun bluetoothFacts() = ContextFacts(
         outputs = listOf(AudioOutput(OutputKind.BLUETOOTH, "AA:BB", "Car")),
@@ -244,6 +258,48 @@ class AutomationHubTest {
         advanceUntilIdle()
         assertEquals(1, env.baselineSaves)
         assertEquals(listOf("car"), host.appliedScenes)
+    }
+
+    @Test
+    fun sceneWithWallpaperCapturesBaselineFileAndAppliedFingerprint() = runHubTest {
+        val env = FakeEnv()
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene(wallpaper = "car.jpg")))
+        hub.attachHost(host)
+
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+
+        assertEquals("car", hub.automationState().appliedSceneKey)
+        assertEquals(listOf(SceneWallpapers.AUTOMATION_BASELINE_SLOT), env.snapshotSlots)
+        assertEquals(1, env.fingerprintCaptures)
+        val baseline = SceneStateSnapshot.decode(env.baseline!!)!!
+        assertEquals("${SceneWallpapers.AUTOMATION_BASELINE_SLOT}.jpg", baseline.wallpaper)
+        assertTrue(baseline.wallpaperFingerprint != null)
+        val applied = SceneStateSnapshot.decode(env.appliedSnapshot!!)!!
+        assertNull(applied.wallpaper)
+        assertTrue(applied.wallpaperFingerprint != null)
+    }
+
+    @Test
+    fun sceneWithoutWallpaperSkipsWallpaperCaptureAndFingerprint() = runHubTest {
+        val env = FakeEnv()
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene()))
+        hub.attachHost(host)
+
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+
+        assertEquals("car", hub.automationState().appliedSceneKey)
+        assertEquals(listOf(null, null), env.snapshotSlots)
+        assertEquals(0, env.fingerprintCaptures)
+        val baseline = SceneStateSnapshot.decode(env.baseline!!)!!
+        assertNull(baseline.wallpaper)
+        assertNull(baseline.wallpaperFingerprint)
+        val applied = SceneStateSnapshot.decode(env.appliedSnapshot!!)!!
+        assertNull(applied.wallpaper)
+        assertNull(applied.wallpaperFingerprint)
     }
 
     @Test

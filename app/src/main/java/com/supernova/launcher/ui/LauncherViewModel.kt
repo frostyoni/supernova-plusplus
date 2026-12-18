@@ -981,10 +981,13 @@ class LauncherViewModel(
                 withContext(Dispatchers.Main) { onDone(false) }
                 return@launch
             }
+            val wantsWallpaper = !scene.wallpaper.isNullOrBlank()
+            SceneWallpapers.delete(app, "${SceneWallpapers.SCENE_TRIAL_SLOT}.jpg")
+            SceneWallpapers.delete(app, "${SceneWallpapers.SCENE_TRIAL_APPLIED_SLOT}.jpg")
             val baseline = runCatching {
                 repository.exportSceneSnapshot(
                     preferences.snapshot(),
-                    com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_SLOT
+                    wallpaperSlot = if (wantsWallpaper) SceneWallpapers.SCENE_TRIAL_SLOT else null
                 )
             }.getOrNull()
             if (baseline.isNullOrBlank()) {
@@ -1151,7 +1154,11 @@ class LauncherViewModel(
                         preferences.replaceAll(Scenes.apply(current, scene))
                     }
                     val wantsWallpaper = !scene.wallpaper.isNullOrBlank()
-                    val wallpaperOk = SceneWallpapers.apply(getApplication(), scene.wallpaper)
+                    val wallpaperOk = if (wantsWallpaper) {
+                        SceneWallpapers.apply(getApplication(), scene.wallpaper)
+                    } else {
+                        true
+                    }
                     // Layout already landed: do not fail the apply (scheduler
                     // would retry and re-import). Soft-fail the wallpaper only.
                     if (wantsWallpaper && !wallpaperOk) {
@@ -1201,7 +1208,7 @@ class LauncherViewModel(
                         val appliedSnapshot = runCatching {
                             repository.exportSceneSnapshot(
                                 preferences.snapshot(),
-                                com.supernova.launcher.data.SceneWallpapers.SCENE_TRIAL_APPLIED_SLOT
+                                captureFingerprint = wantsWallpaper
                             )
                         }.getOrNull()
                         if (!appliedSnapshot.isNullOrBlank()) {

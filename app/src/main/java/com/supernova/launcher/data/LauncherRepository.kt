@@ -1496,11 +1496,18 @@ class LauncherRepository private constructor(
     // groups, automation config, themes and UI state stay out of it.
     suspend fun exportSceneSnapshot(
         prefs: LauncherPrefs,
-        wallpaperSlot: String? = null
+        wallpaperSlot: String? = null,
+        captureFingerprint: Boolean = false
     ): String = withContext(Dispatchers.IO) {
-        val wallpaper = wallpaperSlot?.let { slot ->
-            SceneWallpapers.delete(context, "$slot.jpg")
-            SceneWallpapers.capture(context, slot)
+        var wallpaper: String? = null
+        var fingerprint: String? = null
+        if (wallpaperSlot != null) {
+            SceneWallpapers.delete(context, "$wallpaperSlot.jpg")
+            val captured = SceneWallpapers.captureWithFingerprint(context, wallpaperSlot)
+            wallpaper = captured?.name
+            fingerprint = captured?.fingerprint
+        } else if (captureFingerprint) {
+            fingerprint = SceneWallpapers.currentFingerprint(context)
         }
         val snapshot = SceneStateSnapshot(
             model = modelFlow.first(),
@@ -1514,7 +1521,8 @@ class LauncherRepository private constructor(
             folderOpenAnimation = FolderOpenMotionStore.animation(context).name,
             folderOpenOffset = FolderOpenMotionStore.offset(context).name,
             animationSpeedPercent = AnimationSpeedStore.get(context),
-            wallpaper = wallpaper
+            wallpaper = wallpaper,
+            wallpaperFingerprint = fingerprint
         )
         SceneStateSnapshot.encode(snapshot)
     }
@@ -1627,10 +1635,7 @@ class LauncherRepository private constructor(
         )
         val applied = appliedSnapshot.copy(model = ModelMigrations.migrate(appliedSnapshot.model))
         val current = sceneBaselinePort.currentSnapshot(currentPrefs)
-        val restoreWallpaper = baseline.wallpaper != null &&
-            applied.wallpaper != null &&
-            !sceneBaselinePort.wallpapersEqual(baseline.wallpaper, applied.wallpaper) &&
-            sceneBaselinePort.currentWallpaperMatches(applied.wallpaper)
+        val restoreWallpaper = shouldRestoreWallpaper(baseline, applied)
         val rawMerged = SceneStateMerge.merge(
             baseline, applied, current, currentPrefs.scenes, restoreWallpaper
         )
@@ -1655,6 +1660,23 @@ class LauncherRepository private constructor(
             droppedMissingApps = validated.missingCount,
             widgetsNeedingRebind = RestoredWidgets.needingRebind(merged.model)
         )
+    }
+
+    @Suppress("ReturnCount")
+    private fun shouldRestoreWallpaper(
+        baseline: SceneStateSnapshot,
+        applied: SceneStateSnapshot
+    ): Boolean {
+        val baselineFile = baseline.wallpaper ?: return false
+        val baselineFingerprint = baseline.wallpaperFingerprint
+            ?: sceneBaselinePort.storedWallpaperFingerprint(baselineFile)
+            ?: return false
+        val appliedFingerprint = applied.wallpaperFingerprint
+            ?: applied.wallpaper?.let(sceneBaselinePort::storedWallpaperFingerprint)
+            ?: return false
+        if (WallpaperFingerprint.matches(baselineFingerprint, appliedFingerprint)) return false
+        val currentFingerprint = sceneBaselinePort.currentWallpaperFingerprint() ?: return false
+        return WallpaperFingerprint.matches(appliedFingerprint, currentFingerprint)
     }
 
     data class ImportResult(

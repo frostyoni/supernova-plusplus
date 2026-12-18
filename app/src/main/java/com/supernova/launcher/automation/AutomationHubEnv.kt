@@ -38,6 +38,7 @@ internal interface AutomationHubEnv {
     fun appendEvent(event: AutomationEvent)
     fun nowMs(): Long
     suspend fun captureSnapshot(wallpaperSlot: String?): String?
+    suspend fun captureSnapshotFingerprint(): String?
     suspend fun backgroundFacts(conditions: List<ContextCondition>): ContextFacts
     suspend fun storedScenes(): List<Scene>
     fun scheduleWake(nextMs: Long)
@@ -65,6 +66,11 @@ internal class AndroidAutomationHubEnv(private val app: SupernovaApp) : Automati
 
     override suspend fun captureSnapshot(wallpaperSlot: String?): String? =
         app.graph.repository.exportSceneSnapshot(app.graph.preferences.snapshot(), wallpaperSlot)
+
+    override suspend fun captureSnapshotFingerprint(): String? =
+        app.graph.repository.exportSceneSnapshot(
+            app.graph.preferences.snapshot(), captureFingerprint = true
+        )
 
     override suspend fun backgroundFacts(conditions: List<ContextCondition>): ContextFacts =
         BackgroundFacts.collect(app, conditions)

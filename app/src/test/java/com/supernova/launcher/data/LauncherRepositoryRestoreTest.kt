@@ -6,6 +6,7 @@ package com.supernova.launcher.data
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,8 +15,10 @@ class LauncherRepositoryRestoreTest {
     private class FakePort(var current: SceneStateSnapshot) : SceneBaselinePort {
         val writes = mutableListOf<Pair<SceneStateSnapshot, LauncherPrefs>>()
         var repinned = 0
-        var wallpaperEquality: (String?, String?) -> Boolean = { a, b -> a == b }
-        var currentMatches: (String?) -> Boolean = { false }
+        val storedFingerprints = mutableMapOf<String, String>()
+        var currentFp: String? = null
+        var storedFingerprintCalls = 0
+        var currentFingerprintCalls = 0
         var reports = 0
 
         override suspend fun currentModel(): LauncherModel = current.model
@@ -28,13 +31,28 @@ class LauncherRepositoryRestoreTest {
         override fun repin(items: List<LauncherItem>) {
             repinned++
         }
-        override fun wallpapersEqual(first: String?, second: String?): Boolean =
-            wallpaperEquality(first, second)
-        override fun currentWallpaperMatches(name: String?): Boolean =
-            currentMatches(name)
+        override fun storedWallpaperFingerprint(name: String?): String? {
+            storedFingerprintCalls++
+            return name?.let(storedFingerprints::get)
+        }
+        override fun currentWallpaperFingerprint(): String? {
+            currentFingerprintCalls++
+            return currentFp
+        }
         override fun reportBaselineUnavailable() {
             reports++
         }
+    }
+
+    private fun fingerprint(seed: Int, jitter: Int = 0): String {
+        val size = WallpaperFingerprint.SIZE
+        val pixels = IntArray(size * size) { i ->
+            val r = (((i * 37 + seed) and 0xFF) + jitter).coerceIn(0, 255)
+            val g = (((i * 71 + seed * 2) and 0xFF) - jitter).coerceIn(0, 255)
+            val b = (((i * 113 + seed * 3) and 0xFF) + jitter).coerceIn(0, 255)
+            (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        return WallpaperFingerprint.encode(pixels)!!
     }
 
     private fun app(
@@ -260,31 +278,70 @@ class LauncherRepositoryRestoreTest {
     }
 
     @Test
+    @Suppress("LongMethod")
     fun restoreBaselineRestoresWallpaperOnlyWhenSceneChangedItAndUserDidNotSince() = runTest {
         val base = LauncherModel(pageCount = 1, items = listOf(app("base", cellX = 0, cellY = 0)))
-        val baseline = snapshot(base).copy(wallpaper = "__automation_baseline__.jpg")
-        val applied = snapshot(base).copy(wallpaper = "__scene_applied__.jpg")
+        val baselineFp = fingerprint(3)
+        val appliedFp = fingerprint(40)
+        val recompressedFp = fingerprint(40, jitter = 2)
+        assertTrue(appliedFp != recompressedFp)
+        assertTrue(WallpaperFingerprint.matches(appliedFp, recompressedFp))
+        val baseline = snapshot(base).copy(
+            wallpaper = "__automation_baseline__.jpg",
+            wallpaperFingerprint = baselineFp
+        )
+        val applied = snapshot(base).copy(wallpaperFingerprint = appliedFp)
 
-        // The scene changed the wallpaper and the user has not changed it since.
+        // The scene changed the wallpaper and the live one still matches it up
+        // to a recompression-level difference.
         val restorePort = FakePort(snapshot(base))
-        restorePort.wallpaperEquality = { _, _ -> false }
-        restorePort.currentMatches = { true }
+        restorePort.currentFp = recompressedFp
         restore(restorePort, baseline, applied)
         assertEquals("__automation_baseline__.jpg", restorePort.writes.single().first.wallpaper)
+        assertEquals(1, restorePort.currentFingerprintCalls)
 
         // The user changed the wallpaper during the scene: keep the current one.
         val userChangedPort = FakePort(snapshot(base))
-        userChangedPort.wallpaperEquality = { _, _ -> false }
-        userChangedPort.currentMatches = { false }
+        userChangedPort.currentFp = fingerprint(90)
         restore(userChangedPort, baseline, applied)
         assertEquals(null, userChangedPort.writes.single().first.wallpaper)
+        assertEquals(1, userChangedPort.currentFingerprintCalls)
 
-        // The scene did not change the wallpaper: never restore it.
+        // The scene did not change the wallpaper: skip the live fingerprint.
         val unchangedPort = FakePort(snapshot(base))
-        unchangedPort.wallpaperEquality = { _, _ -> true }
-        unchangedPort.currentMatches = { true }
-        restore(unchangedPort, baseline, applied)
+        unchangedPort.currentFp = appliedFp
+        restore(unchangedPort, baseline, applied.copy(wallpaperFingerprint = baselineFp))
         assertEquals(null, unchangedPort.writes.single().first.wallpaper)
+        assertEquals(0, unchangedPort.currentFingerprintCalls)
+
+        // The scene never touched the wallpaper: skip the check entirely.
+        val skippedPort = FakePort(snapshot(base))
+        skippedPort.currentFp = appliedFp
+        restore(skippedPort, baseline, applied.copy(wallpaperFingerprint = null))
+        assertEquals(null, skippedPort.writes.single().first.wallpaper)
+        assertEquals(0, skippedPort.storedFingerprintCalls)
+        assertEquals(0, skippedPort.currentFingerprintCalls)
+    }
+
+    @Test
+    fun restoreBaselineUsesStoredFingerprintForLegacySnapshots() = runTest {
+        val base = LauncherModel(pageCount = 1, items = listOf(app("base", cellX = 0, cellY = 0)))
+        val baselineFp = fingerprint(3)
+        val appliedFp = fingerprint(40)
+        val port = FakePort(snapshot(base))
+        port.storedFingerprints["baseline.jpg"] = baselineFp
+        port.storedFingerprints["applied.jpg"] = appliedFp
+        port.currentFp = fingerprint(40, jitter = 2)
+
+        val baseline = snapshot(base).copy(wallpaper = "baseline.jpg")
+        val applied = snapshot(base).copy(wallpaper = "applied.jpg")
+        restore(port, baseline, applied)
+
+        val restored = port.writes.single().first
+        assertEquals("baseline.jpg", restored.wallpaper)
+        assertNull(restored.wallpaperFingerprint)
+        assertEquals(2, port.storedFingerprintCalls)
+        assertEquals(1, port.currentFingerprintCalls)
     }
 
     @Test
