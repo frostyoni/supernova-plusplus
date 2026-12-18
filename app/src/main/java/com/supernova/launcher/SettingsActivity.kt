@@ -60,6 +60,7 @@ import com.supernova.launcher.ui.FolderPreviewStyle
 import com.supernova.launcher.ui.LabelFont
 import com.supernova.launcher.ui.LabelStyler
 import com.supernova.launcher.ui.LauncherViewModel
+import com.supernova.launcher.ui.PredictiveBack
 import com.supernova.launcher.ui.Steppers
 import com.supernova.launcher.ui.WindowBlur
 import com.supernova.launcher.ui.dp
@@ -398,6 +399,54 @@ class SettingsActivity : AppCompatActivity() {
         override fun handleOnBackPressed() {
             if (hideKeyboardIfShown()) return
             navigateBack()
+        }
+    }
+    private var predictiveBackHandle: PredictiveBack.Handle? = null
+    private var predictiveBackActive = false
+
+    private fun updatePredictiveBack() {
+        if (!::binding.isInitialized) return
+        if (backCallback.isEnabled && predictiveBackHandle == null) {
+            predictiveBackHandle = PredictiveBack.register(
+                binding.root,
+                onStart = {
+                    if (backCallback.isEnabled) {
+                        predictiveBackActive = true
+                        binding.settingsCoordinator.animate().cancel()
+                    }
+                },
+                onProgress = { fraction ->
+                    if (predictiveBackActive) {
+                        val width = binding.root.width.coerceAtLeast(1)
+                        binding.settingsCoordinator.translationX =
+                            -fraction.coerceIn(0f, 1f) * width * PREDICTIVE_BACK_SHIFT
+                        binding.settingsCoordinator.alpha =
+                            1f - fraction.coerceIn(0f, 1f) * PREDICTIVE_BACK_FADE
+                    }
+                },
+                onCancel = {
+                    predictiveBackActive = false
+                    binding.settingsCoordinator.animate()
+                        .translationX(0f)
+                        .alpha(1f)
+                        .setDuration(PREDICTIVE_BACK_CANCEL_MS)
+                        .start()
+                },
+                onInvoke = {
+                    predictiveBackActive = false
+                    binding.settingsCoordinator.animate().cancel()
+                    binding.settingsCoordinator.translationX = 0f
+                    binding.settingsCoordinator.alpha = 1f
+                    backCallback.handleOnBackPressed()
+                }
+            )
+        } else if (!backCallback.isEnabled && predictiveBackHandle != null) {
+            predictiveBackActive = false
+            binding.settingsCoordinator.animate().cancel()
+            binding.settingsCoordinator.translationX = 0f
+            binding.settingsCoordinator.alpha = 1f
+            predictiveBackHandle?.unregister()
+            predictiveBackHandle = null
         }
     }
 
@@ -986,6 +1035,12 @@ class SettingsActivity : AppCompatActivity() {
         outState.putIntArray(STATE_OPEN_ACCORDIONS, adapter.openAccordions)
     }
 
+    override fun onDestroy() {
+        predictiveBackHandle?.unregister()
+        predictiveBackHandle = null
+        super.onDestroy()
+    }
+
     override fun onStop() {
         super.onStop()
         saveOpenAccordions()
@@ -1150,6 +1205,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.tabStyle.isSelected = currentTab == Tab.STYLE
         val section = currentSection
         backCallback.isEnabled = section != null || searchActive || (styleFromList && currentTab == Tab.STYLE)
+        updatePredictiveBack()
 
         applyHeader(section)
         showGroupsPane(onGroupsPage())
@@ -3191,6 +3247,9 @@ class SettingsActivity : AppCompatActivity() {
         private const val AUTO_PREVIEW_SHORT = 3
         private const val AUTO_PREVIEW_LONG = 7
         private const val BADGE_REPORT_DELAY_MS = 2000L
+        private const val PREDICTIVE_BACK_CANCEL_MS = 160L
+        private const val PREDICTIVE_BACK_SHIFT = 0.08f
+        private const val PREDICTIVE_BACK_FADE = 0.12f
 
         // Lines a tick box up with the dialog message's 24dp text edge.
         private const val TICK_LIST_SIDE_DP = 18

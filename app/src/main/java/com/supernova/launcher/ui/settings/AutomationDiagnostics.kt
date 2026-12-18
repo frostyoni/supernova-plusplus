@@ -8,6 +8,8 @@ package com.supernova.launcher.ui.settings
 import android.content.Context
 import com.supernova.launcher.R
 import com.supernova.launcher.SupernovaApp
+import com.supernova.launcher.automation.AutomationEvent
+import com.supernova.launcher.automation.AutomationHistory
 import com.supernova.launcher.automation.BASELINE_KEY
 import com.supernova.launcher.automation.ConditionResult
 import com.supernova.launcher.automation.ContextDecision
@@ -238,7 +240,8 @@ object AutomationDiagnostics {
                             else -> R.drawable.ic_menu_info
                         },
                         iconColor = color,
-                        end = null
+                        end = null,
+                        onClick = { showEventReplay(context, viewModel, event) }
                     )
                 }
             }
@@ -250,6 +253,69 @@ object AutomationDiagnostics {
         sheet.secondaryButton(R.string.automation_why_changed_open) {
             sheet.dialog.dismiss()
             show(context, viewModel)
+        }
+        sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
+        sheet.show()
+    }
+
+    // Replay a recorded change: show the surrounding history around its
+    // timestamp and let the simulator open at that day and clock time.
+    fun showEventReplay(context: Context, viewModel: LauncherViewModel, event: AutomationEvent) {
+        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(event.atMs))
+        val dayFormat = SimpleDateFormat("EEE HH:mm", Locale.getDefault())
+        val sheet = AutomationUi.sheetText(
+            context, context.getString(R.string.automation_why_at, time)
+        )
+        val title = event.title.ifBlank { event.type.name.lowercase().replaceFirstChar(Char::uppercaseChar) }
+        sheet.note(
+            listOf(
+                title,
+                event.detail.takeIf { it.isNotBlank() },
+                event.source.name.lowercase().replaceFirstChar(Char::uppercaseChar) +
+                    " · " + dayFormat.format(Date(event.atMs))
+            ).filterNotNull().joinToString("\n")
+        )
+        sheet.note(context.getString(R.string.automation_why_at_note))
+        val near = AutomationHistory.events(context)
+            .filter { kotlin.math.abs(it.atMs - event.atMs) <= 5 * 60_000L }
+            .sortedBy { it.atMs }
+        sheet.section(R.string.automation_why_at_events)
+        if (near.isEmpty()) {
+            sheet.note(context.getString(R.string.automation_conflict_finder_none))
+        } else {
+            near.forEach { item ->
+                val selected = item.atMs == event.atMs && item.title == event.title
+                sheet.row(
+                    title = item.title.ifBlank {
+                        item.type.name.lowercase().replaceFirstChar(Char::uppercaseChar)
+                    },
+                    subtitle = listOfNotNull(
+                        item.detail.takeIf { it.isNotBlank() },
+                        dayFormat.format(Date(item.atMs))
+                    ).joinToString("\n"),
+                    icon = if (selected) R.drawable.ic_check else R.drawable.ic_history,
+                    iconColor = if (selected) AutomationUi.okColor(context) else AutomationUi.mutedColor(context),
+                    value = item.type.name.lowercase().replaceFirstChar(Char::uppercaseChar),
+                    end = null
+                )
+            }
+        }
+        sheet.secondaryButton(R.string.automation_why_at_open_simulator) {
+            sheet.dialog.dismiss()
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = event.atMs }
+            val isoDay = when (cal.get(java.util.Calendar.DAY_OF_WEEK)) {
+                java.util.Calendar.MONDAY -> 1
+                java.util.Calendar.TUESDAY -> 2
+                java.util.Calendar.WEDNESDAY -> 3
+                java.util.Calendar.THURSDAY -> 4
+                java.util.Calendar.FRIDAY -> 5
+                java.util.Calendar.SATURDAY -> 6
+                else -> 7
+            }
+            AutomationSimulatorSheet.show(
+                context, viewModel, isoDay,
+                cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+            )
         }
         sheet.primaryButton(R.string.ok) { sheet.dialog.dismiss() }
         sheet.show()

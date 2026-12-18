@@ -107,6 +107,14 @@ class BackupRulesTest {
     }
 
     @Test
+    fun manifestEnablesPredictiveBackAppWide() {
+        val manifest = xml("src/main/AndroidManifest.xml")
+        val androidNs = "http://schemas.android.com/apk/res/android"
+        val app = manifest.getElementsByTagName("application").item(0) as Element
+        assertEquals("true", app.getAttributeNS(androidNs, "enableOnBackInvokedCallback"))
+    }
+
+    @Test
     fun manifestUsesOnlyExemptImplicitActionsOnTheBackgroundReceiver() {
         val manifest = xml("src/main/AndroidManifest.xml")
         val androidNs = "http://schemas.android.com/apk/res/android"

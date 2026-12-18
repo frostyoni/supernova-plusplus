@@ -41,7 +41,7 @@ object Sheets {
 // translating its sheet with the finger and fading the window scrim; API 33
 // still gets a back callback that dismisses. Plain dialogs and sheets keep
 // working unchanged below API 33.
-private class PredictiveSheetDialog(context: Context) : BottomSheetDialog(context) {
+internal class PredictiveSheetDialog(context: Context) : BottomSheetDialog(context) {
 
     private var backHandle: PredictiveBack.Handle? = null
     private var activeSheet: View? = null

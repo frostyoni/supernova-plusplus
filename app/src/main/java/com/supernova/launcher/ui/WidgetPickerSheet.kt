@@ -12,7 +12,6 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.supernova.launcher.R
 import com.supernova.launcher.databinding.SheetWidgetPickerBinding
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +51,7 @@ object WidgetPickerSheet {
             OPAQUE
         )
         val binding = SheetWidgetPickerBinding.inflate(LayoutInflater.from(readableContext(activity, surface)))
-        val dialog = BottomSheetDialog(activity)
+        val dialog = PredictiveSheetDialog(activity)
         OpenDialogs.track(dialog)
         dialog.setContentView(binding.root)
         (binding.root.background?.mutate() as? android.graphics.drawable.GradientDrawable)?.setColor(surface)

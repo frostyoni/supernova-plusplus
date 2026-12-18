@@ -115,6 +115,7 @@ class AutomationHubTest {
 
     private class FakeHost(var scenes: List<Scene> = emptyList()) : AutomationHost {
         val appliedScenes = mutableListOf<String>()
+        val endedScenes = mutableListOf<String>()
         val appliedBaselines = mutableListOf<String>()
         val appliedSnapshots = mutableListOf<String?>()
         val baselineUnavailable = mutableListOf<BaselineUnavailableReason>()
@@ -150,6 +151,9 @@ class AutomationHubTest {
         }
         override fun onAutomationBaselineUnavailable(reason: BaselineUnavailableReason) {
             baselineUnavailable += reason
+        }
+        override fun onAutomationSceneEnded(sceneId: String) {
+            endedScenes += sceneId
         }
         override fun runAutomationMacro(macroId: String, origin: SceneApplySource) = Unit
     }
@@ -624,6 +628,36 @@ class AutomationHubTest {
         assertFalse(items.containsKey("sceneOnly"))
         assertNull(env.baseline)
         assertNull(env.appliedSnapshot)
+    }
+
+    @Test
+    fun endingSceneReportsUndoAndRestoresSceneAsManualHold() = runHubTest {
+        val env = FakeEnv()
+        val hub = AutomationHub(env, this)
+        val host = FakeHost(scenes = listOf(bluetoothScene()))
+        host.onApplyBaseline = { baselineRaw, appliedRaw ->
+            val baseline = SceneStateSnapshot.decode(baselineRaw)!!
+            val applied = appliedRaw?.let(SceneStateSnapshot::decode)
+            env.snapshot = SceneStateMerge.merge(baseline, applied, env.snapshot, env.snapshot.prefs.scenes)
+        }
+        hub.attachHost(host)
+        hub.onFacts(bluetoothFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals("car", hub.automationState().appliedSceneKey)
+
+        hub.onFacts(quietFacts(), "audio")
+        advanceUntilIdle()
+        assertEquals(BASELINE_KEY, hub.automationState().appliedSceneKey)
+        assertEquals(listOf("car"), host.endedScenes)
+
+        var undone = false
+        hub.undoAutomaticSceneEnd("car") { undone = it }
+        advanceUntilIdle()
+        assertTrue(undone)
+        assertEquals("car", hub.automationState().appliedSceneKey)
+        assertTrue(hub.automationState().manualOverride)
+        assertEquals("car", hub.automationState().manualBaselineSceneId)
+        assertEquals(listOf("car", "car"), host.appliedScenes)
     }
 
     @Test

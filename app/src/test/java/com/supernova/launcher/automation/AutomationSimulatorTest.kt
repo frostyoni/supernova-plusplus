@@ -6,6 +6,7 @@ import com.supernova.launcher.data.ContextRule
 import com.supernova.launcher.data.ContextTrigger
 import com.supernova.launcher.data.Scene
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -149,5 +150,100 @@ class AutomationSimulatorTest {
         assertTrue(
             matched.sceneDecision.scenes.first { it.sceneId == "usage" }.qualified
         )
+    }
+
+    @Test
+    fun simulationExplainsConditionsAndWhyOtherScenesLost() {
+        val bluetooth = ContextCondition(ContextTrigger.BLUETOOTH_AUDIO)
+        val car = scene("car", priority = 20, conditions = listOf(bluetooth))
+        val work = scene("work", priority = 10, conditions = listOf(bluetooth))
+        val matched = AutomationSimulator.simulate(
+            listOf(car, work), emptyList(), input = SimulationInput(bluetoothAudio = true)
+        )
+        val winner = matched.sceneDecision.scenes.first { it.sceneId == "car" }
+        assertTrue(winner.qualified)
+        assertTrue(winner.activation.single().stable)
+        val loser = matched.sceneDecision.scenes.first { it.sceneId == "work" }
+        assertTrue(loser.qualified)
+        assertEquals("car", loser.suppressedBy)
+        assertEquals(SuppressionReason.LOWER_PRIORITY, loser.suppressionReason)
+
+        val quiet = AutomationSimulator.simulate(
+            listOf(car, work), emptyList(), input = SimulationInput(bluetoothAudio = false)
+        )
+        val inactive = quiet.sceneDecision.scenes.first { it.sceneId == "car" }
+        assertFalse(inactive.activation.single().stable)
+        assertEquals(SceneInactiveReason.CONDITIONS_NOT_MET, inactive.inactiveReason)
+    }
+
+    @Test
+    fun timelineCarriesHysteresisStateAcrossTimedSnapshots() {
+        val car = scene(
+            "car",
+            conditions = listOf(ContextCondition(ContextTrigger.BLUETOOTH_AUDIO))
+        )
+        val delays = HysteresisDefaults(
+            bluetooth = HysteresisDelays(entryMs = 10_000L, exitMs = 10_000L)
+        )
+        val steps = listOf(
+            SimulationTimelineStep(0L, SimulationInput(bluetoothAudio = true)),
+            SimulationTimelineStep(5_000L, SimulationInput(bluetoothAudio = true)),
+            SimulationTimelineStep(10_000L, SimulationInput(bluetoothAudio = true)),
+            SimulationTimelineStep(20_000L, SimulationInput(bluetoothAudio = false)),
+            SimulationTimelineStep(25_000L, SimulationInput(bluetoothAudio = false)),
+            SimulationTimelineStep(30_000L, SimulationInput(bluetoothAudio = false))
+        )
+        val timeline = AutomationSimulator.simulateTimeline(
+            listOf(car), emptyList(), steps = steps, defaults = delays
+        )
+        assertEquals(
+            listOf(
+                BASELINE_KEY, BASELINE_KEY, "car", "car", "car", BASELINE_KEY
+            ),
+            timeline.map { it.result.sceneDecision.effectiveKey }
+        )
+        assertTrue(timeline[2].result.state.hysteresis.isNotEmpty())
+    }
+
+    @Test
+    fun timelineStartsFromManualOverrideState() {
+        val car = scene(
+            "car",
+            conditions = listOf(ContextCondition(ContextTrigger.BLUETOOTH_AUDIO))
+        )
+        val initial = AutomationState(
+            manualOverride = true,
+            manualBaselineSnapshot = true,
+            effectiveSceneKey = BASELINE_KEY
+        )
+        val timeline = AutomationSimulator.simulateTimeline(
+            listOf(car), emptyList(),
+            steps = listOf(
+                SimulationTimelineStep(0L, SimulationInput(bluetoothAudio = true))
+            ),
+            initial = initial
+        )
+        assertEquals(BASELINE_KEY, timeline.single().result.sceneDecision.effectiveKey)
+        assertTrue(timeline.single().result.sceneDecision.manualOverride)
+    }
+
+    @Test
+    fun conflictFinderReportsNeverWinningTiesAndGaps() {
+        val charging = ContextCondition(ContextTrigger.CHARGING_ANY)
+        val always = scene("always", priority = 5, conditions = listOf(charging))
+        val shadowed = scene("shadowed", priority = 1, conditions = listOf(charging))
+        val twin = scene("twin", priority = 5, conditions = listOf(charging))
+        val report = AutomationConflictFinder.find(
+            scenes = listOf(always, shadowed, twin),
+            contexts = emptyList()
+        )
+        assertTrue(report.tested > 0)
+        assertTrue("shadowed" in report.neverWin)
+        assertFalse("always" in report.neverWin)
+        assertTrue(report.tieCount > 0)
+        assertTrue(report.ties.isNotEmpty())
+        assertTrue(report.ties.first().sceneIds.containsAll(listOf("always", "twin")))
+        assertTrue(report.gapCount > 0)
+        assertTrue(report.gaps.isNotEmpty())
     }
 }

@@ -167,7 +167,7 @@ object AutomationSettings {
                     val events = AutomationHistory.events(context)
                     context.resources.getQuantityString(R.plurals.automation_history_count, events.size, events.size)
                 },
-                onClick = { showHistory(context, actions) },
+                onClick = { showHistory(context, viewModel, actions) },
                 look = SettingItem.RowLook(icon = R.drawable.ic_history)
             )
         )
@@ -295,7 +295,11 @@ object AutomationSettings {
         sheet.show()
     }
 
-    private fun showHistory(context: Context, actions: SettingsCatalogue.Actions) {
+    private fun showHistory(
+        context: Context,
+        viewModel: LauncherViewModel,
+        actions: SettingsCatalogue.Actions
+    ) {
         val sheet = AutomationUi.sheet(context, R.string.automation_history)
         fun rebuild() {
             sheet.clear()
@@ -310,7 +314,7 @@ object AutomationSettings {
                 sheet.note(context.getString(R.string.automation_history_retention))
             } else {
                 sheet.section(R.string.automation_history_events)
-                events.forEach { event -> addHistoryRow(sheet, context, event) }
+                events.forEach { event -> addHistoryRow(sheet, context, viewModel, event) }
                 sheet.note(context.getString(R.string.automation_history_retention))
             }
             if (events.isNotEmpty()) {
@@ -340,6 +344,7 @@ object AutomationSettings {
     private fun addHistoryRow(
         sheet: AutomationUi.Sheet,
         context: Context,
+        viewModel: LauncherViewModel,
         event: AutomationEvent
     ) {
         val typeLabel = eventTypeLabel(context, event.type)
@@ -365,7 +370,8 @@ object AutomationSettings {
             iconColor = color,
             value = typeLabel,
             valueColor = color,
-            end = null
+            end = null,
+            onClick = { AutomationDiagnostics.showEventReplay(context, viewModel, event) }
         )
     }
 

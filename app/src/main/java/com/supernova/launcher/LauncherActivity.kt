@@ -487,6 +487,16 @@ class LauncherActivity :
     // A removal's Undo is waiting while it is up: empty pages stay until it
     // goes, so the item it would put back still has its page to go back to.
     private val undoBar = com.supernova.launcher.ui.UndoBar()
+    private var activityResumed = false
+    private var pendingSceneUndo: PendingSceneUndo? = null
+
+    private enum class SceneUndoKind { APPLIED, APPLIED_BACKGROUND, ENDED }
+
+    private data class PendingSceneUndo(
+        val kind: SceneUndoKind,
+        val sceneId: String,
+        val atMs: Long
+    )
     // Transient dock hide from the TOGGLE_DOCK action; mirrors dockAutoClosed
     // (visibility only, reserved margins stay), never persisted.
     private var dockToggledOff = false
@@ -599,37 +609,43 @@ class LauncherActivity :
             onContextChanged(rule)
         }
 
-        override fun onAutomationChanged() = Unit
+        override fun onAutomationChanged() {
+            updateAutomationPauseChip()
+        }
 
         override fun onAutomationEffectiveChanged(sceneKey: String) {
             if (::widgets.isInitialized) widgets.refreshNativeWidgetsOnSceneChange()
             if (::feed.isInitialized && feed.isOpen) feed.refreshSources()
+            updateAutomationPauseChip()
         }
 
         override fun onAutomationSceneApplied(sceneId: String) {
             if (isFinishing || isDestroyed) return
             val name = viewModel.scenes.value.firstOrNull { it.id == sceneId }?.name ?: return
-            val undo = com.supernova.launcher.ui.UndoBar.Entry(
-                onUndo = {
-                    automationHub.undoAutomaticScene { ok ->
-                        if (!ok) {
-                            Toast.makeText(
-                                this@LauncherActivity,
-                                R.string.automation_undo_failed,
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                },
-                onEnd = { _, _ -> }
+            val atMs = automationHub.automationState().effectiveSinceMs
+                .takeIf { it > 0L } ?: System.currentTimeMillis()
+            val pending = PendingSceneUndo(
+                if (isLauncherInteractive()) SceneUndoKind.APPLIED
+                else SceneUndoKind.APPLIED_BACKGROUND,
+                sceneId, atMs
             )
-            undoBar.show(
-                binding.root,
-                getString(R.string.automation_scene_applied, name),
-                UNDO_DURATION_MS,
-                undo
-            ) { bar ->
-                if (binding.dockBar.isVisible) bar.anchorView = binding.dockBar
+            if (isLauncherInteractive()) {
+                showSceneUndo(pending, name)
+            } else {
+                pendingSceneUndo = pending
+            }
+        }
+
+        override fun onAutomationSceneEnded(sceneId: String) {
+            if (isFinishing || isDestroyed) return
+            val name = viewModel.scenes.value.firstOrNull { it.id == sceneId }?.name ?: sceneId
+            val pending = PendingSceneUndo(
+                SceneUndoKind.ENDED, sceneId, System.currentTimeMillis()
+            )
+            if (isLauncherInteractive()) {
+                showSceneUndo(pending, name)
+            } else {
+                pendingSceneUndo = pending
             }
         }
 
@@ -1103,6 +1119,10 @@ class LauncherActivity :
         startPageFor = startPageRule(savedInstanceState)
         binding = ActivityLauncherBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.automationPauseChip.setOnClickListener {
+            automationHub.releaseManualOverride()
+            Toast.makeText(this, R.string.automation_override_released, Toast.LENGTH_SHORT).show()
+        }
         // The drawer's container has no height until it is first measured; the
         // bottom-shift setting is applied from its own layout from then on.
         binding.drawerListContainer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -1553,6 +1573,10 @@ class LauncherActivity :
     private val userPresentReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: Intent) {
             maybePlayUnlockReveal()
+            if (::binding.isInitialized) {
+                updateAutomationPauseChip()
+                binding.root.post { maybeShowPendingSceneUndo() }
+            }
         }
     }
 
@@ -1655,6 +1679,9 @@ class LauncherActivity :
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
+        updateAutomationPauseChip()
+        if (::binding.isInitialized) binding.root.post { maybeShowPendingSceneUndo() }
         // Cleared after onNewIntent, which runs first on the way back in.
         startedSinceResume = false
         // The launcher is what the user is looking at again, so a drawer still
@@ -1846,10 +1873,85 @@ class LauncherActivity :
     }
 
     override fun onPause() {
+        activityResumed = false
         // Home pressed while a circle was still filling, say: that launch is
         // off. One already asked for carries on.
         launchPrelude.cancelPending()
         super.onPause()
+    }
+
+    private fun isLauncherInteractive(): Boolean {
+        if (!activityResumed) return false
+        val power = getSystemService(android.os.PowerManager::class.java)
+        val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+        return power?.isInteractive != false && keyguard?.isKeyguardLocked != true
+    }
+
+    private fun updateAutomationPauseChip() {
+        if (!::binding.isInitialized) return
+        val paused = automationHub.automationState().manualOverride
+        binding.automationPauseChip.visibility = if (paused) View.VISIBLE else View.GONE
+    }
+
+    private fun undoDurationMs(): Int {
+        val manager = getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        val talkBack = manager?.isEnabled == true && manager.isTouchExplorationEnabled
+        return if (talkBack) TALKBACK_UNDO_DURATION_MS else UNDO_DURATION_MS
+    }
+
+    private fun showSceneUndo(pending: PendingSceneUndo, name: String) {
+        if (!::binding.isInitialized) return
+        val undo = com.supernova.launcher.ui.UndoBar.Entry(
+            onUndo = {
+                when (pending.kind) {
+                    SceneUndoKind.APPLIED, SceneUndoKind.APPLIED_BACKGROUND -> {
+                        automationHub.undoAutomaticScene { ok ->
+                            if (!ok) {
+                                Toast.makeText(
+                                    this@LauncherActivity,
+                                    R.string.automation_undo_failed,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                    SceneUndoKind.ENDED -> {
+                        automationHub.undoAutomaticSceneEnd(pending.sceneId) { ok ->
+                            if (!ok) {
+                                Toast.makeText(
+                                    this@LauncherActivity,
+                                    R.string.automation_undo_end_failed,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                }
+            },
+            onEnd = { _, _ -> }
+        )
+        val text = when (pending.kind) {
+            SceneUndoKind.APPLIED -> getString(R.string.automation_scene_applied, name)
+            SceneUndoKind.APPLIED_BACKGROUND -> getString(
+                R.string.automation_scene_applied_at,
+                name,
+                java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                    .format(java.util.Date(pending.atMs))
+            )
+            SceneUndoKind.ENDED -> getString(R.string.automation_scene_ended, name)
+        }
+        undoBar.show(binding.root, text, undoDurationMs(), undo) { bar ->
+            if (binding.dockBar.isVisible) bar.anchorView = binding.dockBar
+        }
+    }
+
+    private fun maybeShowPendingSceneUndo() {
+        if (!isLauncherInteractive()) return
+        val pending = pendingSceneUndo ?: return
+        pendingSceneUndo = null
+        val name = viewModel.scenes.value.firstOrNull { it.id == pending.sceneId }?.name
+            ?: pending.sceneId
+        showSceneUndo(pending, name)
     }
 
     override fun onPostResume() {
@@ -3319,6 +3421,10 @@ class LauncherActivity :
             val keyguard = getSystemService(android.app.KeyguardManager::class.java)
             if (keyguard?.isKeyguardLocked == true) parkUnlockRevealStart()
             else maybePlayUnlockReveal()
+        }
+        if (hasFocus && ::binding.isInitialized) {
+            updateAutomationPauseChip()
+            binding.root.post { maybeShowPendingSceneUndo() }
         }
     }
 
@@ -5581,7 +5687,7 @@ class LauncherActivity :
             },
             onEnd = { event, last -> removalEnded(item, event, last) }
         )
-        undoBar.show(host, getString(R.string.item_removed), UNDO_DURATION_MS, undo) { bar ->
+        undoBar.show(host, getString(R.string.item_removed), undoDurationMs(), undo) { bar ->
             if (host === binding.root && binding.dockBar.visibility == View.VISIBLE) {
                 bar.anchorView = binding.dockBar
             }
@@ -5615,7 +5721,7 @@ class LauncherActivity :
         // Already A-Z: nothing to take back.
         if (com.supernova.launcher.data.LabelOrder.sorted(members) { it.label }.map { it.id } == manual) return
         val bar = Snackbar
-            .make(host, R.string.folder_sorted, UNDO_DURATION_MS)
+            .make(host, R.string.folder_sorted, undoDurationMs())
             .setAction(R.string.undo) {
                 val sorted = viewModel.state.value.model
                 viewModel.reorderFolder(folderId, manual)
@@ -5720,7 +5826,7 @@ class LauncherActivity :
                     }
                 }
             )
-            undoBar.show(binding.root, getString(R.string.page_removed), UNDO_DURATION_MS, undo) { bar ->
+            undoBar.show(binding.root, getString(R.string.page_removed), undoDurationMs(), undo) { bar ->
                 // Over the Desktop previews scrim, so Undo isn't a tap on the scrim.
                 if (desktopPreviews.isShowing) bar.view.elevation = dp(OVER_PREVIEWS_ELEVATION_DP)
                 // In edit mode, over the peeking Widgets sheet rather than under it.
@@ -5751,7 +5857,7 @@ class LauncherActivity :
                 if (last && event != Snackbar.Callback.DISMISS_EVENT_ACTION) removeEmptyPages(emptied = page)
             }
         )
-        undoBar.show(binding.root, text, UNDO_DURATION_MS, undo) { bar ->
+        undoBar.show(binding.root, text, undoDurationMs(), undo) { bar ->
             if (binding.dockBar.isVisible) bar.anchorView = binding.dockBar
         }
     }
@@ -8172,6 +8278,8 @@ class LauncherActivity :
 
         // Undo snackbar lifetime after a removal.
         private const val UNDO_DURATION_MS = 4000
+        // TalkBack users need longer to reach and activate Undo.
+        private const val TALKBACK_UNDO_DURATION_MS = 15000
         // Above the drawer (12dp), the edit sheet (14dp) and the search
         // window (16dp); below the drop targets (20dp).
         private const val OVER_OVERLAYS_ELEVATION_DP = 18f

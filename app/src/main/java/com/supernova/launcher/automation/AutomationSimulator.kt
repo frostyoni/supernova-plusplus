@@ -33,7 +33,18 @@ data class SimulationInput(
 data class SimulationResult(
     val facts: AutomationFacts,
     val sceneDecision: SceneDecision,
-    val contextDecision: ContextDecision
+    val contextDecision: ContextDecision,
+    val state: AutomationState = AutomationState()
+)
+
+data class SimulationTimelineStep(
+    val atMs: Long,
+    val input: SimulationInput
+)
+
+data class SimulationTimelineEntry(
+    val step: SimulationTimelineStep,
+    val result: SimulationResult
 )
 
 object AutomationSimulator {
@@ -45,7 +56,9 @@ object AutomationSimulator {
         groups: List<ConditionGroup> = emptyList(),
         input: SimulationInput,
         calendarKeywords: Set<String> = emptySet(),
-        defaults: HysteresisDefaults = HysteresisDefaults()
+        defaults: HysteresisDefaults = HysteresisDefaults(),
+        previous: AutomationState = AutomationState(),
+        elapsedMs: Long = 0L
     ): SimulationResult {
         val outputs = buildList {
             if (input.bluetoothAudio) {
@@ -72,17 +85,42 @@ object AutomationSimulator {
             minute = input.minute.coerceIn(0, 23 * 60 + 59),
             day = input.day.coerceIn(1, 7),
             dateKey = 0,
-            nowMs = SIMULATED_NOW_MS,
+            nowMs = SIMULATED_NOW_MS + elapsedMs.coerceAtLeast(0L),
             launchCounts = if (input.hourlyUsageMet) mapOf("__simulator__" to 999) else emptyMap(),
             mediaKnown = true
         )
         val contextEval = AutomationEngine.evaluateContexts(
-            contexts, facts, defaults, AutomationState(), groups
+            contexts, facts, defaults, previous, groups
         )
         val sceneEval = AutomationEngine.evaluateScenes(
             AutomationEngine.sceneRules(scenes), facts, defaults, contextEval.state, groups
         )
-        return SimulationResult(facts, sceneEval.decision, contextEval.decision)
+        return SimulationResult(
+            facts, sceneEval.decision, contextEval.decision, state = sceneEval.state
+        )
+    }
+
+    // Feeds each timed snapshot through the real evaluator with the previous
+    // decision state kept, so dwell times, hysteresis and manual overrides
+    // behave as they do live instead of every step starting clean.
+    fun simulateTimeline(
+        scenes: List<Scene>,
+        contexts: List<ContextRule>,
+        groups: List<ConditionGroup> = emptyList(),
+        steps: List<SimulationTimelineStep>,
+        calendarKeywords: Set<String> = emptySet(),
+        defaults: HysteresisDefaults = HysteresisDefaults(),
+        initial: AutomationState = AutomationState()
+    ): List<SimulationTimelineEntry> {
+        var state = initial
+        return steps.sortedBy { it.atMs }.map { step ->
+            val result = simulate(
+                scenes, contexts, groups, step.input, calendarKeywords, defaults,
+                previous = state, elapsedMs = step.atMs
+            )
+            state = result.state
+            SimulationTimelineEntry(step, result)
+        }
     }
 
     fun calendarKeywords(

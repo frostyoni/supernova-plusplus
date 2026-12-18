@@ -43,6 +43,9 @@ interface AutomationHost {
     fun onAutomationEffectiveChanged(sceneKey: String)
     // An automatic scene finished applying and can be undone from Home.
     fun onAutomationSceneApplied(sceneId: String) {}
+    // An automatic scene ended and the baseline was restored; the undo can
+    // bring the scene back as a manual hold.
+    fun onAutomationSceneEnded(sceneId: String) {}
     // The foreground monitor should re-plan its listeners/ticks from the
     // current scenes and rules (cold-start scene load included).
     fun onAutomationRulesChanged() {}
@@ -538,6 +541,9 @@ class AutomationHub internal constructor(
         }
         host?.onAutomationChanged()
         if (ok && target != BASELINE_KEY) host?.onAutomationSceneApplied(target)
+        if (ok && target == BASELINE_KEY && previousApplied != BASELINE_KEY) {
+            host?.onAutomationSceneEnded(previousApplied)
+        }
         if (state.effectiveSceneKey != state.appliedSceneKey && target != BASELINE_KEY) applyEffective()
     }
 
@@ -673,6 +679,53 @@ class AutomationHub internal constructor(
             } else {
                 host?.onAutomationChanged()
                 host?.onAutomationEffectiveChanged(BASELINE_KEY)
+            }
+            onDone(true)
+        }
+    }
+
+    // Undo an automatic scene end: bring the scene that just ended back and
+    // hold it as a manual override until the user resumes automation.
+    fun undoAutomaticSceneEnd(sceneId: String, onDone: (Boolean) -> Unit = {}) {
+        val activeHost = host
+        if (applying || activeHost == null || !activeHost.isUiReady() ||
+            state.appliedSceneKey != BASELINE_KEY || state.effectiveSceneKey != BASELINE_KEY ||
+            cachedScenes.none { it.id == sceneId } || state.manualOverride
+        ) {
+            onDone(false)
+            return
+        }
+        applying = true
+        activeHost.applyAutomationScene(sceneId) { ok ->
+            applying = false
+            if (!ok) {
+                logEvent(
+                    AutomationEventType.FAILED, AutomationEventSource.SCENE,
+                    sceneName(sceneId), "Could not undo scene end"
+                )
+                onDone(false)
+                return@applyAutomationScene
+            }
+            val now = env.nowMs()
+            state = state.copy(
+                manualOverride = true,
+                manualBaselineSceneId = sceneId,
+                manualBaselineSnapshot = false,
+                effectiveSceneKey = sceneId,
+                appliedSceneKey = sceneId,
+                effectiveSinceMs = now
+            )
+            env.saveState(state)
+            logEvent(
+                AutomationEventType.APPLIED, AutomationEventSource.SCENE,
+                sceneName(sceneId), "Undid scene end; kept scene manually"
+            )
+            val facts = lastFacts
+            if (facts != null) {
+                evaluateWith(facts, "undo-end")
+            } else {
+                host?.onAutomationChanged()
+                host?.onAutomationEffectiveChanged(sceneId)
             }
             onDone(true)
         }
