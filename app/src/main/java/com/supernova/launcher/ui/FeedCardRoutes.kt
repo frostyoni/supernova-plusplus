@@ -135,11 +135,12 @@ class FeedCardRoutes(
             }
         )
         // A widget card offers the widget's own settings, as its home-screen menu does (#417).
-        if (widgets().isReconfigurable(card.appWidgetId)) {
+        com.supernova.launcher.feed.CardItems.widgetSettingsId(card) { widgets().isReconfigurable(it) }
+            ?.let { widgetId ->
             actions += ChoiceMenu.Action(
                 activity.getString(R.string.widget_settings),
                 MenuIcon.Glyph(R.drawable.ic_menu_edit)
-            ) { widgets().openWidgetSettings(card.appWidgetId) }
+            ) { widgets().openWidgetSettings(widgetId) }
         }
         actions += listOf(
             ChoiceMenu.Action(

@@ -493,7 +493,7 @@ object SettingsCatalogue {
                     R.string.desktop_grid,
                     subtitle = { context.getString(R.string.grid_value, it.gridRows, it.gridCols) },
                     onClick = actions.pickDesktopGrid
-                ),
+                ).withSearchTitles(R.string.grid_rows, R.string.grid_cols, R.string.subgrid),
                 barPageLink(R.string.desktop_search_bar) {
                     EnumLabels.of(SearchBarPlacement.fromName(SearchBarPrefs.desktopBar(it).placement))
                 },
@@ -1039,6 +1039,8 @@ object SettingsCatalogue {
                         }
                     },
                     onClick = actions.pickDrawerGrid
+                ).withSearchTitles(
+                    R.string.grid_rows, R.string.grid_cols, R.string.grid_portrait, R.string.grid_landscape
                 ).hiddenWhen { dependsOn(R.string.drawer_style, it.drawerStyle == DrawerStyle.VERTICAL_LIST) },
                 // A field that hands its taps to global search takes no
                 // typing, so no keyboard comes with the drawer: the switch

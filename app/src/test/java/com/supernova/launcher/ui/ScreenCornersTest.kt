@@ -32,6 +32,18 @@ class ScreenCornersTest {
     }
 
     @Test
+    fun drawerRadiiFollowTheTopCornersAndKeepTheirFallback() {
+        val corners = ScreenCorners(bottomLeft = 0, bottomRight = 0, topLeft = 48, topRight = 0)
+        val radii = corners.drawerRadii(32f)
+        assertEquals(48f, radii[0], 0f)
+        assertEquals(48f, radii[1], 0f)
+        assertEquals(32f, radii[2], 0f)
+        assertEquals(32f, radii[3], 0f)
+        assertEquals(0f, radii[4], 0f)
+        assertEquals(0f, radii[6], 0f)
+    }
+
+    @Test
     fun anIconTooNearTheSideGoesBelowTheCorner() {
         // Centre 50 in, reach 70: it can't fit under the arc, so its centre
         // drops level with the arc's centre.

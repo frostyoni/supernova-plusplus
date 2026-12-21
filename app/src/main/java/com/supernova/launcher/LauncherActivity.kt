@@ -102,6 +102,7 @@ import com.supernova.launcher.ui.PopupExtraRow
 import com.supernova.launcher.ui.IconAction
 import com.supernova.launcher.ui.MenuPlace
 import com.supernova.launcher.ui.PopupRows
+import com.supernova.launcher.ui.PopupShortcuts
 import com.supernova.launcher.ui.HomeOrientation
 import com.supernova.launcher.ui.WallpaperScrollMode
 import com.supernova.launcher.ui.SupernovaPopupMenu
@@ -1746,6 +1747,7 @@ class LauncherActivity :
         // open is one they came back to, not one parked behind an app.
         drawerKeptBehindLaunch = false
         reopenDockIfAutoClosed()
+        refreshHomePaneTitle()
         // The bars' tints again, set or not: the wallpaper may have changed
         // with nothing announced while an app was in front, and the window
         // may not have kept what was set before it was shown (#502). Edit
@@ -2531,11 +2533,7 @@ class LauncherActivity :
                 // A pane title, not an announcement: a screen reader says
                 // it as the page changes, where an announcement was cut off
                 // by its focus landing on the new page's first icon (#605).
-                binding.workspacePager.accessibilityPaneTitle = if (addPage) {
-                    getString(R.string.add_page)
-                } else {
-                    getString(R.string.home_page_pane_title, page + 1, pages)
-                }
+                refreshHomePaneTitle()
             }
 
             override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
@@ -2611,6 +2609,35 @@ class LauncherActivity :
         com.supernova.launcher.ui.WallpaperOffsets.send(this, token, offset, step)
     }
 
+    // "Home screen, page 2 of 3", or edit mode's add-page slot: the home
+    // pager's pane title, and what the window says as the user comes back.
+    // Kept on a single page too, where no page change ever sets it (#613).
+    private fun homePaneTitle(): String {
+        val position = binding.workspacePager.currentItem
+        val pages = workspaceAdapter.realPageCount.coerceAtLeast(1)
+        if (workspaceAdapter.isAddPage(position)) return getString(R.string.add_page)
+        val page = workspaceAdapter.realPage(position).coerceIn(0, pages - 1)
+        return getString(R.string.home_page_pane_title, page + 1, pages)
+    }
+
+    private fun refreshHomePaneTitle() {
+        if (!::binding.isInitialized || !::workspaceAdapter.isInitialized) return
+        binding.workspacePager.accessibilityPaneTitle = homePaneTitle()
+        refreshWindowTitle()
+    }
+
+    // TalkBack names a window by its title as the window comes to the front,
+    // a popup over it closing included: the app's name, said as the user came
+    // home from an app. The title is the place instead, "Home screen, page 1
+    // of 3" or the drawer, as the reference launcher's window says where it
+    // is (it fills in the window's event text, which TalkBack no longer
+    // reads); a pane title alone is said only as it changes (#613).
+    private fun refreshWindowTitle() {
+        if (!::binding.isInitialized || !::workspaceAdapter.isInitialized) return
+        val drawerTitle = if (::drawer.isInitialized) drawer.windowTitle else null
+        title = drawerTitle ?: binding.drawerSheet.accessibilityPaneTitle ?: homePaneTitle()
+    }
+
     // An instant page jump behind another app can finish before our
     // wallpaper is visible again. No further scroll callback follows (#679).
     private fun syncWallpaperToPage() {
@@ -2659,6 +2686,7 @@ class LauncherActivity :
         // Covers every close path (back, close button, drag-dismiss); opening
         // is also triggered directly from openDrawer for immediacy.
         drawer.onOpenStateChanged = { open ->
+            refreshWindowTitle()
             animateWallpaperZoom(if (open) 1f else 0f)
             drawerOverBars = open
             applyBarIcons(viewModel.state.value.prefs)
@@ -2761,6 +2789,7 @@ class LauncherActivity :
             onRunMacro = ::runUserMacro
         )
         search.appActions = { drawerAppActions(it) }
+        search.onContactLongPress = ::longPressContact
         // The drawer search is the search window: the drawer's field feeds
         // the same results (top hit, bold tiles, "Search with") and completes
         // inline. An app or shortcut launched from there behaves like any
@@ -3545,6 +3574,9 @@ class LauncherActivity :
             else maybePlayUnlockReveal()
         }
         if (hasFocus && ::binding.isInitialized) {
+            // Pages added or removed away from home, or a single page, which
+            // no page change has titled.
+            refreshHomePaneTitle()
             syncWallpaperToPage()
             updateAutomationPauseChip()
             binding.root.post { maybeShowPendingSceneUndo() }
@@ -3956,7 +3988,7 @@ class LauncherActivity :
         binding.scrimBottom.updateLayoutParams { height = dp(96) + systemInsets.bottom }
         binding.statusBarBand.updateLayoutParams { height = systemInsets.top }
         binding.navBarBand.updateLayoutParams { height = systemInsets.bottom }
-        if (::drawer.isInitialized) drawer.setSystemInsets(systemInsets)
+        if (::drawer.isInitialized) drawer.setSystemInsets(systemInsets, screenCorners)
         binding.dropTargetBar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = systemInsets.top + dp(16)
         }
@@ -4164,7 +4196,7 @@ class LauncherActivity :
         val dockPadLeft = dp(prefs.dockPaddingH) + if (dockBehindNav) systemInsets.left else 0
         val dockPadRight = dp(prefs.dockPaddingH) + if (dockBehindNav) systemInsets.right else 0
         // Behind the navigation bar the dock's corners are the screen's own.
-        val screenCornered = dockBehindNav && screenCorners.known
+        val screenCornered = dockBehindNav && screenCorners.hasBottomCorners
         val padTop = dp(prefs.dockPaddingV) + bgPadV
         val cornerRoom = if (screenCornered) dockCornerRoomPx(prefs, padTop, dockPadLeft, dockPadRight) else 0
         binding.dockBar.setPadding(
@@ -5119,6 +5151,14 @@ class LauncherActivity :
         }
     }
 
+    private fun menuShortcuts(packageName: String, userSerial: Long): List<ShortcutInfo> =
+        PopupShortcuts.select(
+            viewModel.appCatalog().appShortcuts(packageName, userSerial),
+            manifest = { it.isDeclaredInManifest },
+            rank = { it.rank },
+            id = { it.id }
+        )
+
     private fun shortcutIcon(shortcut: ShortcutInfo): android.graphics.drawable.Drawable? =
         runCatching {
             getSystemService(LauncherApps::class.java)
@@ -5323,7 +5363,7 @@ class LauncherActivity :
         // to be put on the home screen); held, it drags out onto the home
         // screen unless that takes nothing new. The card or search window it
         // came from closes as after any launch from them.
-        viewModel.appCatalog().appShortcuts(app.packageName, app.userSerial).take(4).forEach { shortcut ->
+        menuShortcuts(app.packageName, app.userSerial).forEach { shortcut ->
             menu.addShortcut(
                 shortcut.shortLabel ?: shortcut.longLabel ?: shortcut.id,
                 shortcutIcon(shortcut),
@@ -5438,6 +5478,21 @@ class LauncherActivity :
         drawer.hideKeyboardIfShowing()
         drag.arm(view, shortcut, draggable = !viewModel.isPrivateSerial(shortcut.userSerial)) {
             showShortcutItemMenu(view, shortcut)
+        }
+    }
+
+    private fun longPressContact(view: View, contact: com.supernova.launcher.search.SearchResult.Contact) {
+        if (com.supernova.launcher.ui.DesktopLock.refused(this, viewModel)) return
+        drawer.hideKeyboardIfShowing()
+        val target = com.supernova.launcher.ui.ShortcutTarget.Contact(contact)
+        drag.arm(view, DragPayload.NewShortcut(target)) {
+            val menu = newItemPopup()
+            menu.addRow(getString(R.string.add_to_home), R.drawable.ic_menu_add) {
+                shortcutPlacer.pick(target)
+                closeItemSources()
+            }
+            menu.show(view, menuTouchX)
+            menu
         }
     }
 
@@ -5604,7 +5659,7 @@ class LauncherActivity :
                 addExportPngRow(menu, anchor, item.label)
                 // Workspace semantics: tapping a shortcut launches it.
                 item.packageName?.let { pkg ->
-                    viewModel.appCatalog().appShortcuts(pkg, item.userSerial).take(4).forEach { shortcut ->
+                    menuShortcuts(pkg, item.userSerial).forEach { shortcut ->
                         menu.addShortcut(
                             shortcut.shortLabel ?: shortcut.longLabel ?: shortcut.id,
                             shortcutIcon(shortcut),
@@ -6401,7 +6456,7 @@ class LauncherActivity :
         }
         addExportPngRow(menu, memberView, member.label)
         member.packageName?.let { pkg ->
-            viewModel.appCatalog().appShortcuts(pkg, member.userSerial).take(4).forEach { shortcut ->
+            menuShortcuts(pkg, member.userSerial).forEach { shortcut ->
                 // Held, a row drags out onto the home screen or the dock, as
                 // from a home icon's menu; the card closes as the drag starts.
                 menu.addShortcut(

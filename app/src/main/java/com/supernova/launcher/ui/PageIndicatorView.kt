@@ -5,13 +5,19 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Bundle
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.animation.doOnCancel
 import androidx.core.animation.doOnEnd
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.isVisible
+import androidx.customview.widget.ExploreByTouchHelper
 import androidx.viewpager2.widget.ViewPager2
 import com.supernova.launcher.R
 import com.supernova.launcher.data.SettingEnumSerializer
@@ -92,10 +98,92 @@ class PageIndicatorView @JvmOverloads constructor(
     private var fade: ValueAnimator? = null
     private var dragging = false
     private val hide = Runnable { fadeTo(0f, FADE_OUT_MS) }
+    private val pages = PageHelper()
+
+    // Auto-hide affects only the paint. A reader can still reach every page
+    // while the indicator is enabled, even between swipes.
+    private inner class PageHelper : ExploreByTouchHelper(this@PageIndicatorView) {
+        private fun bounds(id: Int): Rect {
+            if (pageCount > DOT_LIMIT) return Rect(0, 0, width, height)
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            return if (style == IndicatorStyle.LINE) {
+                val segment = width.toFloat() / pageCount
+                val left = (id * segment).roundToInt()
+                val right = ((id + 1) * segment).roundToInt()
+                Rect(left, 0, right, height)
+            } else {
+                val radius = dp(DOT_RADIUS_DP)
+                val spacing = radius * DOT_SPACING_RADII
+                val firstX = (width - (pageCount - 1) * spacing) / 2f
+                val center = firstX + id * spacing
+                val x = if (rtl) width - center else center
+                val left = (x - spacing / 2f).roundToInt()
+                val right = (x + spacing / 2f).roundToInt()
+                Rect(left, 0, right, height)
+            }
+        }
+
+        private fun shownNow(): Boolean =
+            isVisible && style != IndicatorStyle.NONE && pageCount > 1
+
+        override fun getVirtualViewAt(x: Float, y: Float): Int {
+            val shown = shownNow() && y >= 0f && y < height
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val along = if (rtl) width - x else x
+            return when {
+                !shown -> INVALID_ID
+                pageCount > DOT_LIMIT -> 0
+                style == IndicatorStyle.LINE ->
+                    (along / width.coerceAtLeast(1) * pageCount).toInt().coerceIn(0, pageCount - 1)
+                else -> {
+                    val radius = dp(DOT_RADIUS_DP)
+                    val spacing = radius * DOT_SPACING_RADII
+                    val firstX = (width - (pageCount - 1) * spacing) / 2f
+                    ((along - firstX) / spacing).roundToInt().coerceIn(0, pageCount - 1)
+                }
+            }
+        }
+
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) {
+            if (isVisible && style != IndicatorStyle.NONE && pageCount > 1) {
+                if (pageCount > DOT_LIMIT) ids.add(0) else ids.addAll(0 until pageCount)
+            }
+        }
+
+        override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+            val current = scroll.roundToInt().coerceIn(0, pageCount - 1)
+            if (pageCount > DOT_LIMIT) {
+                node.contentDescription = context.getString(R.string.page_pill, current + 1, pageCount)
+                @Suppress("DEPRECATION")
+                node.setBoundsInParent(Rect(0, 0, width, height))
+                node.className = android.widget.Button::class.java.name
+                node.isClickable = onOpenPages != null
+                if (onOpenPages != null) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+            } else {
+                @Suppress("DEPRECATION")
+                node.setBoundsInParent(bounds(id))
+                node.contentDescription = context.getString(R.string.page_desc, id + 1, pageCount)
+                node.className = android.widget.Button::class.java.name
+                node.isSelected = id == current
+                node.isClickable = onPageTap != null
+                if (onPageTap != null) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+            }
+        }
+
+        override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
+            if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+            return if (pageCount > DOT_LIMIT) {
+                onOpenPages?.let { it(); true } ?: false
+            } else {
+                onPageTap?.let { it(id.coerceIn(0, pageCount - 1)); true } ?: false
+            }
+        }
+    }
 
     fun configure(style: IndicatorStyle, pageCount: Int, autoHide: Boolean, color: Int, motion: Float) {
         val count = pageCount.coerceAtLeast(1)
         val restyled = configured && style != this.style
+        val changed = restyled || count != this.pageCount
         if (count != this.pageCount) {
             // A page went away under the position: jump to where it now is.
             this.pageCount = count
@@ -108,6 +196,7 @@ class PageIndicatorView @JvmOverloads constructor(
         this.color = color
         this.motion = motion
         visibility = if (style == IndicatorStyle.NONE || count <= 1) GONE else VISIBLE
+        if (changed) pages.invalidateRoot()
         if (!configured) {
             configured = true
             this.autoHide = autoHide
@@ -126,7 +215,11 @@ class PageIndicatorView @JvmOverloads constructor(
         isClickable = true
         pillTextPaint.textSize = dp(PILL_TEXT_DP)
         pillTextPaint.textAlign = Paint.Align.CENTER
+        ViewCompat.setAccessibilityDelegate(this, pages)
     }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        pages.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
 
     // Straight from the pager's onPageScrolled: the page at the viewport's
     // left edge and how far past it the viewport is.
@@ -135,6 +228,7 @@ class PageIndicatorView @JvmOverloads constructor(
         val scroll = page.coerceIn(0, pageCount - 1) + offset.coerceIn(0f, 1f)
         if (scroll == previous) return
         this.scroll = scroll
+        if (previous.roundToInt() != scroll.roundToInt()) pages.invalidateRoot()
         // Whole page to whole page is a jump - a restored page, a recentred
         // loop, a switch with animations off - not a page being moved: the
         // dot goes straight there and nothing wakes.

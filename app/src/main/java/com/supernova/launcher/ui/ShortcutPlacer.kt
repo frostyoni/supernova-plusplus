@@ -14,6 +14,7 @@ import com.supernova.launcher.data.LaunchableApp
 import com.supernova.launcher.data.WorkspaceGeometry
 import com.supernova.launcher.gesture.ActionShortcut
 import com.supernova.launcher.runLogged
+import com.supernova.launcher.search.viewIntent
 import com.supernova.launcher.ui.settings.EnumLabels
 
 // A shortcut picked from the add sheet, placed as an icon: one an app makes
@@ -72,6 +73,13 @@ class ShortcutPlacer(
                 iconBase64 = null,
                 cell
             )
+            is ShortcutTarget.Contact -> {
+                val contact = target.contact
+                addIntentItem(
+                    contact.viewIntent().toUri(Intent.URI_INTENT_SCHEME),
+                    contact.name, contact.photo?.let { GalleryIconCodec.encode(it) }, cell
+                )
+            }
             ShortcutTarget.Activities -> showActivitiesPicker(cell)
             is ShortcutTarget.NativeWidget -> addNativeWidget(target, cell)
         }

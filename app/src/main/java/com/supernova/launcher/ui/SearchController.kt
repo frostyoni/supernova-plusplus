@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.provider.ContactsContract
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
@@ -17,6 +16,8 @@ import androidx.core.widget.doAfterTextChanged
 import com.supernova.launcher.R
 import com.supernova.launcher.automation.AutomationMacros
 import com.supernova.launcher.data.LaunchableApp
+import com.supernova.launcher.data.LauncherPrefs
+import com.supernova.launcher.data.SearchWindowMode
 import com.supernova.launcher.databinding.ActivityLauncherBinding
 import com.supernova.launcher.databinding.ViewSearchOverlayBinding
 import com.supernova.launcher.runLogged
@@ -31,10 +32,25 @@ import com.supernova.launcher.search.ShortcutSearchProvider
 import com.supernova.launcher.search.WebProvider
 import com.supernova.launcher.search.SearchChip
 import com.supernova.launcher.search.WebSearchProvider
+import com.supernova.launcher.search.viewIntent
 import com.supernova.launcher.ui.theme.Styles
 import com.supernova.launcher.ui.theme.SurfaceId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+private const val WINDOW_HISTORY_LIMIT = 3
+
+// Leave room for shortcuts and apps above the keyboard in the floating
+// window (#662). Keep the full newest-first list for Clear all.
+internal fun LauncherPrefs.visibleRecentQueries(queries: List<String>): List<String> = when {
+    !searchHistory -> emptyList()
+    searchWindowMode == SearchWindowMode.WINDOW -> queries.take(WINDOW_HISTORY_LIMIT)
+    else -> queries
+}
+
+private fun View.openContact(contact: SearchResult.Contact) {
+    runLogged("open contact") { context.startActivity(contact.viewIntent()) }
+}
 
 // Owns the global search overlay: ViewStub-lazy inflation, the orchestrator
 // and its providers, the results adapter, and IME choreography. Launch paths
@@ -92,6 +108,9 @@ class SearchController(
 
     // An app's menu rows a screen reader also gets as actions on it.
     var appActions: (LaunchableApp) -> List<IconAction> = { emptyList() }
+
+    // A contact long-press offers Add to Home and a drag to a chosen cell.
+    var onContactLongPress: (View, SearchResult.Contact) -> Unit = { _, _ -> }
 
     private var overlay: ViewSearchOverlayBinding? = null
     private var overlaySurface: Surface? = null
@@ -879,7 +898,7 @@ class SearchController(
                 surface.afterLaunch()
             }
             is SearchResult.Contact -> {
-                openContact(first)
+                binding.root.openContact(first)
                 surface.dismiss()
             }
             else -> {
@@ -899,7 +918,7 @@ class SearchController(
             surface.afterLaunch()
         },
         onContact = { contact ->
-            openContact(contact)
+            binding.root.openContact(contact)
             surface.dismiss()
         },
         onContactCall = { number ->
@@ -944,7 +963,10 @@ class SearchController(
         onRecent = ::runRecentQuery,
         onRemoveRecent = ::removeRecentQuery,
         onClearRecents = ::clearRecentQueries
-    ).also { it.appActions = { app -> appActions(app) } }
+    ).also {
+        it.appActions = { app -> appActions(app) }
+        it.onContactLongPress = { view, contact -> onContactLongPress(view, contact) }
+    }
 
     // The empty search window: recent searches, suggested shortcuts, the
     // recently opened apps, or in WINDOW mode the Frequent/Recent/New tabs
@@ -957,7 +979,7 @@ class SearchController(
         // Suggested apps covers the tabs too.
         val tab = appTab.tab.takeIf { windowMode() && prefs.searchRecentApps }
         val frequent = if (prefs.searchRecentApps) viewModel.suggestedApps(tab, gridColumns()) else emptyList()
-        val queries = if (prefs.searchHistory) recentQueries else emptyList()
+        val queries = prefs.visibleRecentQueries(recentQueries)
         // Suggested shortcuts are app shortcuts too: "Search app shortcuts"
         // off leaves them out (#510).
         val shortcuts = if (prefs.searchShortcuts) {
@@ -968,13 +990,6 @@ class SearchController(
         val surface = overlaySurface ?: return
         styleSurface(surface)
         surface.adapter.submitZeroState(prefs, shortcuts, frequent, queries, tab)
-    }
-
-    private fun openContact(contact: SearchResult.Contact) {
-        val uri = ContactsContract.Contacts.getLookupUri(contact.contactId, contact.lookupKey)
-        runLogged("open contact") {
-            binding.root.context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-        }
     }
 
     private fun copyToClipboard(value: String) {

@@ -47,6 +47,9 @@ sealed interface ShortcutTarget {
     // One of the launcher's own actions placed as a home icon.
     data class Action(val action: GestureAction) : ShortcutTarget
 
+    // A contact picked up from search, already resolved.
+    data class Contact(val contact: com.supernova.launcher.search.SearchResult.Contact) : ShortcutTarget
+
     // Opens the any-activity picker.
     object Activities : ShortcutTarget
 

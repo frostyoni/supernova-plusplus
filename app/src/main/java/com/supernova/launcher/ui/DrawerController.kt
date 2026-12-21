@@ -116,6 +116,8 @@ class DrawerController(
     // The search field's background; mutated in place by applyStyle so the
     // config's radius/fill survive re-styles.
     private val searchPill = GradientDrawable()
+    private val drawerBackground = binding.drawerSheet.background.mutate() as GradientDrawable
+    private var drawerRadii = ScreenCorners.NONE.drawerRadii(context.dp(FALLBACK_CORNER_DP))
 
     private val behavior: BottomSheetBehavior<LinearLayout> =
         BottomSheetBehavior.from(binding.drawerSheet).apply {
@@ -139,7 +141,8 @@ class DrawerController(
     private fun openStateChanged(open: Boolean) {
         if (open) registerPredictiveBack() else unregisterPredictiveBack()
         val sheet = binding.drawerSheet
-        sheet.accessibilityPaneTitle = if (open) context.getString(R.string.settings_section_drawer) else null
+        windowTitle = if (open) paneTitle() else null
+        sheet.accessibilityPaneTitle = windowTitle
         if (open && homeReaderImportance.isEmpty()) {
             for (view in homeViews) {
                 homeReaderImportance[view] = view.importantForAccessibility
@@ -150,6 +153,20 @@ class DrawerController(
             homeReaderImportance.clear()
         }
         onOpenStateChanged?.invoke(open)
+    }
+
+    var windowTitle: String? = null
+        private set
+
+    // "App drawer", and in the paged style "App drawer, page 2 of 5": said
+    // as it opens and again as its page changes (#613). One page has no page
+    // to say, as a folder of one doesn't.
+    private fun paneTitle(): String {
+        val pages = pagerAdapter.pages.size
+        val paged = currentStyle == DrawerStyle.PAGED_GRID && binding.drawerPager.visibility == View.VISIBLE
+        if (!paged || pages <= 1) return context.getString(R.string.settings_section_drawer)
+        val page = binding.drawerPager.currentItem % pages
+        return context.getString(R.string.drawer_pane_title_page, page + 1, pages)
     }
 
     // A folder of this many was touched, or let go of.
@@ -185,6 +202,13 @@ class DrawerController(
     // open); the pull, the slides and the sheet's own drag all feed it. See
     // DrawerOpenCurve.
     private var progress = 0f
+        set(value) {
+            // Only the display clips the corners when fully open.
+            if ((value >= 1f) != (field >= 1f)) {
+                drawerBackground.cornerRadii = if (value >= 1f) null else drawerRadii
+            }
+            field = value
+        }
     private var progressAnimator: android.animation.ValueAnimator? = null
     // Last progress the desktop and scrim were drawn at, so a park from an
     // already-closed state leaves views something else may be animating alone.
@@ -745,7 +769,9 @@ class DrawerController(
     // on the CoordinatorLayout root replaces that ViewGroup's dispatch to its
     // children, so the sheet cannot rely on being told: in landscape that
     // left the last column of icons running under a side navigation bar.
-    fun setSystemInsets(insets: androidx.core.graphics.Insets) {
+    fun setSystemInsets(insets: androidx.core.graphics.Insets, corners: ScreenCorners) {
+        drawerRadii = corners.drawerRadii(context.dp(FALLBACK_CORNER_DP))
+        if (progress < 1f) drawerBackground.cornerRadii = drawerRadii
         if (insets == barInsets) return
         barInsets = insets
         applyInsetPadding()
@@ -946,6 +972,7 @@ class DrawerController(
     private var revealPrivateSection = false
 
     init {
+        drawerBackground.cornerRadii = drawerRadii
         binding.drawerSearchField.background = searchPill
         binding.drawerRecycler.clipToPadding = false
         // Park once laid out: the first layout measures the sheet (column
@@ -1010,6 +1037,16 @@ class DrawerController(
         // Paging is the paged style's scrolling, so it does the same.
         binding.drawerPager.registerOnPageChangeCallback(
             object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
+                // Open, a screen reader says the new page (#613).
+                override fun onPageSelected(position: Int) {
+                    val sheet = binding.drawerSheet
+                    if (sheet.accessibilityPaneTitle != null) {
+                        val title = paneTitle()
+                        windowTitle = title
+                        sheet.accessibilityPaneTitle = title
+                    }
+                }
+
                 override fun onPageScrollStateChanged(state: Int) {
                     if (state == androidx.viewpager2.widget.ViewPager2.SCROLL_STATE_DRAGGING &&
                         binding.drawerSearch.hasFocus()
@@ -3225,7 +3262,7 @@ class DrawerController(
             text = (0xB3 shl 24) or (resolvedDrawer.text and 0xFFFFFF),
             accent = LabelStyler.parseColor(prefs.drawerScrubberColor, resolvedDrawer.accent)
         )
-        (binding.drawerSheet.background?.mutate() as? GradientDrawable)?.setColor(resolvedDrawer.surface)
+        drawerBackground.setColor(resolvedDrawer.surface)
         // Elevation shadow under a translucent sheet reads as muddy.
         binding.drawerSheet.elevation =
             if (resolvedDrawer.surface ushr 24 < 250) 0f else 12f * context.resources.displayMetrics.density
@@ -3788,6 +3825,7 @@ class DrawerController(
         const val SPARE_PAGES = 3
         const val TRANSITION_MS = DrawerOpenCurve.IN_PLACE_MS
         const val SLIDE_MS = DrawerOpenCurve.SLIDE_MS
+        const val FALLBACK_CORNER_DP = 32f
         // The search window's plate opens in 160 ms; the desktop goes with it.
         const val SEARCH_HOLD_MS = 160L
         const val ZOOM_FROM = DrawerOpenCurve.ZOOM_FROM

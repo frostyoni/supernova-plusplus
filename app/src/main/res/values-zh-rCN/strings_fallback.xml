@@ -1470,4 +1470,10 @@
     <string name="automation_master_summary">Automatic scenes, contexts and background checks are on.</string>
     <string name="automation_master_off">Off — automatic scenes, contexts and background checks are paused.</string>
     <string name="automation_off_row">Automation is off</string>
+    <string name="folder_opened_pane_title">%1$s folder opened</string>
+    <string name="folder_opened_pane_title_page">%1$s folder opened, page %2$d of %3$d</string>
+    <string name="folder_opened_pane_title_unnamed">Folder opened</string>
+    <string name="folder_opened_pane_title_page_unnamed">Folder opened, page %1$d of %2$d</string>
+    <string name="folder_closed">Folder closed</string>
+    <string name="drawer_pane_title_page">App drawer, page %1$d of %2$d</string>
 </resources>

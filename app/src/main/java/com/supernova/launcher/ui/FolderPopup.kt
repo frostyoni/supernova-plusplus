@@ -229,7 +229,7 @@ class FolderPopup(private val context: Context) {
                     height = visibleRows * cellHeight
                 }
                 attachColumnPaging(binding.folderGrid, gridWidth, smooth = animate) { page, pages ->
-                    binding.folderCard.accessibilityPaneTitle = context.folderPaneTitle(title, page, pages)
+                    binding.folderCard.accessibilityPaneTitle = context.folderPagePaneTitle(title, page, pages)
                 }
             }
         }
@@ -246,7 +246,7 @@ class FolderPopup(private val context: Context) {
             override fun onWindowFocusChanged(hasFocus: Boolean) {
                 if (!hasFocus) return
                 binding.folderCard.viewTreeObserver.removeOnWindowFocusChangeListener(this)
-                binding.folderCard.accessibilityPaneTitle = context.folderPaneTitle(title, 0, pages)
+                binding.folderCard.accessibilityPaneTitle = context.folderOpenedPaneTitle(title, pages)
             }
         }
         binding.folderCard.viewTreeObserver.addOnWindowFocusChangeListener(nameOnFocus)

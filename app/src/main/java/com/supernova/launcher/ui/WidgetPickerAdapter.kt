@@ -111,6 +111,7 @@ class WidgetPickerAdapter(
     var onNoMatches: (Boolean) -> Unit = {}
 
     private fun rebuild() {
+        val previous = flat.toList()
         flat.clear()
         val q = query
         for (group in groups) {
@@ -148,7 +149,25 @@ class WidgetPickerAdapter(
             }
             flat.addAll(shortcuts)
         }
-        notifyDataSetChanged()
+        // Keep the focused header and unchanged rows in place as groups
+        // expand or finish loading. The last row also draws the card edge.
+        androidx.recyclerview.widget.DiffUtil.calculateDiff(object : androidx.recyclerview.widget.DiffUtil.Callback() {
+            override fun getOldListSize() = previous.size
+            override fun getNewListSize() = flat.size
+
+            override fun areItemsTheSame(old: Int, new: Int): Boolean {
+                val a = previous[old]
+                val b = flat[new]
+                return if (a is WidgetPickerEntry.Header && b is WidgetPickerEntry.Header) {
+                    a.key == b.key
+                } else {
+                    a == b
+                }
+            }
+
+            override fun areContentsTheSame(old: Int, new: Int) =
+                previous[old] == flat[new] && previous.endsCard(old) == flat.endsCard(new)
+        }, false).dispatchUpdatesTo(this)
         onNoMatches(q.isNotEmpty() && flat.isEmpty() && loading.isEmpty())
     }
 
@@ -157,8 +176,7 @@ class WidgetPickerAdapter(
     // and butt together with no gap.
     private fun shapeAsCard(view: View, position: Int) {
         val isHeader = flat[position] is WidgetPickerEntry.Header
-        val next = flat.getOrNull(position + 1)
-        val closesGroup = next == null || next is WidgetPickerEntry.Header
+        val closesGroup = flat.endsCard(position)
         val res = view.resources
         val radius = res.getDimension(R.dimen.picker_card_radius)
         val top = if (isHeader) radius else 0f
@@ -239,6 +257,9 @@ class WidgetPickerAdapter(
                 }
             }
             binding.headerCount.text = parts.joinToString(", ")
+            // One focus stop per app, including its count and expansion state.
+            val state = if (entry.expanded) R.string.a11y_expanded else R.string.a11y_collapsed
+            binding.root.contentDescription = (listOf(entry.label) + parts + res.getString(state)).joinToString(", ")
             binding.headerChevron.rotation = if (entry.expanded) 180f else 0f
             binding.root.setOnClickListener { toggle(entry.key) }
         }
@@ -344,7 +365,7 @@ class WidgetPickerAdapter(
                     is ShortcutTarget.Action -> R.string.launcher_action_row_subtitle
                     ShortcutTarget.Activities -> R.string.activities_row_subtitle
                     is ShortcutTarget.NativeWidget -> R.string.native_widget_row_subtitle
-                    is ShortcutTarget.Create -> R.string.shortcut_row_subtitle
+                    is ShortcutTarget.Create, is ShortcutTarget.Contact -> R.string.shortcut_row_subtitle
                 }
             )
             binding.root.setOnClickListener { onPickShortcut(entry.target) }
@@ -380,3 +401,6 @@ class WidgetPickerAdapter(
         private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     }
 }
+
+private fun List<WidgetPickerEntry>.endsCard(position: Int): Boolean =
+    position == lastIndex || this[position + 1] is WidgetPickerEntry.Header
