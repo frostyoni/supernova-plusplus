@@ -200,6 +200,8 @@ class SettingsActivity : AppCompatActivity() {
     // wallpaper under it, which only the pane's hole lets through.
     private val windowBlur by lazy { WindowBlur(window) }
     private val previewBlur by lazy { windowBlur.source() }
+    private var previewNeedsBlur = false
+    private var windowEntered = false
 
     // A picker sheet over the blurred preview leaves the blur be (DialogDims).
     private val dialogDims by lazy { com.supernova.launcher.ui.DialogDims(window) { windowBlur.isBlurring } }
@@ -1027,6 +1029,14 @@ class SettingsActivity : AppCompatActivity() {
         render()
     }
 
+    // A retained task's dim layer can sit above Settings during the
+    // return from Home. Blur only after the window is back in place.
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        windowEntered = true
+        updatePreviewBlur()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_TAB, currentTab.name)
@@ -1048,6 +1058,8 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onStop() {
         viewModel.onUiStopped()
+        windowEntered = false
+        updatePreviewBlur()
         super.onStop()
         saveOpenAccordions()
         if (!isChangingConfigurations) {
@@ -1473,7 +1485,12 @@ class SettingsActivity : AppCompatActivity() {
     // the drawer itself, and the search window that wears it.
     private fun showPreviewBlur(kind: PreviewKind, prefs: LauncherPrefs) {
         previewBlur.setStrength(prefs.drawerBgBlur, opaque = SurfaceOpacity.isOpaque(prefs, SurfaceId.DRAWER))
-        previewBlur.setProgress(if (kind == PreviewKind.DRAWER || kind == PreviewKind.SEARCH) 1f else 0f)
+        previewNeedsBlur = kind == PreviewKind.DRAWER || kind == PreviewKind.SEARCH
+        updatePreviewBlur()
+    }
+
+    private fun updatePreviewBlur() {
+        previewBlur.setProgress(if (windowEntered && previewNeedsBlur) 1f else 0f)
     }
 
     // Parks the section's first visible Preview in the pinned pane. Returns
@@ -1499,7 +1516,8 @@ class SettingsActivity : AppCompatActivity() {
         if (kind == null || searchActive || currentTab != Tab.SETTINGS) {
             binding.previewFrame.visibility = View.GONE
             binding.previewPane.showsWallpaper = false
-            previewBlur.setProgress(0f)
+            previewNeedsBlur = false
+            updatePreviewBlur()
             return false
         }
         binding.previewFrame.visibility = View.VISIBLE

@@ -190,7 +190,13 @@ class IconRenderer(context: Context) {
         // One that isn't square stays clear here, so it is no picture.
         val pixels = IntArray(side * side)
         if (side == picture.height) picture.getPixels(pixels, 0, side, 0, 0, side, side)
-        val box = PictureFrame.frame(pixels, side) ?: return null
+        val box = PictureFrame.frame(pixels, side)
+        if (box == null) {
+            // A clear PNG can be an intentional invisible icon (#677).
+            // Falling through to legacy shaping gives it a solid plate.
+            val clear = side == picture.height && pixels.all { Color.alpha(it) == 0 }
+            return if (clear) picture.toDrawable(resources) else null
+        }
         val size = iconSizePx
         val shapePath = shape.pathFor(size.toFloat(), customShape)
         return if (shapePath == null && reshapeLegacy == ReshapeLegacy.OFF && glass == null) {

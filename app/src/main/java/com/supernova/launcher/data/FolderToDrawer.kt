@@ -32,9 +32,14 @@ object FolderToDrawer {
         val type = if (target == DrawerTarget.OwnTab) DrawerGroupType.TAB else DrawerGroupType.FOLDER
         val asFolder = type == DrawerGroupType.FOLDER
         val packIcon = asFolder && folder.customIconPack != null && folder.customIconName != null
+        val ordered = members.sortedBy { it.rank }.filter {
+            it.itemType == ItemType.APP && it.packageName != null && it.className != null
+        }.map(::memberKey)
+        val keys = ordered.toCollection(linkedSetOf())
         val group = DrawerGroup(
             name = groupName(folder.label),
-            members = movable(members).mapTo(linkedSetOf(), ::memberKey),
+            members = keys,
+            memberOrder = if (asFolder) ordered else emptyList(),
             type = type,
             // As New tab and New folder start: the apps leave the main list.
             keepInMain = false,

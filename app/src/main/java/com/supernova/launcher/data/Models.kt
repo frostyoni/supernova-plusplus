@@ -243,7 +243,9 @@ data class DrawerGroup(
     // share one. A group stored before ids existed has its name as its id,
     // which is what tabs and the default tab already hold for it; a new
     // group gets a fresh one (newId).
-    val id: String = name
+    val id: String = name,
+    // Keys in manual order after a drag. Unranked members follow in drawer order.
+    val memberOrder: List<String> = emptyList()
 ) {
     val hasCustomIcon: Boolean get() = iconName != null || !iconBase64.isNullOrEmpty()
 
@@ -280,7 +282,11 @@ data class DrawerGroup(
         }
         val raw = if (iconRaw) RAW_MARKER else ""
         val icon = "${iconPack.orEmpty()}|${iconName.orEmpty()}|$raw|${iconBase64.orEmpty()}"
+        val manual = memberOrder.filter { it in members }.joinToString(",")
         return when {
+            // A manual order follows the id; an untouched group keeps the
+            // shorter stored form.
+            manual.isNotEmpty() -> "$base|$keep|$icon|$id|$manual"
             // An id other than the name follows every other segment.
             id != name -> "$base|$keep|$icon|$id"
             hasCustomIcon -> "$base|$keep|$icon"
@@ -299,6 +305,7 @@ data class DrawerGroup(
         private const val ICON_RAW_FIELD = 8
         private const val ICON_PHOTO_FIELD = 9
         private const val ID_FIELD = 10
+        private const val MEMBER_ORDER_FIELD = 11
         private const val RAW_MARKER = "raw"
         private const val ID_PREFIX = "#"
 
@@ -330,7 +337,9 @@ data class DrawerGroup(
                 iconName = parts.getOrNull(ICON_NAME_FIELD)?.ifEmpty { null },
                 iconBase64 = parts.getOrNull(ICON_PHOTO_FIELD)?.ifEmpty { null },
                 iconRaw = parts.getOrNull(ICON_RAW_FIELD) == RAW_MARKER,
-                id = parts.getOrNull(ID_FIELD)?.takeIf { it.isNotBlank() } ?: name
+                id = parts.getOrNull(ID_FIELD)?.takeIf { it.isNotBlank() } ?: name,
+                memberOrder = parts.getOrNull(MEMBER_ORDER_FIELD)?.split(',')
+                    ?.filter { it in members }?.distinct().orEmpty()
             )
         }
     }

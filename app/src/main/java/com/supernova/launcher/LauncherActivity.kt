@@ -844,7 +844,6 @@ class LauncherActivity :
     private val itemIcons by lazy { com.supernova.launcher.ui.ItemIcons(this, viewModel) }
     private var reportedFullyDrawn = false
     private var neighborsPrimed = false
-    private var lastWallpaperPages = -1
 
     // Which dock page is showing (transient) and the applied dock chrome guard.
     // Page 0 is the main one, drawn in the middle (DockPages).
@@ -1331,11 +1330,7 @@ class LauncherActivity :
         workspaceAdapter.invalidateAll()
         if (::drawer.isInitialized) drawer.onWindowResized()
         if (::search.isInitialized) search.onWindowResized()
-        // The wallpaper's scroll step is per-page across the new width.
-        lastWallpaperPages = -1
-        binding.workspacePager.post {
-            updateWallpaperOffset(binding.workspacePager.currentItem.toFloat())
-        }
+        binding.workspacePager.post { syncWallpaperToPage() }
     }
 
     private fun observeBadges() {
@@ -2612,14 +2607,18 @@ class LauncherActivity :
         val token = binding.root.windowToken ?: return
         val pages = workspaceAdapter.realPageCount
         val offset = mode.offset(scrollPosition, pages)
-        // Steps depend only on the page count, so they go only when it moves.
-        val step = if (pages != lastWallpaperPages) {
-            lastWallpaperPages = pages
-            if (pages <= 1) 0f else 1f / (pages - 1)
-        } else {
-            null
-        }
+        val step = if (pages <= 1) 0f else 1f / (pages - 1)
         com.supernova.launcher.ui.WallpaperOffsets.send(this, token, offset, step)
+    }
+
+    // An instant page jump behind another app can finish before our
+    // wallpaper is visible again. No further scroll callback follows (#679).
+    private fun syncWallpaperToPage() {
+        if (!::workspaceAdapter.isInitialized) return
+        val pager = binding.workspacePager
+        if (pager.scrollState == androidx.viewpager2.widget.ViewPager2.SCROLL_STATE_IDLE) {
+            updateWallpaperOffset(workspaceAdapter.realPage(pager.currentItem).toFloat())
+        }
     }
 
     private fun setupDrawer() {
@@ -3546,6 +3545,7 @@ class LauncherActivity :
             else maybePlayUnlockReveal()
         }
         if (hasFocus && ::binding.isInitialized) {
+            syncWallpaperToPage()
             updateAutomationPauseChip()
             binding.root.post { maybeShowPendingSceneUndo() }
         }
@@ -6862,7 +6862,7 @@ class LauncherActivity :
         when (pick) {
             is com.supernova.launcher.data.GroupPick.App -> pick.app.let { app ->
                 LauncherItem(
-                    id = "drawer-folder/${app.userSerial}/${app.packageName}/${app.className}",
+                    id = viewModel.memberKey(pick),
                     itemType = ItemType.APP,
                     label = app.label,
                     packageName = app.packageName,
@@ -6874,7 +6874,7 @@ class LauncherActivity :
                 )
             }
             is com.supernova.launcher.data.GroupPick.Folder -> {
-                val id = "drawer-folder/folder/${pick.group.id}"
+                val id = viewModel.memberKey(pick)
                 held[id] = pick.group
                 LauncherItem(id = id, itemType = ItemType.FOLDER, label = pick.group.name)
             }
@@ -6888,6 +6888,7 @@ class LauncherActivity :
         // Its apps, and the drawer folders inside it (#229) as folder tiles.
         val held = HashMap<String, DrawerGroup>()
         val items = drawerFolderItems(group, members, held)
+        var reorder: FolderReorderDrag? = null
         var popup: android.widget.PopupWindow? = null
         // An app's menu open over the card, if any: it closes with the card.
         var memberMenu: SupernovaPopupMenu? = null
@@ -6926,6 +6927,7 @@ class LauncherActivity :
                         showDrawerItemMenu(memberView, app, source = popup).also { memberMenu = it }
                     }
                 }
+                reorder?.let(drag::armWindowDrag)
             }
         )
         adapter.onFolderTouched = { item, down ->
@@ -6994,8 +6996,23 @@ class LauncherActivity :
         // app held there, the drag it becomes, and the press that closes its
         // menu once modal (without also launching the app it lands on).
         popup?.let { window -> window.setTouchInterceptor { _, ev -> drag.routeGesture(ev, window) } }
+        reorder = drawerFolderDrag(popup, adapter, group)
         activeFolderPopup = popup
         activeFolderAdapter = adapter
+    }
+
+    private fun drawerFolderDrag(
+        popup: android.widget.PopupWindow?,
+        adapter: FolderMemberAdapter,
+        group: DrawerGroup
+    ): FolderReorderDrag? {
+        val content = popup?.contentView as? ViewGroup ?: return null
+        return FolderReorderDrag(
+            content,
+            adapter,
+            { viewModel.state.value.prefs },
+            onReordered = { order -> viewModel.reorderDrawerFolder(group.id, order) }
+        )
     }
 
     // Full screen over the desktop, the search window keeps it faded as the
@@ -7335,7 +7352,8 @@ class LauncherActivity :
         val override = viewModel.overrideFor(item)
         val inDock = item.container == ContainerType.DOCK
         val labelsGloballyOn = if (inDock) prefs.dockLabels else prefs.showLabels
-        val itemLabelHidden = (override?.hideLabel == true) || item.folderHideLabel
+        val ownHidden = override?.hideLabel == true
+        val itemLabelHidden = ownHidden || item.folderHideLabel
         if (inDock) {
             // The dock splits a fixed width dockCount ways, so scaleX/scaleY
             // here drew outside the slot and was clipped by it. Sizing the box
@@ -7369,8 +7387,13 @@ class LauncherActivity :
             context = if (inDock) com.supernova.launcher.ui.LabelContext.DOCK
             else com.supernova.launcher.ui.LabelContext.DESKTOP
         )
+        // An item's own Hide label hides the text, not its place: on the
+        // home screen the label is laid out unseen, so the icon stays level
+        // with its row (#630). The dock keeps its own: an app's goes, a
+        // folder's stays blank.
         iconBinding.label.visibility = when {
             !labelsGloballyOn -> View.GONE
+            inDock && ownHidden -> View.GONE
             itemLabelHidden -> View.INVISIBLE
             else -> View.VISIBLE
         }
