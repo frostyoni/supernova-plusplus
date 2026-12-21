@@ -2,6 +2,7 @@ package com.supernova.launcher.ui
 
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityManager
 import androidx.viewpager2.widget.ViewPager2
 import kotlin.math.abs
 
@@ -25,6 +26,10 @@ import kotlin.math.abs
 // Observes the activity's dispatchTouchEvent stream, ahead of the views.
 class PageSwipeGuard(private val pager: ViewPager2) {
 
+    private val accessibility = pager.context.getSystemService(AccessibilityManager::class.java)
+    var exploring = false
+        private set
+
     private val slop = ViewConfiguration.get(pager.context).scaledTouchSlop.toFloat()
     private var downX = 0f
     private var downY = 0f
@@ -43,6 +48,7 @@ class PageSwipeGuard(private val pager: ViewPager2) {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 release()
+                exploring = accessibility?.isTouchExplorationEnabled == true
                 downX = ev.x
                 downY = ev.y
                 decided = false
@@ -57,7 +63,7 @@ class PageSwipeGuard(private val pager: ViewPager2) {
                 release()
             }
             MotionEvent.ACTION_MOVE -> if (watching && !notePagerScrolling() && !decided) {
-                val vertical = isVerticalSwipe(ev.x - downX, ev.y - downY, slop)
+                val vertical = isVerticalSwipe(ev.x - downX, ev.y - downY, slop, exploring)
                 if (vertical != null) {
                     decided = true
                     hold(vertical)
@@ -89,12 +95,17 @@ class PageSwipeGuard(private val pager: ViewPager2) {
     private fun release() = hold(false)
 
     companion object {
+        // Give a screen reader's pass-through drag a little more room
+        // sideways, both before the pager intercepts and during the pull.
+        const val EXPLORATION_PULL_BIAS = 0.85f
+
         // How a finger that has travelled (dx, dy) from its press settles
         // the stream: true for a swipe up or down, which the pager is kept
         // out of until the lift, false for one the pager may take, null
         // while it is still inside the slop.
-        fun isVerticalSwipe(dx: Float, dy: Float, slop: Float): Boolean? = when {
+        fun isVerticalSwipe(dx: Float, dy: Float, slop: Float, explorationPull: Boolean = false): Boolean? = when {
             abs(dx) <= slop && abs(dy) <= slop -> null
+            explorationPull -> abs(dy) > abs(dx) * EXPLORATION_PULL_BIAS
             else -> abs(dy) > abs(dx)
         }
     }

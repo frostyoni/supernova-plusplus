@@ -56,7 +56,6 @@
     <string name="shadow_light_center">Center</string>
     <string name="folder_named_desc">%1$s, folder</string>
     <string name="home_page_pane_title">Home screen, page %1$d of %2$d</string>
-    <string name="folder_pane_title">%1$s folder</string>
     <string name="folder_pane_title_page">%1$s folder, page %2$d of %3$d</string>
     <string name="folder_pane_title_page_unnamed">Folder, page %1$d of %2$d</string>
     <string name="import_confirm_other_look">This replaces your home screen with the layout from another launcher\'s backup, with its grids, folder look, icon sizes, labels and icon pack. Your other settings stay. Your current setup is saved under Automatic backups first.</string>
@@ -1474,6 +1473,5 @@
     <string name="folder_opened_pane_title_page">%1$s folder opened, page %2$d of %3$d</string>
     <string name="folder_opened_pane_title_unnamed">Folder opened</string>
     <string name="folder_opened_pane_title_page_unnamed">Folder opened, page %1$d of %2$d</string>
-    <string name="folder_closed">Folder closed</string>
     <string name="drawer_pane_title_page">App drawer, page %1$d of %2$d</string>
 </resources>

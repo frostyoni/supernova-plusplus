@@ -441,12 +441,10 @@
     <!-- Said by a screen reader as the home screen moves to another page. -->
     <string name="home_page_pane_title">Home screen, page %1$d of %2$d</string>
     <!-- Said by a screen reader as a folder opens; %1$s is the folder's name. -->
-    <string name="folder_pane_title">%1$s folder</string>
     <string name="folder_opened_pane_title">%1$s folder opened</string>
     <string name="folder_opened_pane_title_page">%1$s folder opened, page %2$d of %3$d</string>
     <string name="folder_opened_pane_title_unnamed">Folder opened</string>
     <string name="folder_opened_pane_title_page_unnamed">Folder opened, page %1$d of %2$d</string>
-    <string name="folder_closed">Folder closed</string>
     <!-- As folder_pane_title, for a folder of more than one page, and again as its page changes. -->
     <string name="folder_pane_title_page">%1$s folder, page %2$d of %3$d</string>
     <!-- As folder_pane_title_page, for a folder with no name. -->

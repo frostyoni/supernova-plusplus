@@ -77,10 +77,6 @@
         <item quantity="other">%1$d öğe geri yüklendi.</item>
     </plurals>
     <!-- In place of backup_imported_count, in the confirm dialog before a restore. -->
-    <plurals name="backup_preview_count">
-        <item quantity="one">%1$d öğe geri yüklenecek.</item>
-        <item quantity="other">%1$d öğe geri yüklenecek.</item>
-    </plurals>
     <plurals name="backup_dropped_apps">
         <item quantity="one">%1$d eksik uygulama atlandı.</item>
         <item quantity="other">%1$d eksik uygulama atlandı.</item>
@@ -154,8 +150,6 @@
     <string name="reset_hidden_labels">Gizli etiketleri sıfırla</string>
     <!-- Under Reset hidden labels: no labels are hidden. -->
     <string name="reset_hidden_labels_none">Gizli etiket yok</string>
-    <string name="reset_hidden_labels_empty">Hiçbir uygulama, klasör veya kısayolun gizli etiketi yok</string>
-    <string name="reset_hidden_labels_confirm">Etiketini gizlediğiniz her uygulama, klasör ve kısayol onu tekrar gösterir. Adlar, simgeler ve kaydırma eylemleri korunur.</string>
     <plurals name="custom_icon_apps">
         <item quantity="one">%d uygulama</item>
         <item quantity="other">%d uygulama</item>
@@ -334,8 +328,6 @@
     <string name="icon_glass_smoked">Füme</string>
     <string name="glass_frost">Buzlanma</string>
     <string name="glass_tint">Renk tonu</string>
-    <string name="folder_glass_blur">Arka plan bulanıklığı</string>
-    <string name="folder_glass_blur_note">Pencerenin arkasındaki duvar kağıdını ve simgeleri bulanıklaştırır</string>
     <string name="icon_swipe_indicator">Kaydırma işlemli simgeleri işaretle</string>
     <string name="badge_style">Rozet stili</string>
     <!-- A badge is the mark on an icon whose app has notifications. Dots has no number,
@@ -912,7 +904,6 @@
     <string name="search_hint">Ara</string>
     <string name="search_web_provider">Web arama motoru</string>
     <!-- A choice of Web search engine: one of the user's own. -->
-    <string name="search_web_custom">Özel</string>
     <string name="search_web_custom_url">Arama URL\'si</string>
     <string name="search_web_custom_title">Özel arama motoru</string>
     <!-- Keep both %s as they are: they are what the user types, not text filled in here. -->
@@ -1154,11 +1145,6 @@
     <string name="card_reorder">Yeniden sıralamak için sürükleyin</string>
     <string name="card_add_action">Eylem ekle</string>
     <string name="card_menu_edit">Düzenle</string>
-    <string name="card_fullscreen_note">Tüm ekranı kaplar. Kartın adı, kısayolları ve arka planı gösterilmez.</string>
-    <string name="card_menu_add">Kart ekle</string>
-    <string name="card_menu_resize">Yeniden boyutlandır</string>
-    <string name="card_menu_fullscreen">Tam ekran</string>
-    <string name="card_menu_fullscreen_off">Tam ekrandan çık</string>
     <string name="card_untitled">Kart</string>
     <string name="card_widget_unavailable">Widget kullanılamıyor</string>
     <string name="search_cards">Kartlarınızda arayın</string>
@@ -1196,7 +1182,6 @@
     <!-- How icons are finished: their own colors, or tinted in one. -->
     <string name="onboarding_finish_original">Orijinal</string>
     <string name="onboarding_finish_tinted">Tonlu</string>
-    <string name="onboarding_finish_glass">Cam</string>
     <string name="onboarding_density_title">Bir sayfaya ne kadar sığsın?</string>
     <string name="onboarding_density_summary">Daha az ve büyük simgeler ya da daha çok ve küçük simgeler.</string>
     <!-- How many icons fit on a page, fewest first. -->

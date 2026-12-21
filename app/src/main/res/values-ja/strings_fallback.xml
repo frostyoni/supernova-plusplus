@@ -53,7 +53,6 @@
 <string name="shadow_light_bottom_right">Bottom right</string>
 <string name="shadow_light_center">Center</string>
 <string name="badge_test_badges_off">Posted. Turn on Notification badges to see the badge.</string>
-<string name="folder_pane_title">%1$s folder</string>
 <string name="folder_pane_title_page">%1$s folder, page %2$d of %3$d</string>
 <string name="folder_pane_title_page_unnamed">Folder, page %1$d of %2$d</string>
 <string name="action_folder_item">Item in folder</string>
@@ -75,8 +74,6 @@
 <string name="folder_subfolder_border_width">Inside: border width</string>
 <string name="folder_subfolder_border_color">Inside: border colour</string>
 <string name="about_license_name">AGPL-3.0</string>
-<string name="about_source_url" translatable="false">https://github.com/frostyoni/supernova-plusplus</string>
-<string name="about_privacy_url" translatable="false">https://github.com/frostyoni/supernova-plusplus/blob/main/PRIVACY.md</string>
 <string name="group_labs_performance">Performance &amp; memory</string>
 <string name="group_labs_vitals">Vitals widget</string>
 <string name="group_labs_tools">Tools &amp; layout</string>

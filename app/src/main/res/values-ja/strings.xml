@@ -75,9 +75,6 @@
         <item quantity="other">%1$d個のアイテムを復元しました。</item>
     </plurals>
     <!-- In place of backup_imported_count, in the confirm dialog before a restore. -->
-    <plurals name="backup_preview_count">
-        <item quantity="other">%1$d個のアイテムを復元します。</item>
-    </plurals>
     <plurals name="backup_dropped_apps">
         <item quantity="other">見つからないアプリ%1$d個をスキップしました。</item>
     </plurals>
@@ -148,8 +145,6 @@
     <string name="reset_hidden_labels">非表示のラベルをリセット</string>
     <!-- Under Reset hidden labels: no labels are hidden. -->
     <string name="reset_hidden_labels_none">非表示のラベルなし</string>
-    <string name="reset_hidden_labels_empty">ラベルを非表示にしたアプリ、フォルダ、ショートカットはありません</string>
-    <string name="reset_hidden_labels_confirm">ラベルを非表示にしたすべてのアプリ、フォルダ、ショートカットで、ラベルが再び表示されます。名前、アイコン、スワイプ操作はそのまま残ります。</string>
     <plurals name="custom_icon_apps">
         <item quantity="other">%d個のアプリ</item>
     </plurals>
@@ -322,8 +317,6 @@
     <string name="icon_glass_smoked">スモーク</string>
     <string name="glass_frost">すりガラスの強さ</string>
     <string name="glass_tint">色合い</string>
-    <string name="folder_glass_blur">背景のぼかし</string>
-    <string name="folder_glass_blur_note">ウィンドウの背後にある壁紙とアイコンをぼかします</string>
     <string name="icon_swipe_indicator">スワイプ操作のあるアイコンに印を付ける</string>
     <string name="badge_style">バッジのスタイル</string>
     <!-- A badge is the mark on an icon whose app has notifications. Dots has no number,
@@ -430,7 +423,6 @@
     <!-- As folder_opened_pane_title_page, for a folder with no name. -->
     <string name="folder_opened_pane_title_page_unnamed">フォルダを開きました、%2$dページ中%1$dページ目</string>
     <!-- Said when the user closes a folder with Back, Home or a tap outside. -->
-    <string name="folder_closed">フォルダを閉じました</string>
     <!-- Said by a screen reader as the app drawer opens in the Horizontal pages style. -->
     <string name="drawer_pane_title_page">アプリドロワー、%2$dページ中%1$dページ目</string>
     <string name="auto_backups">自動バックアップ</string>
@@ -890,7 +882,6 @@
     <string name="search_hint">検索</string>
     <string name="search_web_provider">ウェブ検索エンジン</string>
     <!-- A choice of Web search engine: one of the user's own. -->
-    <string name="search_web_custom">カスタム</string>
     <string name="search_web_custom_url">検索URL</string>
     <string name="search_web_custom_title">カスタム検索エンジン</string>
     <!-- Keep both %s as they are: they are what the user types, not text filled in here. -->
@@ -1131,11 +1122,6 @@
     <string name="card_reorder">ドラッグして並べ替え</string>
     <string name="card_add_action">操作を追加</string>
     <string name="card_menu_edit">編集</string>
-    <string name="card_fullscreen_note">画面全体に表示します。カードの名前、ショートカット、背景は表示されません。</string>
-    <string name="card_menu_add">カードを追加</string>
-    <string name="card_menu_resize">サイズを変更</string>
-    <string name="card_menu_fullscreen">全画面</string>
-    <string name="card_menu_fullscreen_off">全画面を終了</string>
     <string name="card_untitled">カード</string>
     <string name="card_widget_unavailable">ウィジェットを利用できません</string>
     <string name="search_cards">カードを検索</string>
@@ -1173,7 +1159,6 @@
     <!-- How icons are finished: their own colors, or tinted in one. -->
     <string name="onboarding_finish_original">オリジナル</string>
     <string name="onboarding_finish_tinted">色付き</string>
-    <string name="onboarding_finish_glass">ガラス</string>
     <string name="onboarding_density_title">1ページに置くアイコンの数は？</string>
     <string name="onboarding_density_summary">大きめのアイコンを少なく、または小さめのアイコンを多く配置します。</string>
     <!-- How many icons fit on a page, fewest first. -->
