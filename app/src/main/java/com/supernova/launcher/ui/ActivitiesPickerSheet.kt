@@ -60,7 +60,6 @@ class ActivitiesPickerSheet private constructor(
         val window = activity.resources.displayMetrics.heightPixels
         val listHeight = (window - activity.dp(CHROME_DP)).coerceAtLeast(activity.dp(MIN_LIST_DP))
         binding.activitiesFrame.updateLayoutParams { height = listHeight }
-        fitAboveKeyboard(listHeight)
         binding.activitiesSearch.doAfterTextChanged { adapter.filter(it?.toString().orEmpty()) }
         binding.activitiesRecycler.layoutManager = LinearLayoutManager(sheet.context)
         binding.activitiesRecycler.adapter = adapter
@@ -73,6 +72,13 @@ class ActivitiesPickerSheet private constructor(
             bubbleText = sheet.context.getColor(R.color.onAccent)
         )
         sheet.setContentView(binding.root)
+        sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        binding.root.fitListAboveKeyboard(
+            frame = binding.activitiesFrame,
+            maxHeight = listHeight,
+            gap = activity.dp(KEYBOARD_GAP_DP),
+            minHeight = activity.dp(MIN_TYPING_LIST_DP)
+        )
         sheet.show()
 
         activity.lifecycleScope.launch {
@@ -90,21 +96,6 @@ class ActivitiesPickerSheet private constructor(
         val empty = adapter.rows.isEmpty()
         binding.activitiesEmpty.isVisible = empty
         binding.activitiesFastScroller.isVisible = !empty
-    }
-
-    // The window shrinks over the keyboard (the widget sheet's way), and the
-    // list with it, so the search field stays in sight while typing.
-    private fun fitAboveKeyboard(listHeight: Int) {
-        sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val parent = sheet.findViewById<View>(com.google.android.material.R.id.coordinator) ?: return
-        parent.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (bottom - top == oldBottom - oldTop) return@addOnLayoutChangeListener
-            val frame = binding.activitiesFrame
-            val chrome = binding.root.height - frame.height
-            val fits = (bottom - top - chrome - activity.dp(KEYBOARD_GAP_DP))
-                .coerceIn(activity.dp(MIN_TYPING_LIST_DP), listHeight)
-            if (frame.layoutParams.height != fits) frame.post { frame.updateLayoutParams { height = fits } }
-        }
     }
 
     private fun picked(app: ActivityApp, choice: ActivityChoice) {

@@ -85,6 +85,13 @@ object WidgetPickerSheet {
         sayNoMatches(activity, binding, adapter)
         // Searching opens the sheet fully, above the keyboard.
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        val listHeight = binding.widgetPickerRecycler.layoutParams.height
+        binding.root.fitListAboveKeyboard(
+            frame = binding.widgetPickerRecycler,
+            maxHeight = listHeight,
+            gap = activity.dp(KEYBOARD_GAP_DP),
+            minHeight = activity.dp(MIN_TYPING_LIST_DP)
+        )
         binding.widgetSearch.setOnFocusChangeListener { _, focused ->
             if (focused) dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         }
@@ -146,4 +153,6 @@ object WidgetPickerSheet {
     }
 
     private const val OPAQUE = 0xFF
+    private const val KEYBOARD_GAP_DP = 24
+    private const val MIN_TYPING_LIST_DP = 120
 }

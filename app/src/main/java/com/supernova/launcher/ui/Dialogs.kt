@@ -9,9 +9,12 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import androidx.appcompat.app.AlertDialog
@@ -46,10 +49,33 @@ internal class PredictiveSheetDialog(context: Context) : BottomSheetDialog(conte
     private var backHandle: PredictiveBack.Handle? = null
     private var activeSheet: View? = null
     private var baseDim = 0f
+    private var gestureDismissingKeyboard = false
 
     override fun show() {
         super.show()
         installPredictiveBack()
+    }
+
+    private fun keyboardShown(): Boolean {
+        val root = window?.decorView ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        }
+        return context.getSystemService(InputMethodManager::class.java)?.isAcceptingText == true
+    }
+
+    private fun hideKeyboardIfShown(): Boolean {
+        if (!keyboardShown()) return false
+        val root = window?.decorView ?: return false
+        context.getSystemService(InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(root.windowToken, 0)
+        return true
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (hideKeyboardIfShown()) return
+        super.onBackPressed()
     }
 
     @Suppress("CyclomaticComplexMethod", "MagicNumber")
@@ -78,6 +104,11 @@ internal class PredictiveSheetDialog(context: Context) : BottomSheetDialog(conte
             onBackInvokedDispatcher,
             onStart = {
                 if (finishing || !isShowing) return@register
+                gestureDismissingKeyboard = false
+                if (keyboardShown()) {
+                    gestureDismissingKeyboard = true
+                    return@register
+                }
                 active = true
                 progress = 0f
                 sheet.animate().cancel()
@@ -89,6 +120,10 @@ internal class PredictiveSheetDialog(context: Context) : BottomSheetDialog(conte
                 applyDim(1f - fraction)
             },
             onCancel = {
+                if (gestureDismissingKeyboard) {
+                    gestureDismissingKeyboard = false
+                    return@register
+                }
                 if (!active) return@register
                 active = false
                 progress = 0f
@@ -100,7 +135,13 @@ internal class PredictiveSheetDialog(context: Context) : BottomSheetDialog(conte
             },
             onInvoke = {
                 if (finishing) return@register
+                if (gestureDismissingKeyboard) {
+                    gestureDismissingKeyboard = false
+                    hideKeyboardIfShown()
+                    return@register
+                }
                 if (!active) {
+                    if (hideKeyboardIfShown()) return@register
                     dismiss()
                     return@register
                 }
@@ -121,6 +162,7 @@ internal class PredictiveSheetDialog(context: Context) : BottomSheetDialog(conte
     }
 
     override fun dismiss() {
+        gestureDismissingKeyboard = false
         backHandle?.unregister()
         backHandle = null
         activeSheet?.animate()?.cancel()

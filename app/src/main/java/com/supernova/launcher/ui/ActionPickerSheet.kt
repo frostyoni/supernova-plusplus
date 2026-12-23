@@ -172,21 +172,15 @@ class ActionPickerSheet private constructor(
         }
         refilter()
         sheet.setContentView(root)
-        fitAboveKeyboard(root, frame, listHeight)
+        sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        root.fitListAboveKeyboard(
+            frame = frame,
+            maxHeight = listHeight,
+            gap = context.dp(KEYBOARD_GAP_DP),
+            minHeight = context.dp(MIN_TYPING_LIST_DP)
+        )
         sheet.show()
         return refilter
-    }
-
-    private fun fitAboveKeyboard(root: View, frame: View, listHeight: Int) {
-        sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val parent = sheet.findViewById<View>(com.google.android.material.R.id.coordinator) ?: return
-        parent.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (bottom - top == oldBottom - oldTop) return@addOnLayoutChangeListener
-            val chrome = root.height - frame.height
-            val fits = (bottom - top - chrome - context.dp(KEYBOARD_GAP_DP))
-                .coerceIn(context.dp(MIN_TYPING_LIST_DP), listHeight)
-            if (frame.layoutParams.height != fits) frame.post { frame.updateLayoutParams { height = fits } }
-        }
     }
 
     private fun rowsFor(tab: Int): List<Row> = when (tab) {
