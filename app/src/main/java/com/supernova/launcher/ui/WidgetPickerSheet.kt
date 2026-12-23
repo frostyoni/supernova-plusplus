@@ -83,15 +83,8 @@ object WidgetPickerSheet {
         binding.widgetSearch.visibility = if (singleApp) View.GONE else View.VISIBLE
         binding.widgetSearch.doAfterTextChanged { adapter.filter(it?.toString().orEmpty()) }
         sayNoMatches(activity, binding, adapter)
-        // Searching opens the sheet fully, above the keyboard.
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val listHeight = binding.widgetPickerRecycler.layoutParams.height
-        binding.root.fitListAboveKeyboard(
-            frame = binding.widgetPickerRecycler,
-            maxHeight = listHeight,
-            gap = activity.dp(KEYBOARD_GAP_DP),
-            minHeight = activity.dp(MIN_TYPING_LIST_DP)
-        )
+        fitListAboveKeyboard(activity, dialog, binding)
+        // Searching opens the sheet fully.
         binding.widgetSearch.setOnFocusChangeListener { _, focused ->
             if (focused) dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         }
@@ -115,6 +108,20 @@ object WidgetPickerSheet {
         }
 
         dialog.show()
+    }
+
+    private fun fitListAboveKeyboard(
+        activity: AppCompatActivity,
+        dialog: PredictiveSheetDialog,
+        binding: SheetWidgetPickerBinding
+    ) {
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        binding.root.fitListAboveKeyboard(
+            frame = binding.widgetPickerRecycler,
+            maxHeight = binding.widgetPickerRecycler.layoutParams.height,
+            gap = activity.dp(KEYBOARD_GAP_DP),
+            minHeight = activity.dp(MIN_TYPING_LIST_DP)
+        )
     }
 
     // A search that found nothing says so, in the line an empty picker uses.

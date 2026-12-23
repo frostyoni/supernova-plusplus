@@ -17,6 +17,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.content.res.AppCompatResources
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -51,6 +52,12 @@ internal class PredictiveSheetDialog(context: Context) : BottomSheetDialog(conte
     private var baseDim = 0f
     private var gestureDismissingKeyboard = false
 
+    init {
+        onBackPressedDispatcher.addCallback(this) {
+            if (!hideKeyboardIfShown()) dismiss()
+        }
+    }
+
     override fun show() {
         super.show()
         installPredictiveBack()
@@ -58,27 +65,22 @@ internal class PredictiveSheetDialog(context: Context) : BottomSheetDialog(conte
 
     private fun keyboardShown(): Boolean {
         val root = window?.decorView ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        } else {
+            context.getSystemService(InputMethodManager::class.java)?.isAcceptingText == true
         }
-        return context.getSystemService(InputMethodManager::class.java)?.isAcceptingText == true
     }
 
     private fun hideKeyboardIfShown(): Boolean {
-        if (!keyboardShown()) return false
-        val root = window?.decorView ?: return false
+        val root = window?.decorView
+        if (root == null || !keyboardShown()) return false
         context.getSystemService(InputMethodManager::class.java)
             ?.hideSoftInputFromWindow(root.windowToken, 0)
         return true
     }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if (hideKeyboardIfShown()) return
-        super.onBackPressed()
-    }
-
-    @Suppress("CyclomaticComplexMethod", "MagicNumber")
+    @Suppress("CyclomaticComplexMethod", "MagicNumber", "LongMethod")
     private fun installPredictiveBack() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backHandle != null) return
         val sheet = findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)

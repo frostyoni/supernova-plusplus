@@ -7,54 +7,59 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:theme="@style/ThemeOverlay.Supernova.SettingsPage"
     android:background="@color/background"
     android:defaultFocusHighlightEnabled="false"
     android:focusable="true"
     android:focusableInTouchMode="true"
     android:orientation="vertical">
 
-    <!-- The id is what saves the app bar's collapse across a recreate: the
-         layout keeps its children's behavior state only when it has one. -->
     <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:id="@+id/settingsCoordinator"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="match_parent">
 
-        <!-- The app bar. On the root and Style lists a large title scrolls
-             away with the list and the search pill stays pinned at the top;
-             section screens pin their toolbar and preview instead. A child
-             only scrolls if every visible child above it does, so the title
-             comes first. -->
+        <!-- Only the tabs scroll away. The search field and section headers
+             stay pinned below the status bar. -->
         <com.google.android.material.appbar.AppBarLayout
             android:id="@+id/settingsAppBar"
-            android:theme="@style/ThemeOverlay.Supernova.SettingsPage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@android:color/transparent"
             app:elevation="0dp">
 
-            <!-- Padding, not margins: a hidden child's margins still count
-                 toward the bar's scroll range. The root list and the Style
-                 tab share one grid (item_setting_section): a 16dp gutter
-                 holds the title, the search bar and the cards; the title
-                 sits 32dp under the status bar and 16dp over the bar (8dp here,
-                 8dp in the bar's own padding, which it keeps once pinned). Its
-                 text is the tab's name (applyHeader). -->
-            <TextView
-                android:id="@+id/rootTitle"
+            <!-- The tabs double as the title. Long translations and large fonts
+                 can scroll horizontally without pushing the search field down. -->
+            <com.supernova.launcher.ui.settings.SettingsTabLayout
+                android:id="@+id/settingsTabs"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:lineHeight="38sp"
-                android:paddingHorizontal="@dimen/space_md"
-                android:paddingTop="@dimen/space_xl"
-                android:paddingBottom="@dimen/space_sm"
-                android:text="@string/settings"
-                android:textColor="@color/settingsText"
-                android:textSize="@dimen/text_display"
-                android:textStyle="bold"
-                android:visibility="gone"
-                app:layout_scrollFlags="scroll" />
+                android:layout_marginTop="@dimen/space_lg"
+                android:layout_marginBottom="@dimen/space_sm"
+                android:background="@android:color/transparent"
+                app:layout_scrollFlags="scroll|enterAlways|snap|snapMargins"
+                app:tabGravity="start"
+                app:tabIndicator="@drawable/tab_indicator_drawer"
+                app:tabIndicatorColor="?attr/colorAccent"
+                app:tabIndicatorFullWidth="false"
+                app:tabMinWidth="@dimen/touch_min"
+                app:tabMode="scrollable"
+                app:tabPaddingBottom="@dimen/space_ms"
+                app:tabPaddingEnd="@dimen/space_ms"
+                app:tabPaddingStart="@dimen/space_md"
+                app:tabTextAppearance="@style/TextAppearance.Supernova.SettingsTab"
+                app:tabTextColor="@color/settings_tab_text">
+
+                <com.google.android.material.tabs.TabItem
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings" />
+
+                <com.google.android.material.tabs.TabItem
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/style_tab" />
+            </com.supernova.launcher.ui.settings.SettingsTabLayout>
 
             <!-- A section's toolbar: a 56dp row right under the status bar,
                  with its buttons 4dp in from the sides. -->
@@ -122,9 +127,7 @@
             <!-- Pinned preview: section screens park their live
                  preview here so it stays put while the list scrolls, on a
                  card of its own 8dp under the toolbar, in the cards'
-                 gutter. The frame's padding, not margins, holds it there
-                 (margins of a hidden child count toward the bar's scroll
-                 range). -->
+                 gutter. -->
             <FrameLayout
                 android:id="@+id/previewFrame"
                 android:layout_width="match_parent"
@@ -192,66 +195,36 @@
         </com.google.android.material.appbar.AppBarLayout>
 
         <FrameLayout
+            android:id="@+id/settingsPages"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            app:layout_behavior="@string/appbar_scrolling_view_behavior">
+            android:layout_height="match_parent">
+
+            <!-- The incoming list is only a preview during a horizontal drag. -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/tabPreview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:descendantFocusability="blocksDescendants"
+                android:focusable="false"
+                android:importantForAccessibility="noHideDescendants"
+                android:visibility="gone" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/settingsRecycler"
-                android:theme="@style/ThemeOverlay.Supernova.SettingsPage"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
                 android:paddingBottom="@dimen/space_lg" />
-
-            <!-- The Drawer groups page (DrawerGroupsPane), in the list's place
-                 while it is open. -->
-            <FrameLayout
-                android:id="@+id/groupsPane"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
         </FrameLayout>
+
+        <!-- The Drawer groups page (DrawerGroupsPane), in the list's place
+             while it is open. -->
+        <FrameLayout
+            android:id="@+id/groupsPane"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
-
-    <!-- The tab bar: the two tabs with equal space before, between and
-         after them, each with its icon and label side by side, the current
-         tab on an accent pill. -->
-    <LinearLayout
-        android:id="@+id/settingsTabs"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_settings_nav"
-        android:baselineAligned="false"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingVertical="@dimen/space_ms">
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <TextView
-            android:id="@+id/tabSettings"
-            style="@style/Widget.Supernova.SettingsTab"
-            android:text="@string/settings"
-            app:drawableStartCompat="@drawable/ic_tab_settings" />
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <TextView
-            android:id="@+id/tabStyle"
-            style="@style/Widget.Supernova.SettingsTab"
-            android:text="@string/style_tab"
-            app:drawableStartCompat="@drawable/ic_tab_style" />
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-    </LinearLayout>
 </LinearLayout>

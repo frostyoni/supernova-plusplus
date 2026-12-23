@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.ViewCompat
+import androidx.core.view.isGone
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 
@@ -17,6 +18,35 @@ object SheetFit {
         (available - chrome - gap).coerceIn(minHeight, maxHeight)
 }
 
+@Suppress("DEPRECATION")
+private fun imeBottom(insets: WindowInsetsCompat): Int =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+    } else {
+        insets.systemWindowInsetBottom
+    }
+
+private fun View.availableHeight(insets: WindowInsetsCompat): Int {
+    val bars = insets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+    )
+    val screen = resources.displayMetrics.heightPixels
+    return (screen - bars.top - maxOf(bars.bottom, imeBottom(insets))).coerceAtLeast(0)
+}
+
+private fun chromeHeight(root: View, frame: View): Int {
+    var total = root.paddingTop + root.paddingBottom
+    val group = root as? ViewGroup ?: return total
+    for (index in 0 until group.childCount) {
+        val child = group.getChildAt(index)
+        if (child === frame || child.isGone) continue
+        total += child.height
+        val params = child.layoutParams as? ViewGroup.MarginLayoutParams
+        if (params != null) total += params.topMargin + params.bottomMargin
+    }
+    return total
+}
+
 internal fun View.fitListAboveKeyboard(
     frame: View,
     maxHeight: Int,
@@ -26,34 +56,13 @@ internal fun View.fitListAboveKeyboard(
     val root = this
     var scheduled = false
 
-    fun chromeHeight(): Int {
-        var total = root.paddingTop + root.paddingBottom
-        val group = root as? ViewGroup ?: return total
-        for (index in 0 until group.childCount) {
-            val child = group.getChildAt(index)
-            if (child === frame || child.visibility == View.GONE) continue
-            total += child.height
-            val params = child.layoutParams as? ViewGroup.MarginLayoutParams
-            if (params != null) total += params.topMargin + params.bottomMargin
-        }
-        return total
-    }
-
     fun applyFit() {
         val insets = ViewCompat.getRootWindowInsets(root) ?: return
-        val bars = insets.getInsets(
-            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-        )
-        val ime = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-        } else {
-            insets.systemWindowInsetBottom
-        }
-        val screen = root.resources.displayMetrics.heightPixels
-        val available = (screen - bars.top - maxOf(bars.bottom, ime)).coerceAtLeast(0)
-        val chrome = chromeHeight()
+        val chrome = chromeHeight(root, frame)
         if (chrome <= 0) return
-        val fits = SheetFit.listHeight(available, chrome, gap, minHeight, maxHeight)
+        val fits = SheetFit.listHeight(
+            root.availableHeight(insets), chrome, gap, minHeight, maxHeight
+        )
         if (frame.layoutParams?.height != fits) {
             frame.updateLayoutParams { height = fits }
         }

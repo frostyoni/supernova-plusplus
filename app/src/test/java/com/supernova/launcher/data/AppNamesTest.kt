@@ -18,6 +18,34 @@ class AppNamesTest {
     private fun labels(model: LauncherModel) = model.items.associate { it.id to it.label }
 
     @Test
+    fun restoresFormerLauncherLabelsInTheCurrentLanguage() {
+        val pkg = "com.frostyoni.supernovaplusplus"
+        val settings = icon("settings", "Supernova Settings").copy(
+            packageName = pkg, className = OwnSettings.CLASS_NAME
+        )
+        val launcher = settings.copy(
+            id = "app", label = "Supernova", className = com.supernova.launcher.LauncherActivity::class.java.name
+        )
+        val unchanged = listOf(
+            settings.copy(id = "renamed", label = "My settings"),
+            settings.copy(id = "custom", appEdit = AppOverride(customLabel = "My preferences")),
+            settings.copy(id = "other", packageName = "another.app"),
+            settings.copy(id = "shortcut", itemType = ItemType.SHORTCUT),
+            launcher.copy(id = "customApp", label = "Home")
+        )
+        val model = LauncherModel(
+            items = listOf(launcher, settings, settings.copy(id = "es", label = "Ajustes de Supernova")) + unchanged,
+            pageCount = 1
+        )
+        val restored = AppNames.restored(model, pkg, "Supernova++", "Supernova++ Settings")
+        assertEquals("Supernova++", labels(restored)["app"])
+        assertEquals("Supernova++ Settings", labels(restored)["settings"])
+        assertEquals("Supernova++ Settings", labels(restored)["es"])
+        assertEquals(unchanged, restored.items.drop(3))
+        assertEquals(restored, AppNames.restored(restored, pkg, "Supernova++", "Supernova++ Settings"))
+    }
+
+    @Test
     fun iconsFollowTheAppsName() {
         val model = LauncherModel(
             items = listOf(
