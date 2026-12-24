@@ -272,7 +272,7 @@ mode.
 
 ## Daily use
 
-- **Feed and shortcut panel** — *stable*. The feed parks on either edge, swipes back to dismiss, and can carry a scrollable shortcut panel with apps and app widgets. Panel widgets are stored as widget cards flagged for the panel, so backup/restore, Android widget remap, the orphan sweep and the widget lifecycle monitor treat them like other widgets; the rail widens when it holds widgets and the app icons flow into a grid. System-bar insets keep icons and widgets clear of the status/navigation bars. Panel background can be a gallery image (compressed base64 JPEG), a tint colour with opacity, or blurred where RenderEffect is supported, configured together under Feed settings only while the panel is on.
+- **Feed and shortcut panel** — *stable*. The feed parks on either edge and swipes back toward its edge to dismiss. With the panel on, an edge swipe inward while the feed is open collapses back to the shortcut panel; with the panel off it is ignored. The panel scrolls apps and holds app widgets: they are stored as widget cards flagged for the panel, so backup/restore, Android widget remap, the orphan sweep and the widget lifecycle monitor treat them like other widgets; the rail widens when it holds widgets and the app icons flow into a grid. System-bar insets keep icons and widgets clear of the status/navigation bars. Panel background can be a gallery image (compressed base64 JPEG), a tint colour with opacity, or blurred where RenderEffect is supported, configured together under Feed settings only while the panel is on.
 - **Usage feed card** — *stable*. Top apps by launch counts the launcher already
   keeps locally, with proportional bars; tap to launch. No permission, no polling,
   nothing running while the feed is hidden.

@@ -4,3 +4,4 @@ Shortcut panel fixes and upgrades:
 - Swipe the feed back toward its edge to dismiss it
 - Add app widgets to the shortcut panel; the rail widens and apps flow into a grid
 - Shortcut panel background image, colour/opacity and blur in Feed settings
+- Edge swipe inward returns from the feed to the shortcut panel when panel shortcuts are on

@@ -121,7 +121,7 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 ### Feed
 
 - Optional swipe-left feed with edge swipe; swipe it back to dismiss
-- Optional shortcut panel: scrollable app rail with an add-app/widget button; grows into a grid when it holds widgets
+- Optional shortcut panel: scrollable app rail with an add-app/widget button; grows into a grid when it holds widgets; with the panel on, an edge swipe inward while the feed is open collapses back to the panel
 - Shortcut panel widgets share the feed's widget-card model (restore, backup and lifecycle included)
 - Panel background image, colour/opacity and blur (Feed settings, shown when the panel is on)
 - Cards: media, calendar, contacts, usage (local launch counts), notification glance (off by default)

@@ -192,6 +192,10 @@ class FeedController(
     private var pullTracking = false
     // Armed while open: a swipe back toward the edge closes.
     private var closeTracking = false
+    // With the shortcut panel on, an edge swipe inward while the feed is
+    // open collapses back to the panel; without it this stays false.
+    private var feedToPanelTracking = false
+    private var feedToPanelActive = false
     private var dragging = false
     // Opening feed from the open shortcut panel: the panel fades with it.
     private var fromPanel = false
@@ -374,6 +378,8 @@ class FeedController(
                 closeTracking = false
                 panelEdgeTracking = false
                 panelFeedTracking = false
+                feedToPanelTracking = false
+                feedToPanelActive = false
                 actionEdgeTracking = false
                 actionEdgeActive = false
                 actionEdgeBinding = null
@@ -390,6 +396,7 @@ class FeedController(
                     // Swipe back toward the edge closes, whatever opened the
                     // feed and even when edge swipes themselves are off.
                     closeTracking = true
+                    feedToPanelTracking = prefs.feedShortcutPanel && prefs.feedEdgeSwipe && edge
                 } else if (panelOpen) {
                     panelFeedTracking = prefs.feedShortcutPanel && prefs.feedEdgeSwipe
                 } else if (!edgeOwned) {
@@ -424,6 +431,10 @@ class FeedController(
                 return if (dragging || panelDragging) TouchResult.CONSUMED else TouchResult.PASS
             }
             MotionEvent.ACTION_MOVE -> {
+                if (feedToPanelActive) {
+                    velocityTracker?.addMovement(ev)
+                    return TouchResult.CONSUMED
+                }
                 if (panelDragging) {
                     velocityTracker?.addMovement(ev)
                     dragPanelTo(ev.x)
@@ -443,6 +454,18 @@ class FeedController(
                 if (cardDrag.holding) {
                     stopTracking()
                     return TouchResult.PASS
+                }
+                if (feedToPanelTracking && isOpen) {
+                    velocityTracker?.addMovement(ev)
+                    val dx = ev.x - downX
+                    val dy = ev.y - downY
+                    val inward = dx * trackInward
+                    if (inward > touchSlop && inward > abs(dy) * DIRECTION_BIAS) {
+                        feedToPanelTracking = false
+                        feedToPanelActive = true
+                        collapseFeedToPanel()
+                        return TouchResult.CONSUMED
+                    }
                 }
                 if (panelFeedTracking && panelOpen) {
                     velocityTracker?.addMovement(ev)
@@ -513,6 +536,11 @@ class FeedController(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val cancelled = ev.actionMasked == MotionEvent.ACTION_CANCEL
+                if (feedToPanelActive) {
+                    feedToPanelActive = false
+                    stopTracking()
+                    return TouchResult.CONSUMED
+                }
                 if (panelDragging) {
                     settlePanel(cancelled)
                     return TouchResult.CONSUMED
@@ -543,6 +571,7 @@ class FeedController(
         closeTracking = false
         panelEdgeTracking = false
         panelFeedTracking = false
+        feedToPanelTracking = false
         actionEdgeTracking = false
         actionEdgeActive = false
         actionEdgeBinding = null
@@ -635,6 +664,48 @@ class FeedController(
             panel.shortcutPanelRail.translationX = target
             finish()
         }
+    }
+
+    // Edge swipe inward with the feed open and the shortcut panel enabled:
+    // slide the feed back out and bring the panel back at the same edge.
+    private fun collapseFeedToPanel() {
+        stopTracking()
+        val pane = ui?.root ?: return
+        val side = edgeSide()
+        val closed = closedX(paneWidth(), side)
+        dragging = false
+        isOpen = false
+        fromPanel = false
+        pausedWhileHidden = false
+        endShown()
+        pane.animate().cancel()
+        val duration = if (Animations.enabled(viewModel.state.value.prefs)) {
+            Animations.duration(viewModel.state.value.prefs, CLOSE_MS)
+        } else {
+            0L
+        }
+        if (duration > 0L) {
+            pane.animate()
+                .translationX(closed)
+                .setDuration(duration)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction { if (!isOpen && !dragging) pane.visibility = View.GONE }
+                .start()
+            animateHomeFade(0f, duration, null)
+        } else {
+            pane.translationX = closed
+            pane.visibility = View.GONE
+            applyHomeFade(0f)
+        }
+        panelOpen = true
+        isPanelOpen = true
+        panelProgress = 1f
+        val panel = ensurePanelInflated()
+        panel.root.animate().cancel()
+        panel.root.visibility = View.VISIBLE
+        panel.root.alpha = 1f
+        layoutPanel(side)
+        panel.shortcutPanelRail.translationX = 0f
     }
 
     fun closePanel() {
