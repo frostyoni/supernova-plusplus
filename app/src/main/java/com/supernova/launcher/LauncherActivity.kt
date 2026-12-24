@@ -2947,6 +2947,20 @@ class LauncherActivity :
 
                 override fun addShortcutsCard() = cards.edit(null)
 
+                override fun addPanelWidget() {
+                    widgets.showPickerForCard { info ->
+                        widgets.bindToPanel(info, java.util.UUID.randomUUID().toString())
+                    }
+                }
+
+                override fun panelWidgetView(card: com.supernova.launcher.feed.FeedCard): View? =
+                    card.appWidgetId?.let { widgets.cardWidgetView(it) }
+
+                override fun removePanelWidget(card: com.supernova.launcher.feed.FeedCard) {
+                    card.appWidgetId?.let { widgets.releaseWidgetId(it) }
+                    viewModel.removeFeedCard(card.id)
+                }
+
                 override fun runEdgeAction(binding: GestureBinding) {
                     actions.run(binding)
                 }

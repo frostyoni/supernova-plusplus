@@ -152,6 +152,7 @@ class WidgetController(
         lastReportedSizes.remove(widgetId)
         widgetHostViews.remove(widgetId)
         popupHostViews.remove(widgetId)
+        cardWidgetViews.remove(widgetId)
     }
 
     // One host view per card widget, reused on every bind. The feed rebinds
@@ -197,6 +198,9 @@ class WidgetController(
             val displace: List<WorkspaceGeometry.ReorderMove> = emptyList()
         ) : Target
         data class Card(val cardId: String) : Target
+        // A widget hosted in the shortcut panel, stored as a widget card
+        // flagged shortcutPanel so backups, restore and the sweep include it.
+        data class Panel(val cardId: String) : Target
         // A widget restored without a live id, on its placeholder's tap.
         data class Restored(val itemId: String) : Target
         // Replace: the widget stands in for the desktop search bar.
@@ -1417,6 +1421,10 @@ class WidgetController(
         bind(info, Target.Card(cardId))
     }
 
+    fun bindToPanel(info: AppWidgetProviderInfo, cardId: String) {
+        bind(info, Target.Panel(cardId))
+    }
+
     fun bind(info: AppWidgetProviderInfo, target: Target) {
         val prefs = viewModel.state.value.prefs
         val (cellWidth, cellHeight) = host.currentCellSizePx()
@@ -1645,6 +1653,13 @@ class WidgetController(
                 addedDetail = "Feed card"
                 viewModel.setCardWidget(
                     target.cardId, pending.widgetId, info.provider?.flattenToString().orEmpty()
+                )
+            }
+            is Target.Panel -> {
+                addedDetail = "Shortcut panel"
+                viewModel.setCardWidget(
+                    target.cardId, pending.widgetId, info.provider?.flattenToString().orEmpty(),
+                    shortcutPanel = true
                 )
             }
             Target.SearchBar -> {

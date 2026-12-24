@@ -131,8 +131,9 @@ class SettingsActivity : AppCompatActivity() {
             if (uri != null) useCustomFont(uri)
         }
 
-    // The feed's background picture from the gallery, kept as a compressed
-    // base64 JPEG in prefs so backups and scenes carry it.
+    // The feed's or shortcut panel's background picture from the gallery,
+    // kept as a compressed base64 JPEG in prefs so backups and scenes carry it.
+    private var feedBackgroundForPanel = false
     private val feedBackgroundLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri == null) return@registerForActivityResult
@@ -145,7 +146,10 @@ class SettingsActivity : AppCompatActivity() {
                         this@SettingsActivity, R.string.feed_bg_image_pick_failed, Toast.LENGTH_SHORT
                     ).show()
                 } else {
-                    viewModel.set(Pref.feedBgImage, encoded)
+                    viewModel.set(
+                        if (feedBackgroundForPanel) Pref.feedPanelBgImage else Pref.feedBgImage,
+                        encoded
+                    )
                 }
             }
         }
@@ -677,11 +681,19 @@ class SettingsActivity : AppCompatActivity() {
                 }
             },
             pickFeedBackground = {
+                feedBackgroundForPanel = false
                 feedBackgroundLauncher.launch(
                     androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             },
             clearFeedBackground = { viewModel.set(Pref.feedBgImage, "") },
+            pickShortcutPanelBackground = {
+                feedBackgroundForPanel = true
+                feedBackgroundLauncher.launch(
+                    androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            clearShortcutPanelBackground = { viewModel.set(Pref.feedPanelBgImage, "") },
             editHomeButton = {
                 showActionPicker(getString(R.string.home_button_action), HomeButtonAction.choices, ::saveHomeButton)
             },

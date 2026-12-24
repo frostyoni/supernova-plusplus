@@ -39,6 +39,7 @@ object WidgetLifecyclePanel {
         PLACEHOLDER,
         POPUP,
         FEED,
+        PANEL,
         SEARCH_BAR
     }
 
@@ -239,6 +240,21 @@ object WidgetLifecyclePanel {
                     ) { viewModel.removeFeedCard(cardId) }
                 }
             }
+            EntryKind.PANEL -> entry.cardId?.let { cardId ->
+                actionRow(
+                    R.string.widget_lifecycle_fix_remove_panel,
+                    R.string.widget_lifecycle_fix_remove_panel_subtitle,
+                    R.drawable.ic_menu_remove,
+                    warn = true
+                ) {
+                    confirmAction(
+                        context = context,
+                        title = context.getString(R.string.widget_lifecycle_fix_remove_panel),
+                        message = context.getString(R.string.widget_lifecycle_fix_remove_panel_confirm),
+                        toast = R.string.widget_lifecycle_panel_removed
+                    ) { viewModel.removeFeedCard(cardId) }
+                }
+            }
             EntryKind.SEARCH_BAR -> actionRow(
                 R.string.widget_lifecycle_fix_open_search,
                 R.string.widget_lifecycle_fix_open_search_subtitle,
@@ -398,14 +414,22 @@ object WidgetLifecyclePanel {
             if (!isWidget) return@forEach
             val id = card.appWidgetId
             val ok = id != null && info(id) != null
+            val panel = card.shortcutPanel
             entries += Entry(
                 title = card.name.ifBlank { context.getString(R.string.widget) },
-                detail = if (ok) context.getString(
-                    R.string.widget_lifecycle_feed_detail, providerLabel(card.widgetProvider, id)
-                ) else context.getString(R.string.widget_lifecycle_unbound_feed_detail),
-                value = context.getString(R.string.widget_kind_feed),
+                detail = when {
+                    panel && ok -> context.getString(
+                        R.string.widget_lifecycle_panel_detail, providerLabel(card.widgetProvider, id)
+                    )
+                    panel -> context.getString(R.string.widget_lifecycle_unbound_panel_detail)
+                    ok -> context.getString(
+                        R.string.widget_lifecycle_feed_detail, providerLabel(card.widgetProvider, id)
+                    )
+                    else -> context.getString(R.string.widget_lifecycle_unbound_feed_detail)
+                },
+                value = context.getString(if (panel) R.string.widget_kind_panel else R.string.widget_kind_feed),
                 ok = ok,
-                kind = EntryKind.FEED,
+                kind = if (panel) EntryKind.PANEL else EntryKind.FEED,
                 cardId = card.id,
                 providerPackage = providerPackage(card.widgetProvider).takeIf { !ok }
             )

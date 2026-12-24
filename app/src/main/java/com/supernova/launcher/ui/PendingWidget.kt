@@ -29,6 +29,10 @@ internal data class PendingWidget(
                 putString(KIND, KIND_CARD)
                 putString(REF, target.cardId)
             }
+            is WidgetController.Target.Panel -> {
+                putString(KIND, KIND_PANEL)
+                putString(REF, target.cardId)
+            }
             is WidgetController.Target.Restored -> {
                 putString(KIND, KIND_RESTORED)
                 putString(REF, target.itemId)
@@ -61,6 +65,7 @@ internal data class PendingWidget(
         private const val DOWN = "down"
         private const val KIND_WORKSPACE = "workspace"
         private const val KIND_CARD = "card"
+        private const val KIND_PANEL = "panel"
         private const val KIND_RESTORED = "restored"
         private const val KIND_SEARCH_BAR = "search_bar"
         private const val KIND_STACK = "stack"
@@ -81,6 +86,7 @@ internal data class PendingWidget(
         private fun targetFrom(state: Bundle): WidgetController.Target? = when (state.getString(KIND)) {
             KIND_WORKSPACE -> workspaceFrom(state)
             KIND_CARD -> state.getString(REF)?.let(WidgetController.Target::Card)
+            KIND_PANEL -> state.getString(REF)?.let(WidgetController.Target::Panel)
             KIND_RESTORED -> state.getString(REF)?.let(WidgetController.Target::Restored)
             KIND_SEARCH_BAR -> WidgetController.Target.SearchBar
             KIND_STACK -> state.getString(REF)?.let(WidgetController.Target::Stack)

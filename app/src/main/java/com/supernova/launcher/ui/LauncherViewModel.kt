@@ -1793,7 +1793,11 @@ class LauncherViewModel(
     // (ShortcutPlacer).
     var pendingShortcutCell: ShortcutPlacer.DropCell? = null
 
-    fun feedCards(): List<com.supernova.launcher.feed.FeedCard> = state.value.model.feedCards
+    fun feedCards(): List<com.supernova.launcher.feed.FeedCard> =
+        state.value.model.feedCards.filterNot { it.shortcutPanel }
+
+    fun shortcutPanelWidgets(): List<com.supernova.launcher.feed.FeedCard> =
+        state.value.model.feedCards.filter { it.shortcutPanel }
 
     fun upsertFeedCard(card: com.supernova.launcher.feed.FeedCard) = persist { repository.upsertFeedCard(card) }
 
@@ -1813,7 +1817,12 @@ class LauncherViewModel(
         viewModelScope.launch { repository.upsertFeedCard(card.copy(pinned = pinned)) }
     }
 
-    fun setCardWidget(cardId: String, appWidgetId: Int, provider: String) = persist { repository.setCardWidget(cardId, appWidgetId, provider) }
+    fun setCardWidget(
+        cardId: String,
+        appWidgetId: Int,
+        provider: String,
+        shortcutPanel: Boolean = false
+    ) = persist { repository.setCardWidget(cardId, appWidgetId, provider, shortcutPanel) }
 
     // Undo-remove: puts the captured item (plus folder members) back.
     fun restoreItems(items: List<LauncherItem>) {

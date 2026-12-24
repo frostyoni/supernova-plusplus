@@ -37,7 +37,8 @@ class FeedCardsTest {
         pinned = true,
         widgetHeightDp = 720,
         showFrame = false,
-        fillPage = true
+        fillPage = true,
+        shortcutPanel = true
     )
 
     @Test
@@ -94,6 +95,17 @@ class FeedCardsTest {
         val card = json.decodeFromString<com.supernova.launcher.data.BackupPayload>(raw).model.feedCards.single()
         assertTrue(card.fillPage)
         assertEquals(720, card.widgetHeight)
+    }
+
+    // Stores and backups from before the shortcut panel existed: off; a
+    // panel widget keeps its flag through a round trip.
+    @Test
+    fun shortcutPanelWidgetFlagDefaultsOffAndRoundTrips() {
+        assertFalse(FeedCard(id = "x").shortcutPanel)
+        val panelCard = FeedCard(id = "p", shortcutPanel = true)
+        val decoded = json.decodeFromString<FeedCard>(json.encodeToString(panelCard))
+        assertTrue(decoded.shortcutPanel)
+        assertEquals(panelCard, decoded)
     }
 
     // Stores and backups from before the switch existed: off.

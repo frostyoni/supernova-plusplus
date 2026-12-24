@@ -10,14 +10,17 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.R
 import com.supernova.launcher.data.FeedBackgroundCodec
 import com.supernova.launcher.data.FeedEdgeSide
@@ -32,6 +35,7 @@ import com.supernova.launcher.gesture.GestureBinding
 import com.supernova.launcher.gesture.GestureDefaults
 import com.supernova.launcher.feed.CalendarCardSource
 import com.supernova.launcher.feed.ContactsCardSource
+import com.supernova.launcher.feed.FeedCard
 import com.supernova.launcher.feed.FeedOrder
 import com.supernova.launcher.feed.MediaCardSource
 import com.supernova.launcher.feed.NotificationsCardSource
@@ -115,6 +119,11 @@ class FeedController(
 
         // The edge swipe action when the feed and shortcut panel are off.
         fun runEdgeAction(binding: GestureBinding)
+
+        // Shortcut panel widgets: pick and bind one, host its view, remove it.
+        fun addPanelWidget()
+        fun panelWidgetView(card: FeedCard): View?
+        fun removePanelWidget(card: FeedCard)
     }
 
     enum class TouchResult { PASS, TAKE_OVER, CONSUMED }
@@ -214,9 +223,13 @@ class FeedController(
     private var appliedStyle: List<Any?>? = null
     private var appliedEdgeSide: FeedEdgeSide? = null
     private var appliedPanelApps: Set<String>? = null
+    private var appliedPanelWidgets: List<Pair<String, Int?>>? = null
     private var appliedImageKey: String? = null
     private var backgroundJob: Job? = null
     private var backgroundShown = false
+    private var panelBgKey: String? = null
+    private var panelBgJob: Job? = null
+    private var panelBgShown = false
 
     // ---- Open / close ----------------------------------------------------
 
@@ -373,7 +386,13 @@ class FeedController(
                 trackInward = inwardSign(side)
                 val edge = atEdge(ev.x, side)
                 val edgeOwned = prefs.feedEdgeSwipe && allowed
-                if (!edgeOwned) {
+                if (isOpen) {
+                    // Swipe back toward the edge closes, whatever opened the
+                    // feed and even when edge swipes themselves are off.
+                    closeTracking = true
+                } else if (panelOpen) {
+                    panelFeedTracking = prefs.feedShortcutPanel && prefs.feedEdgeSwipe
+                } else if (!edgeOwned) {
                     val binding = prefs.feedEdgeAction.takeIf { it.isNotBlank() }
                         ?.let(GestureDefaults::decodeBinding)
                     if (edge && binding != null && binding.action != GestureAction.NONE) {
@@ -386,10 +405,6 @@ class FeedController(
                     if (actionEdgeTracking) return TouchResult.PASS
                     if (!allowed) return TouchResult.PASS
                     pullTracking = canPullFromWorkspace(ev.x, ev.y)
-                } else if (isOpen) {
-                    closeTracking = true
-                } else if (panelOpen) {
-                    panelFeedTracking = prefs.feedShortcutPanel && prefs.feedEdgeSwipe
                 } else if (edge && prefs.feedEdgeSwipe) {
                     if (prefs.feedShortcutPanel) panelEdgeTracking = true else edgeTracking = true
                 } else {
@@ -468,8 +483,9 @@ class FeedController(
                     velocityTracker?.addMovement(ev)
                     val dx = ev.x - downX
                     val dy = ev.y - downY
-                    val opening = feedTracking || panelTracking
-                    val towards = if (opening) dx * trackInward else -dx * trackInward
+                    // An open feed closes the way it came in; every other
+                    // armed gesture opens inward.
+                    val towards = if (closeTracking) -dx * trackInward else dx * trackInward
                     // ViewPager's rule: horizontal wins only when it clearly
                     // dominates (2:1), so a vertical swipe that drifts
                     // sideways never becomes a feed drag.
@@ -548,7 +564,7 @@ class FeedController(
         root.visibility = View.VISIBLE
         root.alpha = 1f
         layoutPanel(trackSide)
-        panelTravel = rail.width.takeIf { it > 0 } ?: context.dp(PANEL_WIDTH_DP)
+        panelTravel = rail.width.takeIf { it > 0 } ?: panelWidthPx()
         rail.translationX = closedPanelX(panelTravel, trackSide)
         dragPanelTo(currentX)
     }
@@ -566,7 +582,7 @@ class FeedController(
         root.visibility = View.VISIBLE
         root.alpha = 1f
         layoutPanel(trackSide)
-        panelTravel = rail.width.takeIf { it > 0 } ?: context.dp(PANEL_WIDTH_DP)
+        panelTravel = rail.width.takeIf { it > 0 } ?: panelWidthPx()
         rail.translationX = 0f
         dragPanelTo(currentX)
     }
@@ -633,7 +649,7 @@ class FeedController(
         panel.root.visibility = View.GONE
         panel.root.alpha = 1f
         panel.shortcutPanelRail.translationX =
-            closedPanelX(panelTravel.takeIf { it > 0 } ?: context.dp(PANEL_WIDTH_DP), edgeSide())
+            closedPanelX(panelTravel.takeIf { it > 0 } ?: panelWidthPx(), edgeSide())
     }
 
     private fun hidePanelForFeed() {
@@ -653,10 +669,22 @@ class FeedController(
         root.setBackgroundColor(PANEL_SCRIM)
         root.setOnClickListener { closePanel() }
         panel.shortcutPanelRail.setOnClickListener { }
-        panel.shortcutPanelAdd.setOnClickListener { chooseShortcutApps() }
+        panel.shortcutPanelAdd.setOnClickListener { choosePanelAdd() }
+        // System bars safe area goes on the content column: the background
+        // image and shade still reach behind the status/navigation bars.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val pad = context.dp(8)
+            panel.shortcutPanelContent.setPadding(0, bars.top + pad, 0, bars.bottom + pad)
+            insets
+        }
+        root.requestApplyInsets()
+        rebuildPanelWidgets()
+        rebuildPanelIcons()
         layoutPanel(edgeSide())
         stylePanel()
-        rebuildPanelIcons()
         root.visibility = View.GONE
         return panel
     }
@@ -665,10 +693,40 @@ class FeedController(
     private fun layoutPanel(side: FeedEdgeSide) {
         val rail = panelUi?.shortcutPanelRail ?: return
         val params = rail.layoutParams as? FrameLayout.LayoutParams ?: return
+        val width = panelWidthPx()
         params.gravity = if (side == FeedEdgeSide.RIGHT) Gravity.RIGHT else Gravity.LEFT
+        params.width = width
         rail.layoutParams = params
-        val width = context.dp(PANEL_WIDTH_DP)
-        rail.translationX = closedPanelX(width, side)
+        if (!panelDragging) {
+            rail.translationX = if (panelOpen) 0f else closedPanelX(width, side)
+        }
+    }
+
+    private fun panelWidthPx(): Int {
+        val screen = binding.root.width.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.widthPixels
+        return if (viewModel.shortcutPanelWidgets().isNotEmpty()) {
+            minOf(
+                context.dp(PANEL_WIDGET_WIDTH_DP),
+                (screen * PANEL_WIDGET_SCREEN_FRACTION).toInt().coerceAtLeast(context.dp(PANEL_WIDTH_DP))
+            )
+        } else {
+            context.dp(PANEL_WIDTH_DP)
+        }
+    }
+
+    private fun choosePanelAdd() {
+        val items = arrayOf(
+            context.getString(R.string.shortcut_panel_add_apps),
+            context.getString(R.string.shortcut_panel_add_widget)
+        )
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.shortcut_panel_add)
+            .setItems(items) { _, which ->
+                if (which == 0) chooseShortcutApps() else host.addPanelWidget()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun stylePanel() {
@@ -676,8 +734,145 @@ class FeedController(
         val prefs = viewModel.state.value.prefs
         val resolved = Styles.resolve(context, prefs)
         val cards = resolved.of(SurfaceId.CARDS)
-        (panel.shortcutPanelRail.background?.mutate() as? GradientDrawable)?.setColor(cards.surface)
-        panel.shortcutPanelAdd.setColorFilter(cards.text)
+        val hasImage = prefs.feedPanelBgImage.isNotBlank()
+        val customColor = prefs.feedPanelShadeColor.isNotBlank()
+        val shade = LabelStyler.parseColor(
+            prefs.feedPanelShadeColor,
+            if (hasImage) PANEL_SHADE_DEFAULT else Color.TRANSPARENT
+        )
+        val base = when {
+            hasImage -> Color.TRANSPARENT
+            customColor -> shade
+            else -> cards.surface
+        }
+        (panel.shortcutPanelRail.background?.mutate() as? GradientDrawable)?.setColor(base)
+        panel.shortcutPanelRail.clipToOutline = true
+        panel.shortcutPanelShade.setBackgroundColor(if (hasImage) shade else Color.TRANSPARENT)
+        panel.shortcutPanelShade.visibility =
+            if (hasImage && Color.alpha(shade) > 0) View.VISIBLE else View.GONE
+        applyPanelBackground(panel, prefs, hasImage)
+        panel.shortcutPanelAdd.setColorFilter(panelTextColor(prefs, hasImage, shade, cards.text))
+    }
+
+    private fun panelTextColor(prefs: LauncherPrefs, hasImage: Boolean, shade: Int, defaultText: Int): Int {
+        if (!hasImage && prefs.feedPanelShadeColor.isEmpty()) return defaultText
+        return when {
+            Color.alpha(shade) >= HALF_ALPHA ->
+                if (luminance(shade or OPAQUE) >= DARK_TEXT_LUMINANCE) Color.BLACK else Color.WHITE
+            hasImage -> Color.WHITE
+            else -> defaultText
+        }
+    }
+
+    private fun applyPanelBackground(panel: ViewShortcutPanelBinding, prefs: LauncherPrefs, hasImage: Boolean) {
+        if (!hasImage) {
+            panelBgJob?.cancel()
+            panelBgJob = null
+            panelBgKey = ""
+            panelBgShown = false
+            panel.shortcutPanelBgImage.setImageDrawable(null)
+            panel.shortcutPanelBgImage.visibility = View.GONE
+            return
+        }
+        val encoded = prefs.feedPanelBgImage
+        if (encoded == panelBgKey && panelBgShown) {
+            applyPanelImageBlur(panel, prefs.feedPanelBgBlur)
+            return
+        }
+        panelBgKey = encoded
+        panelBgJob?.cancel()
+        panelBgJob = scope.launch {
+            val bitmap = withContext(Dispatchers.Default) { FeedBackgroundCodec.decode(encoded) }
+            if (panelUi !== panel || panelBgKey != encoded) return@launch
+            if (bitmap == null) {
+                panelBgShown = false
+                panel.shortcutPanelBgImage.visibility = View.GONE
+            } else {
+                panelBgShown = true
+                panel.shortcutPanelBgImage.setImageBitmap(bitmap)
+                panel.shortcutPanelBgImage.visibility = View.VISIBLE
+                applyPanelImageBlur(panel, viewModel.state.value.prefs.feedPanelBgBlur)
+            }
+        }
+    }
+
+    private fun applyPanelImageBlur(panel: ViewShortcutPanelBinding, percent: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val radius = context.resources.displayMetrics.density *
+            (percent.coerceIn(0, Pref.BG_BLUR_MAX) / PERCENT_MAX_F * IMAGE_BLUR_MAX_DP)
+        panel.shortcutPanelBgImage.setRenderEffect(
+            if (percent <= 0 || radius <= 0f) null
+            else RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+        )
+    }
+
+    private fun rebuildPanelWidgets() {
+        val panel = panelUi ?: return
+        val widgets = viewModel.shortcutPanelWidgets()
+        val key = widgets.map { it.id to it.appWidgetId }
+        if (key == appliedPanelWidgets) return
+        appliedPanelWidgets = key
+        panel.shortcutPanelWidgets.removeAllViews()
+        panel.shortcutPanelWidgets.visibility = if (widgets.isEmpty()) View.GONE else View.VISIBLE
+        widgets.forEach { panel.shortcutPanelWidgets.addView(panelWidgetFrame(it)) }
+    }
+
+    private fun panelWidgetFrame(card: FeedCard): FrameLayout {
+        val side = context.dp(PANEL_WIDGET_SIDE_DP)
+        val gap = context.dp(PANEL_WIDGET_GAP_DP)
+        val frame = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                context.dp(card.widgetHeight)
+            ).apply {
+                setMargins(side, 0, side, gap)
+            }
+        }
+        val hosted = host.panelWidgetView(card)
+        if (hosted != null) {
+            (hosted.parent as? ViewGroup)?.removeView(hosted)
+            frame.addView(
+                hosted,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        } else {
+            frame.addView(
+                TextView(context).apply {
+                    text = context.getString(R.string.shortcut_panel_widget_unavailable)
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                },
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        val removeSize = context.dp(PANEL_WIDGET_REMOVE_DP)
+        val removePad = context.dp(PANEL_WIDGET_REMOVE_PAD_DP)
+        val removeMargin = context.dp(PANEL_WIDGET_REMOVE_MARGIN_DP)
+        frame.addView(
+            ImageView(context).apply {
+                setImageResource(R.drawable.ic_menu_remove)
+                contentDescription = context.getString(R.string.remove)
+                setColorFilter(Color.WHITE)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(PANEL_REMOVE_BG)
+                }
+                setPadding(removePad, removePad, removePad, removePad)
+                layoutParams = FrameLayout.LayoutParams(
+                    removeSize, removeSize, Gravity.TOP or Gravity.END
+                ).apply {
+                    setMargins(0, removeMargin, removeMargin, 0)
+                }
+                setOnClickListener { host.removePanelWidget(card) }
+            }
+        )
+        return frame
     }
 
     private fun rebuildPanelIcons() {
@@ -688,32 +883,64 @@ class FeedController(
         if (selectedKeys.isEmpty()) return
         val apps = viewModel.appsForPicking().associateBy(::appKey)
         val chosen = selectedKeys.mapNotNull(apps::get).sortedBy { it.label.lowercase() }
+        val wide = viewModel.shortcutPanelWidgets().isNotEmpty()
         val size = context.dp(PANEL_ICON_DP)
-        chosen.forEach { app ->
-            val icon = ImageView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                    bottomMargin = context.dp(PANEL_ICON_GAP_DP)
+        val gap = context.dp(PANEL_ICON_GAP_DP)
+        val edge = context.dp(PANEL_ICON_EDGE_DP)
+        val available = panelWidthPx() - context.dp(PANEL_WIDGET_SIDE_DP) * 2
+        val columns = if (wide) {
+            (available / (size + edge * 2)).coerceIn(1, PANEL_WIDGET_COLUMNS)
+        } else {
+            1
+        }
+        chosen.chunked(columns).forEach { rowApps ->
+            panel.shortcutPanelIcons.addView(panelIconRow(rowApps, size, gap, edge))
+        }
+    }
+
+    private fun panelIconRow(
+        rowApps: List<LaunchableApp>,
+        size: Int,
+        gap: Int,
+        edge: Int
+    ): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        rowApps.forEach { app ->
+            row.addView(
+                panelIcon(app),
+                LinearLayout.LayoutParams(size, size).apply {
+                    setMargins(edge, 0, edge, gap)
                 }
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                val pad = context.dp(PANEL_ICON_PADDING_DP)
-                setPadding(pad, pad, pad, pad)
-                contentDescription = app.label
-                tooltipText = app.label
-                setImageDrawable(viewModel.appCatalog().iconFor(app))
-                val tv = android.util.TypedValue()
-                if (context.theme.resolveAttribute(
-                        android.R.attr.selectableItemBackgroundBorderless, tv, true
-                    )
-                ) {
-                    setBackgroundResource(tv.resourceId)
-                }
-                isClickable = true
-                setOnClickListener {
-                    closePanel()
-                    host.launchApp(app)
-                }
-            }
-            panel.shortcutPanelIcons.addView(icon)
+            )
+        }
+        return row
+    }
+
+    private fun panelIcon(app: LaunchableApp): ImageView = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        val pad = context.dp(PANEL_ICON_PADDING_DP)
+        setPadding(pad, pad, pad, pad)
+        contentDescription = app.label
+        tooltipText = app.label
+        setImageDrawable(viewModel.appCatalog().iconFor(app))
+        val tv = android.util.TypedValue()
+        if (context.theme.resolveAttribute(
+                android.R.attr.selectableItemBackgroundBorderless, tv, true
+            )
+        ) {
+            setBackgroundResource(tv.resourceId)
+        }
+        isClickable = true
+        setOnClickListener {
+            closePanel()
+            host.launchApp(app)
         }
     }
 
@@ -1112,6 +1339,14 @@ class FeedController(
         }
         if (!prefs.feedShortcutPanel && (panelOpen || panelDragging)) closePanel()
         updateEdgeSide(prefs.feedEdgeSide)
+        if (panelUi != null) {
+            val panelWidgets = viewModel.shortcutPanelWidgets().map { it.id to it.appWidgetId }
+            if (panelWidgets != appliedPanelWidgets) {
+                rebuildPanelWidgets()
+                rebuildPanelIcons()
+                layoutPanel(prefs.feedEdgeSide)
+            }
+        }
         if (prefs.feedShortcutApps != appliedPanelApps) rebuildPanelIcons()
         stylePanel()
         if (!shown) return
@@ -1258,13 +1493,24 @@ class FeedController(
         const val OPEN_MS = 220L
         const val CLOSE_MS = 180L
         const val PANEL_WIDTH_DP = 92
+        const val PANEL_WIDGET_WIDTH_DP = 280
+        const val PANEL_WIDGET_SCREEN_FRACTION = 0.86f
+        const val PANEL_WIDGET_COLUMNS = 4
+        const val PANEL_WIDGET_SIDE_DP = 8
+        const val PANEL_WIDGET_GAP_DP = 8
         const val PANEL_ICON_DP = 56
         const val PANEL_ICON_GAP_DP = 6
+        const val PANEL_SHADE_DEFAULT = 0x80000000.toInt()
+        const val PANEL_REMOVE_BG = 0x99000000.toInt()
         const val PANEL_OPEN_THRESHOLD = 0.45f
         const val SWIPE_OPEN_THRESHOLD = 0.5f
         const val PERCENT_MAX_F = 100f
         const val IMAGE_BLUR_MAX_DP = 22f
         const val PANEL_ICON_PADDING_DP = 6
+        const val PANEL_ICON_EDGE_DP = 3
+        const val PANEL_WIDGET_REMOVE_DP = 28
+        const val PANEL_WIDGET_REMOVE_PAD_DP = 6
+        const val PANEL_WIDGET_REMOVE_MARGIN_DP = 4
         const val PANEL_SCRIM = 0x33000000
         // Pane text darker than this can't be read on a dark shade, and a
         // shade lighter than this needs dark text.

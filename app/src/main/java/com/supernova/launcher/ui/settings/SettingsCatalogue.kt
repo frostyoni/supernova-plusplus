@@ -149,6 +149,8 @@ object SettingsCatalogue {
         val editCard: (com.supernova.launcher.feed.FeedCard) -> Unit = {},
         val pickFeedBackground: () -> Unit = {},
         val clearFeedBackground: () -> Unit = {},
+        val pickShortcutPanelBackground: () -> Unit = {},
+        val clearShortcutPanelBackground: () -> Unit = {},
         // Add card: the add sheet.
         val addCard: () -> Unit = {},
         val openNotificationAccess: () -> Unit = {},
@@ -1670,6 +1672,75 @@ object SettingsCatalogue {
                         get = { it.feedShortcutPanel },
                         set = { viewModel.set(Pref.feedShortcutPanel, it) }
                     ).waitsOn(R.string.feed_enabled, feedOff)
+                )
+                add(
+                    SettingItem.Header(
+                        R.string.shortcut_panel_appearance,
+                        visibleIf = { it.feedEnabled && it.feedShortcutPanel }
+                    )
+                )
+                add(
+                    SettingItem.Row(
+                        R.string.shortcut_panel_bg_image,
+                        subtitle = { prefs ->
+                            context.getString(
+                                if (prefs.feedPanelBgImage.isBlank()) R.string.feed_bg_image_none
+                                else R.string.feed_bg_image_set
+                            )
+                        },
+                        onClick = {
+                            if (viewModel.state.value.prefs.feedPanelBgImage.isBlank()) {
+                                actions.pickShortcutPanelBackground()
+                            } else {
+                                MaterialAlertDialogBuilder(context)
+                                    .setTitle(R.string.shortcut_panel_bg_image)
+                                    .setItems(
+                                        arrayOf(
+                                            context.getString(R.string.shortcut_panel_bg_image_change),
+                                            context.getString(R.string.shortcut_panel_bg_image_clear)
+                                        )
+                                    ) { _, which ->
+                                        if (which == 0) actions.pickShortcutPanelBackground()
+                                        else actions.clearShortcutPanelBackground()
+                                    }
+                                    .show()
+                            }
+                        }
+                    ).hiddenWhen { needsOn(R.string.feed_shortcut_panel, !it.feedShortcutPanel) }
+                        .waitsOn(R.string.feed_enabled, feedOff)
+                )
+                add(
+                    SettingItem.Slider(
+                        R.string.feed_bg_blur,
+                        min = 0, max = Pref.BG_BLUR_MAX,
+                        step = 5,
+                        get = { it.feedPanelBgBlur },
+                        set = { viewModel.set(Pref.feedPanelBgBlur, it) },
+                        display = {
+                            if (it == 0) context.getString(R.string.mode_off)
+                            else context.getString(R.string.opacity_percent, it)
+                        },
+                        visibleIf = { com.supernova.launcher.ui.WindowBlur.isSupported(context) }
+                    ).hiddenWhen {
+                        needsOn(R.string.feed_shortcut_panel, !it.feedShortcutPanel)
+                            ?: needsOn(R.string.shortcut_panel_bg_image, it.feedPanelBgImage.isBlank())
+                    }.waitsOn(R.string.feed_enabled, feedOff)
+                )
+                add(
+                    SettingItem.Row(
+                        R.string.shortcut_panel_bg_color,
+                        subtitle = { colorLabel(context, it.feedPanelShadeColor, Pref.FEED_SHADE_DEFAULT) },
+                        onClick = {
+                            actions.pickColor(
+                                R.string.shortcut_panel_bg_color,
+                                viewModel.state.value.prefs.feedPanelShadeColor,
+                                Pref.FEED_SHADE_DEFAULT,
+                                Pref.FEED_SHADE_STEP
+                            ) { viewModel.set(Pref.feedPanelShadeColor, it) }
+                        },
+                        look = SettingItem.RowLook(swatch = { swatchOf(it.feedPanelShadeColor) })
+                    ).hiddenWhen { needsOn(R.string.feed_shortcut_panel, !it.feedShortcutPanel) }
+                        .waitsOn(R.string.feed_enabled, feedOff)
                 )
                 add(
                     SettingItem.Row(

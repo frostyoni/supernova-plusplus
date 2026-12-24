@@ -5,12 +5,13 @@ A feature map for users and contributors.
 Legend: **stable** = used daily, believed solid · **experimental** = usable, rough
 edges known · **dropped** = considered and deliberately not done.
 
-Current release: **v1.1.15** (versionCode 51) — per-scene change animations
-(fade in/out, 3D flip horizontal/vertical, zoom fade, cube, accordion and a
-custom timeline builder with JSON and AI prompt), on top of v1.1.14's feed
-edge choice, shortcut panel, edge action fallback, gallery feed background,
-context feed mode, multi-source folder badge marks, full scene layout
-snapshots and compact Settings/Styles header.
+Current release: **v1.1.16** (versionCode 52) — shortcut panel fixes and
+upgrades: system-bar insets, scrolling, swipe-back feed dismiss, widgets in
+the panel, and panel background image/colour/blur controls; on top of v1.1.15's
+per-scene change animations (fade in/out, 3D flips, zoom fade, cube, accordion
+and custom timeline builder with JSON and AI prompt) and v1.1.14's feed edge
+choice, shortcut panel, edge action, gallery feed background and context feed
+mode.
 
 ---
 
@@ -271,6 +272,7 @@ snapshots and compact Settings/Styles header.
 
 ## Daily use
 
+- **Feed and shortcut panel** — *stable*. The feed parks on either edge, swipes back to dismiss, and can carry a scrollable shortcut panel with apps and app widgets. Panel widgets are stored as widget cards flagged for the panel, so backup/restore, Android widget remap, the orphan sweep and the widget lifecycle monitor treat them like other widgets; the rail widens when it holds widgets and the app icons flow into a grid. System-bar insets keep icons and widgets clear of the status/navigation bars. Panel background can be a gallery image (compressed base64 JPEG), a tint colour with opacity, or blurred where RenderEffect is supported, configured together under Feed settings only while the panel is on.
 - **Usage feed card** — *stable*. Top apps by launch counts the launcher already
   keeps locally, with proportional bars; tap to launch. No permission, no polling,
   nothing running while the feed is hidden.

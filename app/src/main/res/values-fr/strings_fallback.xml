@@ -1505,4 +1505,19 @@
     <string name="scene_custom_transition_builder">Custom scene transition</string>
     <string name="scene_custom_transition_summary">Timeline, JSON or AI prompt</string>
     <string name="scene_transition_saved">Scene transition saved</string>
+    <string name="shortcut_panel_appearance">Shortcut panel background</string>
+    <string name="shortcut_panel_bg_image">Background image</string>
+    <string name="shortcut_panel_bg_image_change">Choose another image</string>
+    <string name="shortcut_panel_bg_image_clear">Remove image</string>
+    <string name="shortcut_panel_bg_color">Background color</string>
+    <string name="shortcut_panel_add_apps">Add apps</string>
+    <string name="shortcut_panel_add_widget">Add widget</string>
+    <string name="shortcut_panel_widget_unavailable">Widget unavailable</string>
+    <string name="widget_kind_panel">Shortcut panel</string>
+    <string name="widget_lifecycle_panel_detail">Shortcut panel · %1$s</string>
+    <string name="widget_lifecycle_unbound_panel_detail">No widget is bound — remove it or add it again from the shortcut panel.</string>
+    <string name="widget_lifecycle_fix_remove_panel">Remove widget from shortcut panel</string>
+    <string name="widget_lifecycle_fix_remove_panel_subtitle">Removes this widget from the shortcut panel</string>
+    <string name="widget_lifecycle_fix_remove_panel_confirm">Remove this widget from the shortcut panel?</string>
+    <string name="widget_lifecycle_panel_removed">Widget removed from shortcut panel</string>
 </resources>

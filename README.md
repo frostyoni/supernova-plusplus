@@ -120,7 +120,10 @@ A capability map of the shipped launcher. For maturity notes and contributor det
 
 ### Feed
 
-- Optional swipe-left feed with edge swipe
+- Optional swipe-left feed with edge swipe; swipe it back to dismiss
+- Optional shortcut panel: scrollable app rail with an add-app/widget button; grows into a grid when it holds widgets
+- Shortcut panel widgets share the feed's widget-card model (restore, backup and lifecycle included)
+- Panel background image, colour/opacity and blur (Feed settings, shown when the panel is on)
 - Cards: media, calendar, contacts, usage (local launch counts), notification glance (off by default)
 - Custom cards: featured app / widget, action rows, height, background, pin, reorder
 - Search bar, shade colour, background blur
@@ -255,7 +258,7 @@ A few combinations that feel greater than their parts — steal freely:
 Download the latest APK from [Releases](https://github.com/frostyoni/supernova-plusplus/releases).
 
 - Package: `com.frostyoni.supernovaplusplus`
-- Current release: **v1.1.15**
+- Current release: **v1.1.16**
 - Installs alongside upstream Supernova and older Supernova++ test builds
 - Coming from the legacy `com.abrah.supernova` package? Follow [docs/MIGRATION.md](docs/MIGRATION.md): export a backup, install the new app, then import it
 - Set Supernova++ as your default home app after installing; Android does not switch it automatically

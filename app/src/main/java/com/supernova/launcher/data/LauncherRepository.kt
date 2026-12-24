@@ -990,11 +990,12 @@ class LauncherRepository private constructor(
     // so the drawer, search and the Cards page list them as the feed does.
     suspend fun setFeedOrder(keys: List<String>) {
         mutate { current ->
-            val order = com.supernova.launcher.feed.FeedOrder.resolve(keys, current.feedCards.map { it.id })
+            val (feed, panel) = current.feedCards.partition { !it.shortcutPanel }
+            val order = com.supernova.launcher.feed.FeedOrder.resolve(keys, feed.map { it.id })
             val rank = order.withIndex().associate { it.value to it.index }
             current.copy(
                 feedOrder = order,
-                feedCards = current.feedCards.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
+                feedCards = feed.sortedBy { rank[it.id] ?: Int.MAX_VALUE } + panel
             )
         }
     }
@@ -1402,18 +1403,25 @@ class LauncherRepository private constructor(
     // widget is bound, so a card that doesn't exist yet is made here, at the
     // end of the feed (a cancelled pick leaves no empty card behind), and
     // made as a new widget card is: without its background.
-    suspend fun setCardWidget(cardId: String, appWidgetId: Int, provider: String) {
+    suspend fun setCardWidget(
+        cardId: String,
+        appWidgetId: Int,
+        provider: String,
+        shortcutPanel: Boolean = false
+    ) {
         mutate { current ->
             val known = current.feedCards.any { it.id == cardId }
-            val cards = current.feedCards.takeIf { known }
-                ?: (current.feedCards + com.supernova.launcher.feed.FeedCard.newWidgetCard(cardId))
+            val fresh = com.supernova.launcher.feed.FeedCard.newWidgetCard(cardId)
+                .copy(shortcutPanel = shortcutPanel)
+            val cards = current.feedCards.takeIf { known } ?: (current.feedCards + fresh)
             current.copy(feedCards = cards.map { card ->
                 if (card.id == cardId) {
                     card.copy(
                         featuredType = com.supernova.launcher.feed.FeaturedType.WIDGET.name,
                         featuredTarget = appWidgetId.toString(),
                         appWidgetId = appWidgetId,
-                        widgetProvider = provider
+                        widgetProvider = provider,
+                        shortcutPanel = shortcutPanel || card.shortcutPanel
                     )
                 } else {
                     card

@@ -155,7 +155,10 @@ class BackupRoundTripTest {
             feedEdgeAction = "OPEN_SEARCH",
             feedShortcutPanel = true,
             feedShortcutApps = setOf("0/com.music/com.music.Main"),
-            feedBgImage = "image-data"
+            feedBgImage = "image-data",
+            feedPanelBgImage = "panel-image-data",
+            feedPanelBgBlur = 35,
+            feedPanelShadeColor = "#99112233"
         ),
         appearance = AppearancePrefs(
             badges = true,

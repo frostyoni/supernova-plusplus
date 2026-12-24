@@ -274,7 +274,11 @@ data class FeedPrefs(
     val feedShortcutPanel: Boolean = false,
     val feedShortcutApps: Set<String> = emptySet(),
     // Base64 JPEG for the feed background picture; blank uses the wallpaper.
-    val feedBgImage: String = ""
+    val feedBgImage: String = "",
+    // Shortcut panel background: its own picture, blur and tint/opacity.
+    val feedPanelBgImage: String = "",
+    val feedPanelBgBlur: Int = 0,
+    val feedPanelShadeColor: String = ""
 )
 
 @Serializable
@@ -571,6 +575,9 @@ data class LauncherPrefs(
     val feedShortcutPanel: Boolean get() = feed.feedShortcutPanel
     val feedShortcutApps: Set<String> get() = feed.feedShortcutApps
     val feedBgImage: String get() = feed.feedBgImage
+    val feedPanelBgImage: String get() = feed.feedPanelBgImage
+    val feedPanelBgBlur: Int get() = feed.feedPanelBgBlur
+    val feedPanelShadeColor: String get() = feed.feedPanelShadeColor
     val themeMode: ThemeMode get() = appearance.themeMode
     val themeScheduleStart: Int get() = appearance.themeScheduleStart
     val themeScheduleEnd: Int get() = appearance.themeScheduleEnd
