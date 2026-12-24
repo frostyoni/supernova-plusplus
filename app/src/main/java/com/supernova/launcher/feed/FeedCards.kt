@@ -42,7 +42,9 @@ data class FeedCard(
     // Widget hosted in the shortcut panel instead of the feed. It uses the
     // same card model so backup restore, widget remapping and the orphan
     // sweep treat it like any other widget; feed surfaces filter it out.
-    val shortcutPanel: Boolean = false
+    val shortcutPanel: Boolean = false,
+    // Which shortcut panel page hosts this widget (0 = first page).
+    val shortcutPanelPage: Int = 0
 ) {
     // The stored widget height, kept to the stepper's range: a backup or an
     // old store may hold anything.

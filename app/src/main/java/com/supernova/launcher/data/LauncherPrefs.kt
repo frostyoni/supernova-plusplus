@@ -272,7 +272,9 @@ data class FeedPrefs(
     // shortcut panel are not using the edge.
     val feedEdgeAction: String = "",
     val feedShortcutPanel: Boolean = false,
+    val feedShortcutPages: Int = 1,
     val feedShortcutApps: Set<String> = emptySet(),
+    val feedShortcutAppPages: Set<String> = emptySet(),
     // Base64 JPEG for the feed background picture; blank uses the wallpaper.
     val feedBgImage: String = "",
     // Shortcut panel background: its own picture, blur and tint/opacity.
@@ -573,7 +575,9 @@ data class LauncherPrefs(
     val feedEdgeSide: FeedEdgeSide get() = feed.feedEdgeSide
     val feedEdgeAction: String get() = feed.feedEdgeAction
     val feedShortcutPanel: Boolean get() = feed.feedShortcutPanel
+    val feedShortcutPages: Int get() = feed.feedShortcutPages
     val feedShortcutApps: Set<String> get() = feed.feedShortcutApps
+    val feedShortcutAppPages: Set<String> get() = feed.feedShortcutAppPages
     val feedBgImage: String get() = feed.feedBgImage
     val feedPanelBgImage: String get() = feed.feedPanelBgImage
     val feedPanelBgBlur: Int get() = feed.feedPanelBgBlur

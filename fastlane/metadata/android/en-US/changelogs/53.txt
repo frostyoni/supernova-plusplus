@@ -1,0 +1,7 @@
+Shortcut panel pages:
+
+- Long-press a shortcut in the panel to remove it or move it to another page
+- Up to 5 shortcut panel pages; swipe horizontally or tap the page dots
+- Each page has its own apps and widgets
+- Contexts can bind a shortcut panel page
+- Panel pages, shortcuts and widgets travel in scenes and backups

@@ -131,6 +131,12 @@ object ContextualDockSettings {
                                 append(" · ")
                                 append(context.getString(feedModeLabel(rule.feedMode)))
                             }
+                            panelBindingSummary(
+                                context, viewModel.state.value.prefs, rule
+                            )?.let {
+                                append(" · ")
+                                append(it)
+                            }
                             if (mine.isNotEmpty()) {
                                 append('\n')
                                 append(context.getString(R.string.setup_conflicts_row_hint, mine.size))
@@ -272,6 +278,30 @@ object ContextualDockSettings {
     private fun pageRowLabel(context: Context, page: Int?): String =
         if (page == null) context.getString(R.string.contexts_no_dock_page)
         else context.getString(R.string.contextual_dock_page_row, pageLabel(context, page))
+
+    private fun panelPageLabel(context: Context, page: Int): String {
+        val number = AppFormat.number(context, page + 1)
+        return if (page == 0) {
+            context.getString(R.string.contextual_panel_page_main, number)
+        } else {
+            context.getString(R.string.contextual_panel_page, number)
+        }
+    }
+
+    private fun panelPageRowLabel(context: Context, page: Int?): String =
+        if (page == null) context.getString(R.string.contexts_no_panel_page)
+        else context.getString(R.string.contexts_panel_page_row, panelPageLabel(context, page))
+
+    private fun panelBindingSummary(context: Context, prefs: LauncherPrefs, rule: ContextRule): String? {
+        val page = rule.panelPage ?: return null
+        val pages = prefs.feedShortcutPages.coerceAtLeast(1)
+        return when {
+            !prefs.feedShortcutPanel -> context.getString(R.string.contexts_panel_needs_panel)
+            pages <= 1 -> context.getString(R.string.contexts_panel_needs_pages)
+            page !in 0 until pages -> context.getString(R.string.contexts_panel_page_missing)
+            else -> panelPageRowLabel(context, page)
+        }
+    }
 
     fun conditionLabel(context: Context, condition: ContextCondition): String = when (condition.trigger) {
         ContextTrigger.AUDIO_DEVICE -> {
@@ -559,6 +589,20 @@ object ContextualDockSettings {
             onClick = {
                 sheet.dialog.dismiss()
                 choosePage(context, viewModel, existing = rule, draft = rule) { updated ->
+                    save(context, updated)
+                    reopen(updated)
+                }
+            }
+        )
+
+        sheet.row(
+            title = context.getString(R.string.contexts_panel_binding),
+            subtitle = panelPageRowLabel(context, rule.panelPage),
+            icon = R.drawable.ic_settings_feed,
+            iconColor = AutomationUi.mutedColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                choosePanelPage(context, viewModel, draft = rule) { updated ->
                     save(context, updated)
                     reopen(updated)
                 }
@@ -1068,6 +1112,32 @@ object ContextualDockSettings {
             }
         }
         dialog.show()
+    }
+
+    private fun choosePanelPage(
+        context: Context,
+        viewModel: LauncherViewModel,
+        draft: ContextRule,
+        onPicked: (ContextRule) -> Unit
+    ) {
+        val pages = viewModel.state.value.prefs.feedShortcutPages
+            .coerceIn(1, com.supernova.launcher.data.ShortcutPanelPages.MAX_PAGES)
+        val labels = buildList {
+            add(context.getString(R.string.contexts_no_panel_page))
+            for (i in 0 until pages) add(panelPageLabel(context, i))
+        }.toTypedArray()
+        val selected = when (val page = draft.panelPage) {
+            null -> 0
+            else -> (page + 1).coerceIn(1, labels.lastIndex)
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.contexts_panel_binding)
+            .setSingleChoiceItems(labels, selected) { picked, which ->
+                picked.dismiss()
+                onPicked(draft.copy(panelPage = if (which == 0) null else which - 1))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun startContextTrial(context: Context, rule: ContextRule) {

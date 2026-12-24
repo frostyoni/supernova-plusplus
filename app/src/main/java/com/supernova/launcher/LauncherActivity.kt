@@ -2881,6 +2881,7 @@ class LauncherActivity :
             canPullFromWorkspace = ::feedPullAllowed,
             itemDragArmed = { drag.isArmed || drag.isActive },
             feedAllowed = ::feedAllowed,
+            contextPanelPageFor = { contextRule?.panelPage },
             host = object : FeedController.Host {
                 override fun onOpenSearch() {
                     feed.setBehindSearch(true)
@@ -2947,9 +2948,9 @@ class LauncherActivity :
 
                 override fun addShortcutsCard() = cards.edit(null)
 
-                override fun addPanelWidget() {
+                override fun addPanelWidget(page: Int) {
                     widgets.showPickerForCard { info ->
-                        widgets.bindToPanel(info, java.util.UUID.randomUUID().toString())
+                        widgets.bindToPanel(info, java.util.UUID.randomUUID().toString(), page)
                     }
                 }
 
@@ -3154,6 +3155,7 @@ class LauncherActivity :
         rule.page?.takeIf { contextPageUsable(rule, viewModel.state.value.prefs) }?.let {
             showDockPage(it, animate = true)
         }
+        if (::feed.isInitialized) feed.onContextPanelPage(rule.panelPage)
         refreshContextCue(pulse = true)
     }
 
@@ -3170,6 +3172,7 @@ class LauncherActivity :
                 automationHub.clearContextPreview()
                 viewModel.keepTrial()
                 showDockPage(page.coerceAtLeast(0), animate = true)
+                if (::feed.isInitialized) feed.onContextPanelPage(null)
                 Toast.makeText(
                     this,
                     if (timedOut) R.string.trial_expired else R.string.trial_reverted,
@@ -3197,11 +3200,16 @@ class LauncherActivity :
     // A context starts or ends. A new one turns the dock when auto-turn is on
     // and pulses the page; the monitor repeats its answer on every check, so
     // the same context changes nothing.
+    @Suppress("CyclomaticComplexMethod")
     private fun onContextChanged(rule: com.supernova.launcher.data.ContextRule?) {
         if (rule?.id == contextRule?.id) {
-            if (rule?.feedMode != contextRule?.feedMode) {
-                contextRule = rule
-                if (::feed.isInitialized) feed.onPrefs(viewModel.state.value.prefs)
+            val previous = contextRule
+            contextRule = rule
+            if (rule?.feedMode != previous?.feedMode && ::feed.isInitialized) {
+                feed.onPrefs(viewModel.state.value.prefs)
+            }
+            if (rule?.panelPage != previous?.panelPage && ::feed.isInitialized) {
+                feed.onContextPanelPage(rule?.panelPage)
             }
             return
         }
@@ -3209,7 +3217,10 @@ class LauncherActivity :
         contextRule = rule
         widgets.setSurfaceRule(rule?.id)
         contextHeldOff = false
-        if (::feed.isInitialized) feed.onPrefs(viewModel.state.value.prefs)
+        if (::feed.isInitialized) {
+            feed.onPrefs(viewModel.state.value.prefs)
+            feed.onContextPanelPage(rule?.panelPage)
+        }
         val prefs = viewModel.state.value.prefs
         val label = rule?.name?.trim()?.ifEmpty { null } ?: rule?.id?.take(8).orEmpty()
         val previousLabel = previous?.name?.trim()?.ifEmpty { null } ?: previous?.id?.take(8).orEmpty()

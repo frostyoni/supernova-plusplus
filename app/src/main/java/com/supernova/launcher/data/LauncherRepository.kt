@@ -1407,12 +1407,13 @@ class LauncherRepository private constructor(
         cardId: String,
         appWidgetId: Int,
         provider: String,
-        shortcutPanel: Boolean = false
+        shortcutPanel: Boolean = false,
+        shortcutPanelPage: Int = 0
     ) {
         mutate { current ->
             val known = current.feedCards.any { it.id == cardId }
             val fresh = com.supernova.launcher.feed.FeedCard.newWidgetCard(cardId)
-                .copy(shortcutPanel = shortcutPanel)
+                .copy(shortcutPanel = shortcutPanel, shortcutPanelPage = shortcutPanelPage)
             val cards = current.feedCards.takeIf { known } ?: (current.feedCards + fresh)
             current.copy(feedCards = cards.map { card ->
                 if (card.id == cardId) {
@@ -1421,7 +1422,8 @@ class LauncherRepository private constructor(
                         featuredTarget = appWidgetId.toString(),
                         appWidgetId = appWidgetId,
                         widgetProvider = provider,
-                        shortcutPanel = shortcutPanel || card.shortcutPanel
+                        shortcutPanel = shortcutPanel || card.shortcutPanel,
+                        shortcutPanelPage = if (shortcutPanel) shortcutPanelPage else card.shortcutPanelPage
                     )
                 } else {
                     card

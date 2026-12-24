@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
@@ -27,6 +28,8 @@ import com.supernova.launcher.data.FeedEdgeSide
 import com.supernova.launcher.data.LaunchableApp
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.Pref
+import com.supernova.launcher.data.PrefWrite
+import com.supernova.launcher.data.ShortcutPanelPages
 import com.supernova.launcher.databinding.ActivityLauncherBinding
 import com.supernova.launcher.databinding.ViewFeedPaneBinding
 import com.supernova.launcher.databinding.ViewShortcutPanelBinding
@@ -81,7 +84,9 @@ class FeedController(
     private val itemDragArmed: () -> Boolean = { false },
     // Whether the feed is available now (the user's switch, overridden by
     // any active context's feed setting).
-    private val feedAllowed: () -> Boolean = { viewModel.state.value.prefs.feedEnabled }
+    private val feedAllowed: () -> Boolean = { viewModel.state.value.prefs.feedEnabled },
+    // The shortcut panel page bound by the active context, if any.
+    private val contextPanelPageFor: () -> Int? = { null }
 ) {
 
     // The wallpaper's blur behind the page (feedBgBlur), following how far
@@ -121,7 +126,7 @@ class FeedController(
         fun runEdgeAction(binding: GestureBinding)
 
         // Shortcut panel widgets: pick and bind one, host its view, remove it.
-        fun addPanelWidget()
+        fun addPanelWidget(page: Int)
         fun panelWidgetView(card: FeedCard): View?
         fun removePanelWidget(card: FeedCard)
     }
@@ -213,11 +218,15 @@ class FeedController(
     // Shortcut panel drag state.
     private var panelEdgeTracking = false
     private var panelFeedTracking = false
+    private var panelPageTracking = false
+    private var panelPageSwiping = false
     private var panelDragging = false
     private var panelDragStart = 0f
     private var panelProgress = 0f
     private var panelTravel = 0
     private var panelOpen = false
+    private var panelPage = 0
+    private var contextPanelPage: Int? = null
 
     // Edge action fallback while the feed and shortcut panel are off.
     private var actionEdgeTracking = false
@@ -227,7 +236,8 @@ class FeedController(
     private var appliedStyle: List<Any?>? = null
     private var appliedEdgeSide: FeedEdgeSide? = null
     private var appliedPanelApps: Set<String>? = null
-    private var appliedPanelWidgets: List<Pair<String, Int?>>? = null
+    private var appliedPanelWidgets: String? = null
+    private var appliedPanelPages: Int? = null
     private var appliedImageKey: String? = null
     private var backgroundJob: Job? = null
     private var backgroundShown = false
@@ -354,7 +364,7 @@ class FeedController(
     val isTracking: Boolean get() = trackingAny || dragging || panelDragging || actionEdgeTracking || actionEdgeActive
 
     private val feedTracking: Boolean get() = edgeTracking || pullTracking || closeTracking
-    private val panelTracking: Boolean get() = panelEdgeTracking || panelFeedTracking
+    private val panelTracking: Boolean get() = panelEdgeTracking || panelFeedTracking || panelPageTracking
     private val trackingAny: Boolean get() = feedTracking || panelTracking
 
     private fun edgeSide(): FeedEdgeSide = viewModel.state.value.prefs.feedEdgeSide
@@ -378,6 +388,8 @@ class FeedController(
                 closeTracking = false
                 panelEdgeTracking = false
                 panelFeedTracking = false
+                panelPageTracking = false
+                panelPageSwiping = false
                 feedToPanelTracking = false
                 feedToPanelActive = false
                 actionEdgeTracking = false
@@ -398,7 +410,10 @@ class FeedController(
                     closeTracking = true
                     feedToPanelTracking = prefs.feedShortcutPanel && prefs.feedEdgeSwipe && edge
                 } else if (panelOpen) {
-                    panelFeedTracking = prefs.feedShortcutPanel && prefs.feedEdgeSwipe
+                    val pages = panelPageCount()
+                    val onEdge = atEdge(ev.x, side)
+                    panelFeedTracking = prefs.feedShortcutPanel && prefs.feedEdgeSwipe && (pages <= 1 || onEdge)
+                    panelPageTracking = pages > 1 && !onEdge
                 } else if (!edgeOwned) {
                     val binding = prefs.feedEdgeAction.takeIf { it.isNotBlank() }
                         ?.let(GestureDefaults::decodeBinding)
@@ -431,6 +446,10 @@ class FeedController(
                 return if (dragging || panelDragging) TouchResult.CONSUMED else TouchResult.PASS
             }
             MotionEvent.ACTION_MOVE -> {
+                if (panelPageSwiping) {
+                    velocityTracker?.addMovement(ev)
+                    return TouchResult.CONSUMED
+                }
                 if (feedToPanelActive) {
                     velocityTracker?.addMovement(ev)
                     return TouchResult.CONSUMED
@@ -466,6 +485,18 @@ class FeedController(
                         collapseFeedToPanel()
                         return TouchResult.CONSUMED
                     }
+                }
+                if (panelPageTracking && panelOpen) {
+                    velocityTracker?.addMovement(ev)
+                    val dx = ev.x - downX
+                    val dy = ev.y - downY
+                    if (abs(dx) > touchSlop && abs(dx) > abs(dy) * DIRECTION_BIAS) {
+                        panelPageTracking = false
+                        panelPageSwiping = true
+                        return TouchResult.TAKE_OVER
+                    }
+                    if (abs(dy) > touchSlop && abs(dy) >= abs(dx)) stopTracking()
+                    return TouchResult.PASS
                 }
                 if (panelFeedTracking && panelOpen) {
                     velocityTracker?.addMovement(ev)
@@ -536,6 +567,25 @@ class FeedController(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val cancelled = ev.actionMasked == MotionEvent.ACTION_CANCEL
+                if (panelPageSwiping) {
+                    panelPageSwiping = false
+                    val velocity = xVelocity()
+                    recycleVelocityTracker()
+                    if (!cancelled) {
+                        val dx = ev.x - downX
+                        val fling = context.dp(PANEL_PAGE_SWIPE_DP)
+                        val direction = when {
+                            velocity < -minFlingVelocity || dx < -fling -> 1
+                            velocity > minFlingVelocity || dx > fling -> -1
+                            else -> 0
+                        }
+                        if (direction != 0) {
+                            val target = (panelPage + direction).coerceIn(0, panelPageCount() - 1)
+                            if (target != panelPage) setPanelPage(target, direction)
+                        }
+                    }
+                    return TouchResult.CONSUMED
+                }
                 if (feedToPanelActive) {
                     feedToPanelActive = false
                     stopTracking()
@@ -571,6 +621,8 @@ class FeedController(
         closeTracking = false
         panelEdgeTracking = false
         panelFeedTracking = false
+        panelPageTracking = false
+        panelPageSwiping = false
         feedToPanelTracking = false
         actionEdgeTracking = false
         actionEdgeActive = false
@@ -585,7 +637,11 @@ class FeedController(
         panelDragStart = 0f
         panelEdgeTracking = false
         panelFeedTracking = false
+        preparePanelPage()
         val panel = ensurePanelInflated()
+        rebuildPanelWidgets()
+        rebuildPanelIcons()
+        rebuildPanelDots()
         val rail = panel.shortcutPanelRail
         val root = panel.root
         root.animate().cancel()
@@ -700,7 +756,11 @@ class FeedController(
         panelOpen = true
         isPanelOpen = true
         panelProgress = 1f
+        preparePanelPage()
         val panel = ensurePanelInflated()
+        rebuildPanelWidgets()
+        rebuildPanelIcons()
+        rebuildPanelDots()
         panel.root.animate().cancel()
         panel.root.visibility = View.VISIBLE
         panel.root.alpha = 1f
@@ -754,6 +814,7 @@ class FeedController(
         root.requestApplyInsets()
         rebuildPanelWidgets()
         rebuildPanelIcons()
+        rebuildPanelDots()
         layoutPanel(edgeSide())
         stylePanel()
         root.visibility = View.GONE
@@ -794,7 +855,7 @@ class FeedController(
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.shortcut_panel_add)
             .setItems(items) { _, which ->
-                if (which == 0) chooseShortcutApps() else host.addPanelWidget()
+                if (which == 0) chooseShortcutApps() else host.addPanelWidget(panelPage)
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -877,12 +938,117 @@ class FeedController(
         )
     }
 
+    private fun panelPageCount(): Int =
+        viewModel.state.value.prefs.feedShortcutPages.coerceIn(1, ShortcutPanelPages.MAX_PAGES)
+
+    private fun panelPageApps(prefs: LauncherPrefs): Set<String> =
+        ShortcutPanelPages.appsOnPage(prefs.feedShortcutApps, prefs.feedShortcutAppPages, panelPage)
+
+    private fun panelWidgetsKey(): String {
+        val widgets = viewModel.shortcutPanelWidgets()
+        return "$panelPage|" + widgets.joinToString("|") {
+            "${it.id}:${it.appWidgetId}:${it.shortcutPanelPage}"
+        }
+    }
+
+    private fun preparePanelPage() {
+        val pages = panelPageCount()
+        val bound = contextPanelPage ?: contextPanelPageFor()?.takeIf { it in 0 until pages }
+        if (bound != null) contextPanelPage = bound
+        panelPage = (bound ?: panelPage).coerceIn(0, pages - 1)
+    }
+
+    // Contexts can bind a shortcut panel page like a dock page. Switching
+    // stays on the panel, and ending the context returns to the main page if
+    // the user has not swiped elsewhere.
+    fun onContextPanelPage(page: Int?) {
+        val pages = panelPageCount()
+        val valid = page?.takeIf { it in 0 until pages }
+        if (valid == contextPanelPage) return
+        val wasOnContext = contextPanelPage != null && panelPage == contextPanelPage
+        contextPanelPage = valid
+        val target = when {
+            valid != null -> valid
+            wasOnContext -> 0
+            else -> panelPage
+        }
+        if (target != panelPage) setPanelPage(target, if (valid != null) 1 else -1)
+    }
+
+    private fun setPanelPage(page: Int, direction: Int = 0) {
+        val target = page.coerceIn(0, panelPageCount() - 1)
+        if (target == panelPage) return
+        panelPage = target
+        val panel = panelUi ?: return
+        rebuildPanelWidgets()
+        rebuildPanelIcons()
+        rebuildPanelDots()
+        val scroll = panel.shortcutPanelScroll
+        scroll.animate().cancel()
+        if (direction != 0 && Animations.enabled(viewModel.state.value.prefs)) {
+            scroll.translationX = (if (direction > 0) 1f else -1f) * scroll.width * PANEL_PAGE_SLIDE
+            scroll.alpha = 0f
+            scroll.animate()
+                .translationX(0f)
+                .alpha(1f)
+                .setDuration(OPEN_MS)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            scroll.translationX = 0f
+            scroll.alpha = 1f
+        }
+    }
+
+    private fun rebuildPanelDots() {
+        val panel = panelUi ?: return
+        val pages = panelPageCount()
+        appliedPanelPages = pages
+        val dots = panel.shortcutPanelDots
+        dots.removeAllViews()
+        dots.visibility = if (pages > 1) View.VISIBLE else View.GONE
+        if (pages <= 1) return
+        val text = panelForegroundColor(viewModel.state.value.prefs)
+        val inactive = (text and PANEL_RGB_MASK) or (PANEL_DOT_INACTIVE_ALPHA shl 24)
+        val size = context.dp(PANEL_DOT_DP)
+        val touch = context.dp(PANEL_DOT_TOUCH_DP)
+        for (i in 0 until pages) {
+            val dot = View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (i == panelPage) text else inactive)
+                }
+            }
+            val hit = FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(touch, touch)
+                contentDescription = context.getString(R.string.shortcut_panel_page, i + 1, pages)
+                isClickable = true
+                addView(dot, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+                setOnClickListener {
+                    if (i != panelPage) setPanelPage(i, if (i > panelPage) 1 else -1)
+                }
+            }
+            dots.addView(hit)
+        }
+    }
+
+    private fun panelForegroundColor(prefs: LauncherPrefs): Int {
+        val cards = Styles.resolve(context, prefs).of(SurfaceId.CARDS)
+        val hasImage = prefs.feedPanelBgImage.isNotBlank()
+        val shade = LabelStyler.parseColor(
+            prefs.feedPanelShadeColor,
+            if (hasImage) PANEL_SHADE_DEFAULT else Color.TRANSPARENT
+        )
+        return panelTextColor(prefs, hasImage, shade, cards.text)
+    }
+
     private fun rebuildPanelWidgets() {
         val panel = panelUi ?: return
-        val widgets = viewModel.shortcutPanelWidgets()
-        val key = widgets.map { it.id to it.appWidgetId }
+        val key = panelWidgetsKey()
         if (key == appliedPanelWidgets) return
         appliedPanelWidgets = key
+        val widgets = viewModel.shortcutPanelWidgets()
+            .filter { it.shortcutPanelPage.coerceAtLeast(0) == panelPage }
         panel.shortcutPanelWidgets.removeAllViews()
         panel.shortcutPanelWidgets.visibility = if (widgets.isEmpty()) View.GONE else View.VISIBLE
         widgets.forEach { panel.shortcutPanelWidgets.addView(panelWidgetFrame(it)) }
@@ -948,12 +1114,13 @@ class FeedController(
 
     private fun rebuildPanelIcons() {
         val panel = panelUi ?: return
-        val selectedKeys = viewModel.state.value.prefs.feedShortcutApps
-        appliedPanelApps = selectedKeys
+        val prefs = viewModel.state.value.prefs
+        val pageKeys = panelPageApps(prefs)
+        appliedPanelApps = pageKeys
         panel.shortcutPanelIcons.removeAllViews()
-        if (selectedKeys.isEmpty()) return
+        if (pageKeys.isEmpty()) return
         val apps = viewModel.appsForPicking().associateBy(::appKey)
-        val chosen = selectedKeys.mapNotNull(apps::get).sortedBy { it.label.lowercase() }
+        val chosen = pageKeys.mapNotNull(apps::get).sortedBy { it.label.lowercase() }
         val wide = viewModel.shortcutPanelWidgets().isNotEmpty()
         val size = context.dp(PANEL_ICON_DP)
         val gap = context.dp(PANEL_ICON_GAP_DP)
@@ -1009,10 +1176,58 @@ class FeedController(
             setBackgroundResource(tv.resourceId)
         }
         isClickable = true
+        setOnLongClickListener {
+            showPanelAppMenu(app)
+            true
+        }
         setOnClickListener {
             closePanel()
             host.launchApp(app)
         }
+    }
+
+    private fun showPanelAppMenu(app: LaunchableApp) {
+        val pages = panelPageCount()
+        val targets = (0 until pages).filter { it != panelPage }
+        val labels = buildList {
+            add(context.getString(R.string.shortcut_panel_remove_app))
+            targets.forEach { add(context.getString(R.string.shortcut_panel_move_to_page, it + 1)) }
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(app.label)
+            .setItems(labels) { _, which ->
+                val prefs = viewModel.state.value.prefs
+                val key = appKey(app)
+                if (which == 0) {
+                    val (nextApps, nextPages) = ShortcutPanelPages.removeApp(
+                        prefs.feedShortcutApps, prefs.feedShortcutAppPages, key
+                    )
+                    viewModel.setAll(
+                        listOf(
+                            PrefWrite(Pref.feedShortcutApps, nextApps),
+                            PrefWrite(Pref.feedShortcutAppPages, nextPages)
+                        )
+                    )
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.shortcut_panel_app_removed, app.label),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    val target = targets[which - 1]
+                    val (nextApps, nextPages) = ShortcutPanelPages.moveApp(
+                        prefs.feedShortcutApps, prefs.feedShortcutAppPages, key, target
+                    )
+                    viewModel.setAll(
+                        listOf(
+                            PrefWrite(Pref.feedShortcutApps, nextApps),
+                            PrefWrite(Pref.feedShortcutAppPages, nextPages)
+                        )
+                    )
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun appKey(app: LaunchableApp): String =
@@ -1020,16 +1235,32 @@ class FeedController(
 
     private fun chooseShortcutApps() {
         val apps = viewModel.appsForPicking().sortedBy { it.label.lowercase() }
-        val current = viewModel.state.value.prefs.feedShortcutApps
-        val checked = BooleanArray(apps.size) { appKey(apps[it]) in current }
+        val prefs = viewModel.state.value.prefs
+        val current = prefs.feedShortcutApps
+        val currentPages = prefs.feedShortcutAppPages
+        val pageKeys = ShortcutPanelPages.appsOnPage(current, currentPages, panelPage)
+        val checked = BooleanArray(apps.size) { appKey(apps[it]) in pageKeys }
+        val title = if (panelPageCount() > 1) {
+            context.getString(R.string.shortcut_panel_choose_title_page, panelPage + 1)
+        } else {
+            context.getString(R.string.shortcut_panel_choose_title)
+        }
         AppChecklist(
             context, apps, checked,
             iconFor = { viewModel.appCatalog().iconFor(it) },
             labelOf = { it.label }
-        ).show(context.getString(R.string.shortcut_panel_choose_title)) { ticks ->
+        ).show(title) { ticks ->
             val selected = LinkedHashSet<String>()
             apps.forEachIndexed { index, app -> if (ticks[index]) selected += appKey(app) }
-            viewModel.set(Pref.feedShortcutApps, selected)
+            val (nextApps, nextPages) = ShortcutPanelPages.replacePage(
+                current, currentPages, panelPage, selected
+            )
+            viewModel.setAll(
+                listOf(
+                    PrefWrite(Pref.feedShortcutApps, nextApps),
+                    PrefWrite(Pref.feedShortcutAppPages, nextPages)
+                )
+            )
         }
     }
 
@@ -1410,15 +1641,7 @@ class FeedController(
         }
         if (!prefs.feedShortcutPanel && (panelOpen || panelDragging)) closePanel()
         updateEdgeSide(prefs.feedEdgeSide)
-        if (panelUi != null) {
-            val panelWidgets = viewModel.shortcutPanelWidgets().map { it.id to it.appWidgetId }
-            if (panelWidgets != appliedPanelWidgets) {
-                rebuildPanelWidgets()
-                rebuildPanelIcons()
-                layoutPanel(prefs.feedEdgeSide)
-            }
-        }
-        if (prefs.feedShortcutApps != appliedPanelApps) rebuildPanelIcons()
+        syncPanelContents(prefs)
         stylePanel()
         if (!shown) return
         applyStyle()
@@ -1432,6 +1655,22 @@ class FeedController(
         if (rows != appliedRows) {
             appliedRows = rows
             rebuild()
+        }
+    }
+
+    private fun syncPanelContents(prefs: LauncherPrefs) {
+        val pages = prefs.feedShortcutPages.coerceIn(1, ShortcutPanelPages.MAX_PAGES)
+        if (panelPage >= pages) panelPage = pages - 1
+        if (contextPanelPage != null && contextPanelPage !in 0 until pages) contextPanelPage = null
+        if (panelUi == null) return
+        val widgetsChanged = panelWidgetsKey() != appliedPanelWidgets
+        val appsChanged = panelPageApps(prefs) != appliedPanelApps
+        val pagesChanged = appliedPanelPages != pages
+        if (widgetsChanged || appsChanged || pagesChanged) {
+            rebuildPanelWidgets()
+            rebuildPanelIcons()
+            rebuildPanelDots()
+            layoutPanel(prefs.feedEdgeSide)
         }
     }
 
@@ -1582,6 +1821,12 @@ class FeedController(
         const val PANEL_WIDGET_REMOVE_DP = 28
         const val PANEL_WIDGET_REMOVE_PAD_DP = 6
         const val PANEL_WIDGET_REMOVE_MARGIN_DP = 4
+        const val PANEL_DOT_DP = 6
+        const val PANEL_DOT_TOUCH_DP = 16
+        const val PANEL_DOT_INACTIVE_ALPHA = 0x66
+        const val PANEL_RGB_MASK = 0x00FFFFFF
+        const val PANEL_PAGE_SWIPE_DP = 32
+        const val PANEL_PAGE_SLIDE = 0.16f
         const val PANEL_SCRIM = 0x33000000
         // Pane text darker than this can't be read on a dark shade, and a
         // shade lighter than this needs dark text.

@@ -105,7 +105,10 @@ data class ContextRule(
     // Grouped AND/OR/NOT logic. Null keeps the legacy flat AND list above.
     val conditionTree: ConditionNode? = null,
     // Feed visibility while this context is active.
-    val feedMode: ContextFeedMode = ContextFeedMode.LEAVE
+    val feedMode: ContextFeedMode = ContextFeedMode.LEAVE,
+    // Shortcut panel page shown while this context is active; null leaves the
+    // panel where the user left it.
+    val panelPage: Int? = null
 ) {
     fun primaryCondition(): ContextCondition =
         ContextCondition(

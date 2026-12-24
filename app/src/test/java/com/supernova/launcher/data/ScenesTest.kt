@@ -2,6 +2,7 @@ package com.supernova.launcher.data
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -101,6 +102,26 @@ class ScenesTest {
         assertEquals(SceneApplyAnimation.FLIP_HORIZONTAL, decoded.applyAnimation)
         assertEquals(spec, decoded.transition)
         assertEquals(SceneApplyAnimation.AUTO, Scene(id = "old", name = "Old").applyAnimation)
+    }
+
+    @Test
+    fun sceneCaptureCarriesShortcutPanelPagesAndAssignments() {
+        val key = "0/com.a/com.a.Main"
+        val prefs = LauncherPrefs().withFeed {
+            copy(
+                feedShortcutPanel = true,
+                feedShortcutPages = 3,
+                feedShortcutApps = setOf(key),
+                feedShortcutAppPages = setOf("1|$key")
+            )
+        }
+        val values = Scenes.capture(prefs)
+
+        assertEquals(3, values["feedShortcutPages"]?.jsonPrimitive?.content?.toInt())
+        assertEquals(
+            listOf("1|$key"),
+            values["feedShortcutAppPages"]?.jsonArray?.map { it.jsonPrimitive.content }
+        )
     }
 
     @Test

@@ -78,6 +78,16 @@
                 </LinearLayout>
             </ScrollView>
 
+            <LinearLayout
+                android:id="@+id/shortcutPanelDots"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:visibility="gone" />
+
             <ImageButton
                 android:id="@+id/shortcutPanelAdd"
                 android:layout_width="48dp"

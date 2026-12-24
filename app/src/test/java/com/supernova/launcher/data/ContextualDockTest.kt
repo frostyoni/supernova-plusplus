@@ -142,6 +142,14 @@ class ContextualDockTest {
     }
 
     @Test
+    fun contextPanelPageBindingSurvivesRoundTrip() {
+        val saved = rule("panel", ContextTrigger.WIRED_HEADPHONES).copy(panelPage = 2)
+        val parsed = ContextRules.parse(ContextRules.encode(listOf(saved))).single()
+        assertEquals(2, parsed.panelPage)
+        assertNull(rule("no-panel", ContextTrigger.WIRED_HEADPHONES).panelPage)
+    }
+
+    @Test
     fun timeWindowChecksDaysAndMinutes() {
         val weekdayMornings = rule("t", ContextTrigger.TIME_WINDOW, days = setOf(1, 2, 3, 4, 5), from = 9 * 60, until = 17 * 60)
         assertTrue(ContextMatcher.matches(weekdayMornings, facts(minute = 9 * 60, day = 3)))

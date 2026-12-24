@@ -5,13 +5,12 @@ A feature map for users and contributors.
 Legend: **stable** = used daily, believed solid · **experimental** = usable, rough
 edges known · **dropped** = considered and deliberately not done.
 
-Current release: **v1.1.16** (versionCode 52) — shortcut panel fixes and
-upgrades: system-bar insets, scrolling, swipe-back feed dismiss, widgets in
-the panel, and panel background image/colour/blur controls; on top of v1.1.15's
-per-scene change animations (fade in/out, 3D flips, zoom fade, cube, accordion
-and custom timeline builder with JSON and AI prompt) and v1.1.14's feed edge
-choice, shortcut panel, edge action, gallery feed background and context feed
-mode.
+Current release: **v1.1.17** (versionCode 53) — multiple shortcut panel
+pages with horizontal page swipes and page dots, per-page apps/widgets,
+long-press remove/move, and context page binding; on top of v1.1.16's
+shortcut panel fixes (system-bar insets, scrolling, swipe-back feed dismiss,
+panel widgets and panel background image/colour/blur), v1.1.15's per-scene
+change animations and v1.1.14's feed edge choice and feed upgrades.
 
 ---
 
@@ -272,7 +271,7 @@ mode.
 
 ## Daily use
 
-- **Feed and shortcut panel** — *stable*. The feed parks on either edge and swipes back toward its edge to dismiss. With the panel on, an edge swipe inward while the feed is open collapses back to the shortcut panel; with the panel off it is ignored. The panel scrolls apps and holds app widgets: they are stored as widget cards flagged for the panel, so backup/restore, Android widget remap, the orphan sweep and the widget lifecycle monitor treat them like other widgets; the rail widens when it holds widgets and the app icons flow into a grid. System-bar insets keep icons and widgets clear of the status/navigation bars. Panel background can be a gallery image (compressed base64 JPEG), a tint colour with opacity, or blurred where RenderEffect is supported, configured together under Feed settings only while the panel is on.
+- **Feed and shortcut panel** — *stable*. The feed parks on either edge and swipes back toward its edge to dismiss. With the panel on, an edge swipe inward while the feed is open collapses back to the shortcut panel; with the panel off it is ignored. The panel supports 1–5 dock-like pages: horizontal swipes on the panel switch pages (or tap the dots), each page carries its own apps and widgets, the add button and app checklist work on the current page, and long-pressing an app shortcut offers Remove or Move to page. Contexts can bind a shortcut panel page like a dock page; panel pages, assignments and widgets travel in scenes and backups. Panel widgets are stored as widget cards flagged for the panel, so backup/restore, Android widget remap, the orphan sweep and the widget lifecycle monitor treat them like other widgets; the rail widens when it holds widgets and the app icons flow into a grid. System-bar insets keep icons and widgets clear of the status/navigation bars. Panel background can be a gallery image (compressed base64 JPEG), a tint colour with opacity, or blurred where RenderEffect is supported, configured together under Feed settings only while the panel is on.
 - **Usage feed card** — *stable*. Top apps by launch counts the launcher already
   keeps locally, with proportional bars; tap to launch. No permission, no polling,
   nothing running while the feed is hidden.

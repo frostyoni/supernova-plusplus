@@ -1674,6 +1674,16 @@ object SettingsCatalogue {
                     ).waitsOn(R.string.feed_enabled, feedOff)
                 )
                 add(
+                    SettingItem.Slider(
+                        R.string.feed_shortcut_pages,
+                        min = 1, max = com.supernova.launcher.data.ShortcutPanelPages.MAX_PAGES,
+                        get = { it.feedShortcutPages },
+                        set = { viewModel.set(Pref.feedShortcutPages, it) },
+                        display = { it.toString() }
+                    ).hiddenWhen { needsOn(R.string.feed_shortcut_panel, !it.feedShortcutPanel) }
+                        .waitsOn(R.string.feed_enabled, feedOff)
+                )
+                add(
                     SettingItem.Header(
                         R.string.shortcut_panel_appearance,
                         visibleIf = { it.feedEnabled && it.feedShortcutPanel }

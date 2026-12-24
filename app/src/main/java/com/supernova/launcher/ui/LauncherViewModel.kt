@@ -1821,8 +1821,11 @@ class LauncherViewModel(
         cardId: String,
         appWidgetId: Int,
         provider: String,
-        shortcutPanel: Boolean = false
-    ) = persist { repository.setCardWidget(cardId, appWidgetId, provider, shortcutPanel) }
+        shortcutPanel: Boolean = false,
+        shortcutPanelPage: Int = 0
+    ) = persist {
+        repository.setCardWidget(cardId, appWidgetId, provider, shortcutPanel, shortcutPanelPage)
+    }
 
     // Undo-remove: puts the captured item (plus folder members) back.
     fun restoreItems(items: List<LauncherItem>) {

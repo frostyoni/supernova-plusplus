@@ -1520,4 +1520,18 @@
     <string name="widget_lifecycle_fix_remove_panel_subtitle">Removes this widget from the shortcut panel</string>
     <string name="widget_lifecycle_fix_remove_panel_confirm">Remove this widget from the shortcut panel?</string>
     <string name="widget_lifecycle_panel_removed">Widget removed from shortcut panel</string>
+    <string name="feed_shortcut_pages">Shortcut panel pages</string>
+    <string name="shortcut_panel_remove_app">Remove from shortcut panel</string>
+    <string name="shortcut_panel_move_to_page">Move to page %1$d</string>
+    <string name="shortcut_panel_app_removed">Removed %1$s from shortcut panel</string>
+    <string name="shortcut_panel_page">Shortcut panel page %1$d of %2$d</string>
+    <string name="shortcut_panel_choose_title_page">Shortcut panel apps · page %1$d</string>
+    <string name="contexts_panel_binding">Shortcut panel page (optional)</string>
+    <string name="contexts_no_panel_page">No shortcut panel page</string>
+    <string name="contexts_panel_page_row">Shortcut panel: %1$s</string>
+    <string name="contexts_panel_page_missing">Shortcut panel page gone</string>
+    <string name="contexts_panel_needs_pages">Needs 2+ shortcut panel pages</string>
+    <string name="contexts_panel_needs_panel">Shortcut panel is off</string>
+    <string name="contextual_panel_page">Panel page %1$s</string>
+    <string name="contextual_panel_page_main">Panel page %1$s (main)</string>
 </resources>

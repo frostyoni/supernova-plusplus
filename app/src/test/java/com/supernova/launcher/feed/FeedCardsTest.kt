@@ -38,7 +38,8 @@ class FeedCardsTest {
         widgetHeightDp = 720,
         showFrame = false,
         fillPage = true,
-        shortcutPanel = true
+        shortcutPanel = true,
+        shortcutPanelPage = 2
     )
 
     @Test
@@ -102,10 +103,12 @@ class FeedCardsTest {
     @Test
     fun shortcutPanelWidgetFlagDefaultsOffAndRoundTrips() {
         assertFalse(FeedCard(id = "x").shortcutPanel)
-        val panelCard = FeedCard(id = "p", shortcutPanel = true)
+        val panelCard = FeedCard(id = "p", shortcutPanel = true, shortcutPanelPage = 2)
         val decoded = json.decodeFromString<FeedCard>(json.encodeToString(panelCard))
         assertTrue(decoded.shortcutPanel)
+        assertEquals(2, decoded.shortcutPanelPage)
         assertEquals(panelCard, decoded)
+        assertEquals(0, FeedCard(id = "old-panel", shortcutPanel = true).shortcutPanelPage)
     }
 
     // Stores and backups from before the switch existed: off.

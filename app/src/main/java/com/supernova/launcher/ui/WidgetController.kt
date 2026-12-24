@@ -200,7 +200,7 @@ class WidgetController(
         data class Card(val cardId: String) : Target
         // A widget hosted in the shortcut panel, stored as a widget card
         // flagged shortcutPanel so backups, restore and the sweep include it.
-        data class Panel(val cardId: String) : Target
+        data class Panel(val cardId: String, val panelPage: Int = 0) : Target
         // A widget restored without a live id, on its placeholder's tap.
         data class Restored(val itemId: String) : Target
         // Replace: the widget stands in for the desktop search bar.
@@ -1421,8 +1421,8 @@ class WidgetController(
         bind(info, Target.Card(cardId))
     }
 
-    fun bindToPanel(info: AppWidgetProviderInfo, cardId: String) {
-        bind(info, Target.Panel(cardId))
+    fun bindToPanel(info: AppWidgetProviderInfo, cardId: String, panelPage: Int = 0) {
+        bind(info, Target.Panel(cardId, panelPage))
     }
 
     fun bind(info: AppWidgetProviderInfo, target: Target) {
@@ -1659,7 +1659,8 @@ class WidgetController(
                 addedDetail = "Shortcut panel"
                 viewModel.setCardWidget(
                     target.cardId, pending.widgetId, info.provider?.flattenToString().orEmpty(),
-                    shortcutPanel = true
+                    shortcutPanel = true,
+                    shortcutPanelPage = target.panelPage
                 )
             }
             Target.SearchBar -> {
