@@ -380,6 +380,12 @@ class FeedController(
         x, binding.root.width.coerceAtLeast(1), context.dp(EDGE_GUTTER_DP), side
     )
 
+    private fun insidePanelRail(x: Float, side: FeedEdgeSide): Boolean {
+        val railWidth = panelUi?.shortcutPanelRail?.width?.takeIf { it > 0 } ?: panelWidthPx()
+        val width = binding.root.width.coerceAtLeast(1)
+        return if (side == FeedEdgeSide.RIGHT) x >= width - railWidth else x <= railWidth
+    }
+
     fun onTouch(ev: MotionEvent): TouchResult {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -412,8 +418,10 @@ class FeedController(
                 } else if (panelOpen) {
                     val pages = panelPageCount()
                     val onEdge = atEdge(ev.x, side)
-                    panelFeedTracking = prefs.feedShortcutPanel && prefs.feedEdgeSwipe && (pages <= 1 || onEdge)
-                    panelPageTracking = pages > 1 && !onEdge
+                    val inRail = insidePanelRail(ev.x, side)
+                    panelFeedTracking = prefs.feedShortcutPanel && prefs.feedEdgeSwipe &&
+                        (pages <= 1 || onEdge)
+                    panelPageTracking = pages > 1 && inRail && !onEdge
                 } else if (!edgeOwned) {
                     val binding = prefs.feedEdgeAction.takeIf { it.isNotBlank() }
                         ?.let(GestureDefaults::decodeBinding)
