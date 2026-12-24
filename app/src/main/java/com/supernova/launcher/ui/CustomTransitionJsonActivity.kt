@@ -202,6 +202,12 @@ class CustomTransitionJsonActivity : AppCompatActivity() {
             return
         }
         val encoded = CustomTransition.encode(parsed)
+        if (intent.getBooleanExtra(EXTRA_SCENE_TRANSITION, false)) {
+            setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT, encoded))
+            Toast.makeText(this, R.string.custom_transition_json_saved, Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
         if (!CustomTransitionStore.save(this, encoded)) {
             Toast.makeText(this, R.string.custom_transition_json_invalid, Toast.LENGTH_LONG).show()
             return
@@ -233,5 +239,8 @@ class CustomTransitionJsonActivity : AppCompatActivity() {
         const val EXTRA_FOLDER_OPEN_MOTION = "extra_folder_open_motion"
         // Validate as drawer open animation (identity at 1, empty outgoing).
         const val EXTRA_DRAWER_MOTION = "extra_drawer_motion"
+        // Return a scene transition spec to its builder without changing the
+        // page transition store or page effect.
+        const val EXTRA_SCENE_TRANSITION = "extra_scene_transition"
     }
 }

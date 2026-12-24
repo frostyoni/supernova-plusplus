@@ -20,6 +20,8 @@ data class Scene(
     val wallpaper: String? = null,
     // Optional custom transition JSON applied with the scene (local pin).
     val transition: String? = null,
+    // How the home moves during a scene change. CUSTOM uses transition.
+    val applyAnimation: SceneApplyAnimation = SceneApplyAnimation.AUTO,
     // Optional custom motion JSON specs bundled with the scene.
     val drawerMotion: String? = null,
     val folderOpenMotion: String? = null,

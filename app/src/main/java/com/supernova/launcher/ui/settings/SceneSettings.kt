@@ -305,6 +305,14 @@ object SceneSettings {
             } ?: context.getString(R.string.theme_none)
         ) { pickSceneTheme(context, viewModel, scene) }
         item(
+            R.string.scene_change_animation,
+            sceneApplyAnimationLabel(context, scene)
+        ) { pickSceneAnimation(context, viewModel, scene) }
+        item(
+            R.string.scene_custom_transition_builder,
+            sceneCustomTransitionSummary(context, scene)
+        ) { openSceneTransitionBuilder(context, scene) }
+        item(
             if (scene.transition.isNullOrBlank()) R.string.scene_pin_transition
             else R.string.scene_clear_transition
         ) { toggleTransitionPin(context, viewModel, scene) }
@@ -449,6 +457,9 @@ object SceneSettings {
         if (!scene.transition.isNullOrBlank()) {
             parts += context.getString(R.string.scene_carries_transition)
         }
+        if (scene.applyAnimation != com.supernova.launcher.data.SceneApplyAnimation.AUTO) {
+            parts += context.getString(R.string.scene_carries_animation, sceneApplyAnimationLabel(context, scene))
+        }
         scene.themeId?.let { id ->
             com.supernova.launcher.data.ThemeStore.findById(context, id)?.let { theme ->
                 parts += context.getString(R.string.scene_carries_theme, theme.name)
@@ -503,6 +514,81 @@ object SceneSettings {
         save(viewModel, viewModel.scenes.value + copy)
         Toast.makeText(context, context.getString(R.string.scene_saved, copy.values.size), Toast.LENGTH_SHORT).show()
         showSceneMenu(context, viewModel, copy)
+    }
+
+    private fun sceneApplyAnimationLabel(context: Context, scene: Scene): String =
+        context.getString(sceneApplyAnimationLabel(scene.applyAnimation))
+
+    private fun sceneApplyAnimationLabel(animation: com.supernova.launcher.data.SceneApplyAnimation): Int =
+        when (animation) {
+            com.supernova.launcher.data.SceneApplyAnimation.AUTO -> R.string.scene_animation_auto
+            com.supernova.launcher.data.SceneApplyAnimation.FADE -> R.string.scene_animation_fade
+            com.supernova.launcher.data.SceneApplyAnimation.FLIP_HORIZONTAL -> R.string.scene_animation_flip_horizontal
+            com.supernova.launcher.data.SceneApplyAnimation.FLIP_VERTICAL -> R.string.scene_animation_flip_vertical
+            com.supernova.launcher.data.SceneApplyAnimation.ZOOM_FADE -> R.string.scene_animation_zoom_fade
+            com.supernova.launcher.data.SceneApplyAnimation.CUBE -> R.string.scene_animation_cube
+            com.supernova.launcher.data.SceneApplyAnimation.ACCORDION -> R.string.scene_animation_accordion
+            com.supernova.launcher.data.SceneApplyAnimation.CUSTOM -> R.string.scene_animation_custom
+        }
+
+    private fun sceneCustomTransitionSummary(context: Context, scene: Scene): String =
+        scene.transition?.let { com.supernova.launcher.data.CustomTransition.parse(it) }?.name?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.scene_custom_transition_summary)
+
+    private fun pickSceneAnimation(context: Context, viewModel: LauncherViewModel, scene: Scene) {
+        val values = com.supernova.launcher.data.SceneApplyAnimation.entries
+        val labels = values.map { context.getString(sceneApplyAnimationLabel(it)) }.toTypedArray()
+        val checked = values.indexOf(scene.applyAnimation)
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.scene_change_animation)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                dialog.dismiss()
+                chooseSceneAnimation(context, viewModel, scene, values[which])
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun chooseSceneAnimation(
+        context: Context,
+        viewModel: LauncherViewModel,
+        scene: Scene,
+        chosen: com.supernova.launcher.data.SceneApplyAnimation
+    ) {
+        val pinned = scene.transition?.let { com.supernova.launcher.data.CustomTransition.parse(it) }
+        val current = com.supernova.launcher.data.CustomTransitionStore.raw(context)
+            ?.let { com.supernova.launcher.data.CustomTransition.parse(it) }
+        val custom = pinned ?: current
+        if (chosen == com.supernova.launcher.data.SceneApplyAnimation.CUSTOM && custom == null) {
+            openSceneTransitionBuilder(context, scene)
+            return
+        }
+        var next = scene.copy(
+            applyAnimation = chosen,
+            updatedAt = System.currentTimeMillis()
+        )
+        if (chosen == com.supernova.launcher.data.SceneApplyAnimation.CUSTOM && pinned == null && custom != null) {
+            next = next.copy(transition = com.supernova.launcher.data.CustomTransition.encode(custom))
+        }
+        save(viewModel, viewModel.scenes.value.map { if (it.id == scene.id) next else it })
+    }
+
+    private fun openSceneTransitionBuilder(context: Context, scene: Scene) {
+        val spec = scene.transition?.takeIf {
+            com.supernova.launcher.data.CustomTransition.parse(it) != null
+        } ?: com.supernova.launcher.data.CustomTransitionStore.raw(context)?.takeIf {
+            com.supernova.launcher.data.CustomTransition.parse(it) != null
+        }
+        val intent = android.content.Intent(
+            context,
+            com.supernova.launcher.ui.CustomTransitionBuilderActivity::class.java
+        )
+            .putExtra(com.supernova.launcher.ui.CustomTransitionBuilderActivity.EXTRA_SCENE_ID, scene.id)
+            .putExtra(com.supernova.launcher.ui.CustomTransitionBuilderActivity.EXTRA_SCENE_SPEC, spec.orEmpty())
+        if (context !is android.app.Activity) {
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
     }
 
     private fun toggleTransitionPin(context: Context, viewModel: LauncherViewModel, scene: Scene) {

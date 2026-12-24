@@ -63,7 +63,7 @@ Authored motion in the spirit of custom page transitions and rotatable icons. Lo
 
 ### Additive (not novel; deferred)
 
-Packaging and extending the existing chip language — Feel packs, drawer open timeline, richer scene-apply CustomTransition timelines — remains useful infrastructure. Scene apply already has a Flip/Cube wipe; full per-scene chip timelines can follow.
+Packaging and extending the existing chip language — Feel packs, drawer open timeline, richer scene-apply CustomTransition timelines — remains useful infrastructure. Scene apply now supports built-in transitions and per-scene custom chip timelines.
 
 ### Shipped from this fork’s backlog
 

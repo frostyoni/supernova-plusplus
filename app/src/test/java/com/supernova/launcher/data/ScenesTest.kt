@@ -87,6 +87,23 @@ class ScenesTest {
     }
 
     @Test
+    fun sceneApplyAnimationAndCustomTransitionSurviveRoundTrip() {
+        val spec = CustomTransition.encode(TransitionPresets.flip)
+        val scene = Scene(
+            id = "cinema",
+            name = "Cinema",
+            transition = spec,
+            applyAnimation = SceneApplyAnimation.FLIP_HORIZONTAL
+        )
+
+        val decoded = Scenes.decode(Scenes.encode(listOf(scene))).single()
+
+        assertEquals(SceneApplyAnimation.FLIP_HORIZONTAL, decoded.applyAnimation)
+        assertEquals(spec, decoded.transition)
+        assertEquals(SceneApplyAnimation.AUTO, Scene(id = "old", name = "Old").applyAnimation)
+    }
+
+    @Test
     fun sceneWithAFileBackedLayoutKeepsItsReference() {
         val scene = Scene(
             id = "work",

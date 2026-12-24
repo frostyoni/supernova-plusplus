@@ -1017,6 +1017,18 @@ class LauncherViewModel(
     @Volatile
     var sceneApplyMotion: SceneApplyMotion.Bridge? = null
 
+    private fun sceneApplyRequest(scene: Scene?): SceneApplyRequest {
+        if (scene == null) return SceneApplyRequest()
+        val custom = if (scene.applyAnimation == com.supernova.launcher.data.SceneApplyAnimation.CUSTOM) {
+            scene.transition?.takeIf { it.isNotBlank() }
+                ?.let { com.supernova.launcher.data.CustomTransition.parse(it) }
+                ?: com.supernova.launcher.data.CustomTransitionStore.load(getApplication())
+        } else {
+            null
+        }
+        return SceneApplyRequest(scene.applyAnimation, custom)
+    }
+
     // Two-minute Test: snapshot current layout, apply the scene, post the
     // quiet Revert/Keep notification. Returns false when a trial is already
     // running or the export failed.
@@ -1111,6 +1123,10 @@ class LauncherViewModel(
                 withContext(Dispatchers.Main) { onDone(false) }
                 return@launch
             }
+            val scene = runCatching {
+                Scenes.decode(preferences.snapshot().scenes).firstOrNull { it.id == active.targetId }
+            }.getOrNull()
+            val request = sceneApplyRequest(scene)
             val baseline = active.baselineJson
             val applied = active.appliedJson.takeIf { it.isNotBlank() }
             com.supernova.launcher.data.TrialStore.clear(app)
@@ -1161,7 +1177,7 @@ class LauncherViewModel(
                         motion.cancelCover()
                         onDone(false)
                     }
-                    else -> motion.reveal { onDone(true) }
+                    else -> motion.reveal(request) { onDone(true) }
                 }
             }
         }
@@ -1180,6 +1196,7 @@ class LauncherViewModel(
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             var wallpaperFailed = false
+            var revealRequest = SceneApplyRequest()
             val applied = sceneMutex.withLock {
                 try {
                     withContext(Dispatchers.Main) { sceneApplyMotion?.cover() }
@@ -1225,6 +1242,7 @@ class LauncherViewModel(
                             com.supernova.launcher.data.CustomTransitionStore.save(getApplication(), raw)
                         }
                     }
+                    revealRequest = sceneApplyRequest(scene)
                     scene.drawerMotion?.let { raw ->
                         com.supernova.launcher.data.DrawerMotionStore.restore(getApplication(), raw)
                     }
@@ -1312,7 +1330,7 @@ class LauncherViewModel(
                         motion.cancelCover()
                         onDone(false)
                     }
-                    else -> motion.reveal { finish(true) }
+                    else -> motion.reveal(revealRequest) { finish(true) }
                 }
             }
         }

@@ -1547,21 +1547,23 @@ class LauncherActivity :
         super.onDestroy()
     }
 
-    // Scene apply: cover the home with a snapshot, swap under it, then wipe.
+    // Scene apply: cover the home with a snapshot, swap under it, then play
+    // the scene's transition with the old and new home as its two surfaces.
     private fun installSceneApplyMotion() {
         viewModel.sceneApplyMotion = com.supernova.launcher.ui.SceneApplyMotion.bridge(
             root = binding.root,
             content = binding.root,
-            durationMs = {
+            scrollEffect = { viewModel.state.value.prefs.scrollEffect },
+            durationMs = { animation, custom ->
                 val prefs = viewModel.state.value.prefs
-                if (!com.supernova.launcher.ui.Animations.enabled(prefs)) {
-                    0L
-                } else {
-                    com.supernova.launcher.ui.Animations.duration(prefs, SCENE_APPLY_MS)
+                when {
+                    !com.supernova.launcher.ui.Animations.enabled(prefs) -> 0L
+                    animation == com.supernova.launcher.data.SceneApplyAnimation.CUSTOM && custom != null ->
+                        com.supernova.launcher.ui.Animations.customDuration(
+                            prefs, SCENE_APPLY_MS, custom.durationMs
+                        )
+                    else -> com.supernova.launcher.ui.Animations.duration(prefs, SCENE_APPLY_MS)
                 }
-            },
-            effect = {
-                com.supernova.launcher.ui.SceneApplyMotion.effectFor(viewModel.state.value.prefs.scrollEffect)
             },
             whenReady = { block ->
                 lifecycleScope.launch {

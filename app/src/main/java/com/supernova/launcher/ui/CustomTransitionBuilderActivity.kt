@@ -49,6 +49,8 @@ import com.supernova.launcher.data.CustomTransition
 import com.supernova.launcher.data.CustomTransitionStore
 import com.supernova.launcher.data.LauncherPreferences
 import com.supernova.launcher.data.Pref
+import com.supernova.launcher.data.SceneApplyAnimation
+import com.supernova.launcher.data.SceneTransitionPrompt
 import com.supernova.launcher.data.TransitionPresets
 import com.supernova.launcher.data.TransitionPrompt
 import com.supernova.launcher.ui.settings.preview.MotionPreviewParts
@@ -91,6 +93,9 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
 
     private var spec: CustomTransition = CustomTransition()
     private var populating = false
+
+    private val sceneId: String? by lazy { intent.getStringExtra(EXTRA_SCENE_ID)?.takeIf { it.isNotBlank() } }
+    private val sceneMode: Boolean get() = sceneId != null
 
     private val undoStack = ArrayDeque<CustomTransition>()
     private val redoStack = ArrayDeque<CustomTransition>()
@@ -136,9 +141,14 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
     private val hairline by lazy { ContextCompat.getColor(this, R.color.settingsDivider) }
     private val pill by lazy { ContextCompat.getColor(this, R.color.settingsPillBg) }
 
+    private fun initialSpec(): CustomTransition =
+        intent.getStringExtra(EXTRA_SCENE_SPEC)?.let(CustomTransition::parse)
+            ?: CustomTransitionStore.load(this)
+            ?: TransitionPresets.nod
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        spec = CustomTransitionStore.load(this) ?: TransitionPresets.nod
+        spec = initialSpec()
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         val background = ContextCompat.getColor(this, R.color.background)
@@ -222,7 +232,9 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
         )
         titleRow.addView(
             TextView(this).apply {
-                text = getString(R.string.custom_transition_builder)
+                text = getString(
+                    if (sceneMode) R.string.scene_change_animation else R.string.custom_transition_builder
+                )
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(ink)
@@ -473,6 +485,7 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
         jsonEditor.launch(
             Intent(this, CustomTransitionJsonActivity::class.java)
                 .putExtra(CustomTransitionJsonActivity.EXTRA_JSON, CustomTransition.encode(spec))
+                .putExtra(CustomTransitionJsonActivity.EXTRA_SCENE_TRANSITION, sceneMode)
         )
     }
 
@@ -482,10 +495,11 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
         card.addView(
             button(getString(R.string.custom_transition_prompt_copy), Kind.FILLED) {
                 val clipboard = getSystemService(ClipboardManager::class.java)
+                val prompt = if (sceneMode) SceneTransitionPrompt.build(spec) else TransitionPrompt.build(spec)
                 clipboard?.setPrimaryClip(
                     ClipData.newPlainText(
                         getString(R.string.custom_transition_prompt_title),
-                        TransitionPrompt.build(spec)
+                        prompt
                     )
                 )
                 Toast.makeText(this, R.string.custom_transition_prompt_copied, Toast.LENGTH_SHORT).show()
@@ -1030,7 +1044,50 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
 
     private fun save() {
         val named = if (spec.name.isBlank()) spec.copy(name = getString(R.string.custom_transition_builder)) else spec
-        if (named.validated() == null || !CustomTransitionStore.save(this, CustomTransition.encode(named))) {
+        val encoded = CustomTransition.encode(named)
+        if (named.validated() == null) {
+            Toast.makeText(this, R.string.labs_custom_transition_invalid, Toast.LENGTH_LONG).show()
+            return
+        }
+        val targetScene = sceneId
+        if (targetScene != null) {
+            saveSceneTransition(targetScene, encoded, named)
+        } else {
+            savePageTransition(encoded, named)
+        }
+    }
+
+    private fun saveSceneTransition(targetScene: String, encoded: String, named: CustomTransition) {
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                LauncherPreferences(applicationContext).editScene(targetScene) { scene ->
+                    scene.copy(
+                        transition = encoded,
+                        applyAnimation = SceneApplyAnimation.CUSTOM,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                }
+            }
+            if (!saved) {
+                Toast.makeText(
+                    this@CustomTransitionBuilderActivity,
+                    R.string.labs_custom_transition_invalid,
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            spec = named
+            Toast.makeText(
+                this@CustomTransitionBuilderActivity,
+                R.string.scene_transition_saved,
+                Toast.LENGTH_SHORT
+            ).show()
+            finish()
+        }
+    }
+
+    private fun savePageTransition(encoded: String, named: CustomTransition) {
+        if (!CustomTransitionStore.save(this, encoded)) {
             Toast.makeText(this, R.string.labs_custom_transition_invalid, Toast.LENGTH_LONG).show()
             return
         }
@@ -1072,14 +1129,16 @@ class CustomTransitionBuilderActivity : AppCompatActivity() {
 
     private fun density(): Float = resources.displayMetrics.density
 
-    private companion object {
-        const val HISTORY_LIMIT = 60
-        const val RECORD_COALESCE_MS = 900L
-        const val CHIP_SPAN = 0.2f
-        const val DEFAULT_BLUR_DP = 6f
-        const val DEFAULT_Z_DP = 40f
+    companion object {
+        const val EXTRA_SCENE_ID = "scene_id"
+        const val EXTRA_SCENE_SPEC = "scene_spec"
+        private const val HISTORY_LIMIT = 60
+        private const val RECORD_COALESCE_MS = 900L
+        private const val CHIP_SPAN = 0.2f
+        private const val DEFAULT_BLUR_DP = 6f
+        private const val DEFAULT_Z_DP = 40f
 
-        val ICON_COLOURS = intArrayOf(
+        private val ICON_COLOURS = intArrayOf(
             0xFF3F72AF.toInt(), 0xFF2E7D5B.toInt(), 0xFFA34E44.toInt(),
             0xFF7B4FA0.toInt(), 0xFFB8860B.toInt(), 0xFF4A6FA5.toInt()
         )

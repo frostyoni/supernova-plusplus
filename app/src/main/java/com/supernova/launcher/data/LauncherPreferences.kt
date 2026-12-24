@@ -184,6 +184,26 @@ class LauncherPreferences(private val context: Context) {
         }
     }
 
+    // One scene's stored fields, read-modify-written atomically so a builder
+    // saving a scene transition cannot race another scene edit.
+    suspend fun editScene(sceneId: String, transform: (Scene) -> Scene): Boolean {
+        var changed = false
+        context.supernovaStore.edit { prefs ->
+            val scenes = Scenes.decode(prefs[Pref.scenes.key].orEmpty())
+            if (scenes.none { it.id == sceneId }) return@edit
+            val next = scenes.map { scene ->
+                if (scene.id == sceneId) {
+                    changed = true
+                    transform(scene)
+                } else {
+                    scene
+                }
+            }
+            prefs[Pref.scenes.key] = Scenes.encode(next)
+        }
+        return changed
+    }
+
     suspend fun setDesktopPadding(horizontal: Int, vertical: Int) {
         context.supernovaStore.edit {
             it[Pref.desktopPaddingH.key] = Pref.desktopPaddingH.clamped(horizontal)

@@ -372,7 +372,7 @@
     <string name="settings_section_scenes">Scenes</string>
     <string name="scene_about">About scenes</string>
     <string name="scene_about_summary">Whole-home snapshots: layout, widgets, stacks, theme and motion</string>
-    <string name="scene_about_message">Scenes are named snapshots of your whole home setup—pages, folders, widget stacks, external widgets, wallpaper, icons and labels, swipe actions, pop-up widgets, grid size, gestures, hidden apps, icon pack/font, theme, drawer/feed, status/nav, motion timelines and appearance settings. Arrange the home for a moment you repeat (morning, work, evening, travel), then save a scene there.\n\nNot saved: per-widget host IDs, performance flags and permissions.\n\nApply manually any time. A weekday/time schedule is best-effort while the launcher is alive (and catches up on next start); it does not use exact alarms. Optional conditions (charging, calendar keyword) must all match; calendar titles are read locally. When several scenes are due, one applies (later clock time wins among timed scenes).\n\nScenes can share ideas with Contexts (charging, calendar, time of day), but a scene replaces the home setup; a context is a live presence used by the dock and widget stacks.</string>
+    <string name="scene_about_message">Scenes are named snapshots of your whole home setup—pages, folders, widget stacks, external widgets, wallpaper, icons and labels, swipe actions, pop-up widgets, grid size, gestures, hidden apps, icon pack/font, theme, drawer/feed, status/nav, motion timelines and appearance settings. Arrange the home for a moment you repeat (morning, work, evening, travel), then save a scene there.\n\nNot saved: per-widget host IDs, performance flags and permissions.\n\nApply manually any time. A weekday/time schedule is best-effort while the launcher is alive (and catches up on next start); it does not use exact alarms. Optional conditions (charging, calendar keyword) must all match; calendar titles are read locally. When several scenes are due, one applies (later clock time wins among timed scenes). Each scene can choose its change animation: fade in/out, 3D flip horizontal or vertical, zoom fade, cube, accordion, or a custom transition built from the timeline, JSON or an AI prompt.\n\nScenes can share ideas with Contexts (charging, calendar, time of day), but a scene replaces the home setup; a context is a live presence used by the dock and widget stacks.</string>
     <string name="scene_in_effect">In effect</string>
     <string name="scene_setting_count">%1$d settings saved</string>
     <string name="scene_full_layout">Full home layout</string>
@@ -1492,4 +1492,17 @@
     <string name="contexts_feed_leave">Leave feed setting alone</string>
     <string name="contexts_feed_show">Show feed</string>
     <string name="contexts_feed_hide">Hide feed</string>
+    <string name="scene_change_animation">Scene change animation</string>
+    <string name="scene_carries_animation">Scene change: %1$s</string>
+    <string name="scene_animation_auto">Follow page effect</string>
+    <string name="scene_animation_fade">Fade in / out</string>
+    <string name="scene_animation_flip_horizontal">3D flip horizontal</string>
+    <string name="scene_animation_flip_vertical">3D flip vertical</string>
+    <string name="scene_animation_zoom_fade">Zoom fade</string>
+    <string name="scene_animation_cube">Cube</string>
+    <string name="scene_animation_accordion">Accordion</string>
+    <string name="scene_animation_custom">Custom transition</string>
+    <string name="scene_custom_transition_builder">Custom scene transition</string>
+    <string name="scene_custom_transition_summary">Timeline, JSON or AI prompt</string>
+    <string name="scene_transition_saved">Scene transition saved</string>
 </resources>

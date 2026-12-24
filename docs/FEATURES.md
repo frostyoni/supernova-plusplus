@@ -5,13 +5,12 @@ A feature map for users and contributors.
 Legend: **stable** = used daily, believed solid · **experimental** = usable, rough
 edges known · **dropped** = considered and deliberately not done.
 
-Current release: **v1.1.14** (versionCode 50) — feed edge choice, shortcut
-panel, edge action fallback, gallery feed background and context feed mode,
-multi-source folder badge marks, full scene layout snapshots with a faster
-cross-fade, and a more compact Settings/Styles header with tab slide
-animation, on top of the scene baseline restore fixes, automatic-scene Undo
-bar, automation simulator, one-tap scene starters, predictive back, grouped
-conditions, condition groups, parameterized macros and cloning.
+Current release: **v1.1.15** (versionCode 51) — per-scene change animations
+(fade in/out, 3D flip horizontal/vertical, zoom fade, cube, accordion and a
+custom timeline builder with JSON and AI prompt), on top of v1.1.14's feed
+edge choice, shortcut panel, edge action fallback, gallery feed background,
+context feed mode, multi-source folder badge marks, full scene layout
+snapshots and compact Settings/Styles header.
 
 ---
 
@@ -181,7 +180,7 @@ conditions, condition groups, parameterized macros and cloning.
 - **Icon rotation and light direction** — *stable*. Global and per-icon rotation, kept full-size by default with an optional **Allow icon resize** fit, and five shadow light directions. Applies to apps, shortcuts and placed folders; each Edit preserves its own value.
 - **Action picker** — *stable*. Launch any app activity, Apply a scene, Open Scenes, and reorder optional popup rows from Settings → Popup menu rows.
 - **App states** — optional suspended/system-app visibility, muted suspended entries and guarded launching.
-- **Scenes** — time/day schedules can combine with extra activation/deactivation conditions, expiry, minimum duration, numeric priority and activate/deactivate macros (see Automation above). Legacy charging, battery-full/not-charging and calendar keyword conditions remain supported and are shown alongside the newer condition list. All selected activation conditions must match. **Apply** covers home with a snapshot, swaps underneath, then wipes with a Flip/Cube-style motion so the new layout does not flash. Scene layouts restore layout, scene preferences and label font plus only the scene's explicit style/motion/transition/theme/wallpaper fields; macros, contexts, condition groups, saved themes and unrelated stores are never overwritten by a scene. **Test** takes the same scoped snapshot, applies the same wipe, and posts a quiet ongoing notification (**Revert** / **Keep**) for two minutes; Revert and the timer restore only that scoped scene state with the same wipe. Contexts have the same Test entry: force the rule, turn the dock if bound, then Revert restores the previous dock page.
+- **Scenes** — time/day schedules can combine with extra activation/deactivation conditions, expiry, minimum duration, numeric priority and activate/deactivate macros (see Automation above). Legacy charging, battery-full/not-charging and calendar keyword conditions remain supported and are shown alongside the newer condition list. All selected activation conditions must match. **Apply** covers home with a snapshot, swaps underneath, then plays the scene's chosen change animation (follow page effect, fade in/out, 3D flip horizontal, 3D flip vertical, zoom fade, cube, accordion or a custom transition built from the timeline, JSON or AI prompt) so the new layout does not flash or pop. Scene layouts restore layout, scene preferences and label font plus only the scene's explicit style/motion/transition/theme/wallpaper fields; macros, contexts, condition groups, saved themes and unrelated stores are never overwritten by a scene. **Test** takes the same scoped snapshot, applies the same animation, and posts a quiet ongoing notification (**Revert** / **Keep**) for two minutes; Revert and the timer restore only that scoped scene state with the same animation. Contexts have the same Test entry: force the rule, turn the dock if bound, then Revert restores the previous dock page.
 - **Languages** — nine locale resources, an in-app picker on every Android
   version, and Android 13+ per-app language via the generated locale config.
 - **Local bangs** — `!a`, `!fol`, `!c`, `!s`, `!card`, `!calc`, `!p` / `!page`,
@@ -392,8 +391,10 @@ several paths need TalkBack, root, or Tasker to exercise on device.
 - Tasker / KWGT can **run** Supernova++ actions (inbound shortcuts only). The
   launcher does not expose variables or fire events back to Tasker (no icon-tint
   bridge). Parked until an opt-in local event bus is designed.
-- Scene apply plays a one-shot Flip/Cube-style wipe over a snapshot so the layout
-  does not flash; per-scene CustomTransition timelines are still parked.
+- Scene apply plays the scene's chosen change animation (built-ins or a
+  per-scene CustomTransition timeline) over a snapshot so the layout does not
+  flash. Custom timelines use the page-transition lane semantics and match the
+  builder's preview.
 - Scene / context **Test** needs notification permission for the shade Revert /
   Keep actions; the two-minute timer still fires without it. Only one trial at a
   time.

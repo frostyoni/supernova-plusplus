@@ -1,0 +1,6 @@
+Scene transitions:
+
+- Pick a scene change animation: fade in/out, 3D flip horizontal, 3D flip vertical, zoom fade, cube or accordion
+- Custom scene transition builder with timeline, JSON editor and AI prompt
+- Scene transitions save with each scene and travel in backups
+- Feed edge side, shortcut panel, gallery background and context feed mode from v1.1.14
