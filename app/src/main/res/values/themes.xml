@@ -463,7 +463,7 @@
     </style>
 
     <style name="TextAppearance.Supernova.SettingsTab" parent="TextAppearance.MaterialComponents.Button">
-        <item name="android:textSize">@dimen/text_display</item>
+        <item name="android:textSize">@dimen/text_title</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:textStyle">bold</item>

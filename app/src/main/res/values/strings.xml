@@ -1197,7 +1197,7 @@
     <string name="settings_section_scenes">Scenes</string>
     <string name="scene_about">About scenes</string>
     <string name="scene_about_summary">Whole-home snapshots: layout, widgets, stacks, theme and motion</string>
-    <string name="scene_about_message">Scenes are named snapshots of your whole home setup—pages, folders, widget stacks, external widgets, wallpaper, icons and labels, theme, drawer/feed, status/nav, motion timelines and safe appearance settings. Arrange the home for a moment you repeat (morning, work, evening, travel), then save a scene there.\n\nNot saved: gestures, hidden apps, icon pack/font, grid size, per-widget host IDs, performance flags and permissions.\n\nApply manually any time. A weekday/time schedule is best-effort while the launcher is alive (and catches up on next start); it does not use exact alarms. Optional conditions (charging, calendar keyword) must all match; calendar titles are read locally. When several scenes are due, one applies (later clock time wins among timed scenes).\n\nScenes can share ideas with Contexts (charging, calendar, time of day), but a scene replaces the home setup; a context is a live presence used by the dock and widget stacks.</string>
+    <string name="scene_about_message">Scenes are named snapshots of your whole home setup—pages, folders, widget stacks, external widgets, wallpaper, icons and labels, swipe actions, pop-up widgets, grid size, gestures, hidden apps, icon pack/font, theme, drawer/feed, status/nav, motion timelines and appearance settings. Arrange the home for a moment you repeat (morning, work, evening, travel), then save a scene there.\n\nNot saved: per-widget host IDs, performance flags and permissions.\n\nApply manually any time. A weekday/time schedule is best-effort while the launcher is alive (and catches up on next start); it does not use exact alarms. Optional conditions (charging, calendar keyword) must all match; calendar titles are read locally. When several scenes are due, one applies (later clock time wins among timed scenes).\n\nScenes can share ideas with Contexts (charging, calendar, time of day), but a scene replaces the home setup; a context is a live presence used by the dock and widget stacks.</string>
     <string name="scene_in_effect">In effect</string>
     <string name="scene_setting_count">%1$d settings saved</string>
     <string name="scene_full_layout">Full home layout</string>
@@ -1468,7 +1468,7 @@
     <string name="feed_enabled">Show before the first page</string>
     <string name="feed_enabled_subtitle">Show the feed as an additional home screen page before the first</string>
     <string name="feed_card_colors">Card colors</string>
-    <string name="feed_edge_swipe">Open with a left-edge swipe</string>
+    <string name="feed_edge_swipe">Open with an edge swipe</string>
     <string name="feed_show_search">Search bar</string>
     <string name="feed_bg_blur">Background blur</string>
     <string name="feed_shade_color">Shade color</string>
@@ -2670,4 +2670,22 @@
     <string name="automation_master_summary">Automatic scenes, contexts and background checks are on.</string>
     <string name="automation_master_off">Off — automatic scenes, contexts and background checks are paused.</string>
     <string name="automation_off_row">Automation is off</string>
+    <string name="feed_edge_side">Edge swipe side</string>
+    <string name="feed_edge_side_left">Left edge</string>
+    <string name="feed_edge_side_right">Right edge</string>
+    <string name="feed_shortcut_panel">Shortcut panel</string>
+    <string name="feed_shortcut_panel_subtitle">First edge swipe shows shortcuts; swipe again for the feed</string>
+    <string name="feed_edge_action">Edge swipe action</string>
+    <string name="feed_edge_action_subtitle">Runs when the feed and shortcut panel are not using the edge</string>
+    <string name="feed_bg_image">Background image</string>
+    <string name="feed_bg_image_none">None</string>
+    <string name="feed_bg_image_set">Custom image</string>
+    <string name="feed_bg_image_clear">Remove background image</string>
+    <string name="feed_bg_image_pick_failed">Couldn\'t load that image</string>
+    <string name="shortcut_panel_add">Add shortcut</string>
+    <string name="shortcut_panel_choose_title">Shortcut panel apps</string>
+    <string name="contexts_feed_binding">Feed while active</string>
+    <string name="contexts_feed_leave">Leave feed setting alone</string>
+    <string name="contexts_feed_show">Show feed</string>
+    <string name="contexts_feed_hide">Hide feed</string>
 </resources>

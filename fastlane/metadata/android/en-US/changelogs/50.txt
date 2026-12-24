@@ -1,0 +1,10 @@
+Feed, scenes and settings:
+
+- Folder badges mark multi-app counts with a superscript *
+- Feed edge swipe left/right; optional shortcut panel (swipe for shortcuts, again for feed)
+- Edge action when feed and shortcut panel are off
+- Gallery feed background with shade and blur
+- Contexts can show or hide the feed
+- Full scene snapshots keep swipe actions, pop-up widgets, icons, folders, grid
+- Faster scene fade; compact Settings/Styles header with slide
+- Tests: badge sources, context feed, scenes

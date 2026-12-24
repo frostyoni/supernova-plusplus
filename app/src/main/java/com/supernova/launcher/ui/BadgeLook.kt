@@ -22,7 +22,13 @@ class BadgeLook(private val prefs: LauncherPrefs, private val density: Float) {
 
     // iconColor is the app icon's dominant color: what Dots badges are
     // colored with, and what a Dynamic badge without a picture falls back to.
-    fun wrap(icon: Drawable, count: Int, iconColor: Int? = null, face: Bitmap? = null): Drawable {
+    fun wrap(
+        icon: Drawable,
+        count: Int,
+        iconColor: Int? = null,
+        face: Bitmap? = null,
+        multiSource: Boolean = false
+    ): Drawable {
         val style = BadgeStyle.effective(prefs)
         val spec = BadgeSpec(
             style = style,
@@ -32,7 +38,8 @@ class BadgeLook(private val prefs: LauncherPrefs, private val density: Float) {
             textColor = LabelStyler.parseColor(prefs.badgeTextColor, BadgeDrawable.DEFAULT_TEXT_COLOR),
             cornerFraction = prefs.badgeCornerRadius / BadgeLimits.CORNER_ROUND.toFloat(),
             outline = prefs.badgeOutline,
-            onCorner = prefs.badgeOnCorner
+            onCorner = prefs.badgeOnCorner,
+            multiSource = multiSource
         )
         return BadgeDrawable(icon, count, spec, density, face)
     }

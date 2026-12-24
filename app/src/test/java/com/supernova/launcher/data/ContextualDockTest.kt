@@ -131,6 +131,17 @@ class ContextualDockTest {
     }
 
     @Test
+    fun contextFeedModeOverridesOnlyWhenSet() {
+        assertTrue(null.effectiveFeedEnabled(true))
+        assertFalse(null.effectiveFeedEnabled(false))
+        assertFalse(rule("leave", ContextTrigger.WIRED_HEADPHONES).effectiveFeedEnabled(false))
+        assertTrue(rule("show", ContextTrigger.WIRED_HEADPHONES).copy(feedMode = ContextFeedMode.SHOW).effectiveFeedEnabled(false))
+        assertFalse(rule("hide", ContextTrigger.WIRED_HEADPHONES).copy(feedMode = ContextFeedMode.HIDE).effectiveFeedEnabled(true))
+        val saved = rule("feed", ContextTrigger.WIRED_HEADPHONES).copy(feedMode = ContextFeedMode.HIDE)
+        assertEquals(saved, ContextRules.parse(ContextRules.encode(listOf(saved))).single())
+    }
+
+    @Test
     fun timeWindowChecksDaysAndMinutes() {
         val weekdayMornings = rule("t", ContextTrigger.TIME_WINDOW, days = setOf(1, 2, 3, 4, 5), from = 9 * 60, until = 17 * 60)
         assertTrue(ContextMatcher.matches(weekdayMornings, facts(minute = 9 * 60, day = 3)))

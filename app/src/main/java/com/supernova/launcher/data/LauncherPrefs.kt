@@ -266,7 +266,15 @@ data class FeedPrefs(
     val feedShowContacts: Boolean = false,
     val feedShowUsage: Boolean = false,
     val feedShowNotifications: Boolean = false,
-    val feedShortcutRows: Int = 1
+    val feedShortcutRows: Int = 1,
+    val feedEdgeSide: FeedEdgeSide = FeedEdgeSide.LEFT,
+    // Encoded GestureBinding run from the chosen edge when the feed and
+    // shortcut panel are not using the edge.
+    val feedEdgeAction: String = "",
+    val feedShortcutPanel: Boolean = false,
+    val feedShortcutApps: Set<String> = emptySet(),
+    // Base64 JPEG for the feed background picture; blank uses the wallpaper.
+    val feedBgImage: String = ""
 )
 
 @Serializable
@@ -558,6 +566,11 @@ data class LauncherPrefs(
     val feedShowUsage: Boolean get() = feed.feedShowUsage
     val feedShowNotifications: Boolean get() = feed.feedShowNotifications
     val feedShortcutRows: Int get() = feed.feedShortcutRows
+    val feedEdgeSide: FeedEdgeSide get() = feed.feedEdgeSide
+    val feedEdgeAction: String get() = feed.feedEdgeAction
+    val feedShortcutPanel: Boolean get() = feed.feedShortcutPanel
+    val feedShortcutApps: Set<String> get() = feed.feedShortcutApps
+    val feedBgImage: String get() = feed.feedBgImage
     val themeMode: ThemeMode get() = appearance.themeMode
     val themeScheduleStart: Int get() = appearance.themeScheduleStart
     val themeScheduleEnd: Int get() = appearance.themeScheduleEnd

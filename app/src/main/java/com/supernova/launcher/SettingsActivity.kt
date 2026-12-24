@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.TextView
@@ -130,6 +131,25 @@ class SettingsActivity : AppCompatActivity() {
             if (uri != null) useCustomFont(uri)
         }
 
+    // The feed's background picture from the gallery, kept as a compressed
+    // base64 JPEG in prefs so backups and scenes carry it.
+    private val feedBackgroundLauncher =
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            lifecycleScope.launch {
+                val encoded = withContext(Dispatchers.IO) {
+                    com.supernova.launcher.data.FeedBackgroundCodec.encode(this@SettingsActivity, uri)
+                }
+                if (encoded == null) {
+                    Toast.makeText(
+                        this@SettingsActivity, R.string.feed_bg_image_pick_failed, Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    viewModel.set(Pref.feedBgImage, encoded)
+                }
+            }
+        }
+
     // Copies and validates the picked file, then makes it every label's font.
     // A file the store refuses leaves the stored one and the setting as they
     // were, and says why.
@@ -193,7 +213,14 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var tabSwipe: SettingsTabSwipe
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) tabSwipe.finishSettle()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            tabSwipe.finishSettle()
+            if (::binding.isInitialized) {
+                binding.settingsRecycler.animate().cancel()
+                binding.settingsRecycler.translationX = 0f
+                binding.settingsRecycler.alpha = 1f
+            }
+        }
         return super.dispatchTouchEvent(ev)
     }
 
@@ -640,6 +667,21 @@ class SettingsActivity : AppCompatActivity() {
                     viewModel.setGestureBinding(gesture, it)
                 }
             },
+            editEdgeAction = {
+                showActionPicker(
+                    getString(R.string.feed_edge_action),
+                    GestureDefaults.pickerActions.filterNot { it == GestureAction.OPEN_FEED }
+                ) {
+                    val stored = if (it.action == GestureAction.NONE) "" else GestureDefaults.encodeBinding(it)
+                    viewModel.set(Pref.feedEdgeAction, stored)
+                }
+            },
+            pickFeedBackground = {
+                feedBackgroundLauncher.launch(
+                    androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            clearFeedBackground = { viewModel.set(Pref.feedBgImage, "") },
             editHomeButton = {
                 showActionPicker(getString(R.string.home_button_action), HomeButtonAction.choices, ::saveHomeButton)
             },
@@ -790,7 +832,8 @@ class SettingsActivity : AppCompatActivity() {
             getSystemService(InputMethodManager::class.java)?.showSoftInput(binding.rootSearchInput, 0)
         }
         binding.settingsTabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) = selectTab(Tab.entries[tab.position])
+            override fun onTabSelected(tab: TabLayout.Tab) =
+                selectTab(Tab.entries[tab.position], fromSwipe = tabSwipe.justLanded)
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
             override fun onTabReselected(tab: TabLayout.Tab) = Unit
         })
@@ -1585,8 +1628,12 @@ class SettingsActivity : AppCompatActivity() {
             ?.scrollToPositionWithOffset(position, dp(72))
     }
 
-    private fun selectTab(tab: Tab) {
+    private fun selectTab(tab: Tab, fromSwipe: Boolean = false) {
         if (tab == currentTab) return
+        val old = currentTab
+        val list = binding.settingsRecycler
+        val canSlide = !fromSwipe && currentSection == null && list.width > 0 &&
+            Animations.enabled(viewModel.state.value.prefs)
         // A section's search lives in its toolbar, which the other tab
         // doesn't show, so it ends here. A query in the pill stays: both
         // tabs wear the pill.
@@ -1594,6 +1641,19 @@ class SettingsActivity : AppCompatActivity() {
         currentTab = tab
         currentSection = null
         render()
+        if (canSlide) {
+            list.animate().cancel()
+            val rtl = list.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            val direction = if ((tab.ordinal > old.ordinal) != rtl) 1 else -1
+            list.translationX = direction * list.width * TAB_SLIDE_START
+            list.alpha = 0f
+            list.animate()
+                .translationX(0f)
+                .alpha(1f)
+                .setDuration(TAB_SLIDE_MS)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
     }
 
     // A row of the open page into view, flashed as a search landing is: where
@@ -3242,6 +3302,8 @@ class SettingsActivity : AppCompatActivity() {
         // Rows the root list shows under its header on a phone: one of
         // these needs no scroll to come back to.
         private const val ROOT_ROWS_IN_VIEW = 8
+        private const val TAB_SLIDE_START = 0.22f
+        private const val TAB_SLIDE_MS = 180L
 
         // Deep link from the global search overlay's settings results.
         // The home search bar's "Search bar settings" row opens the bar's

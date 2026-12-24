@@ -150,7 +150,12 @@ class BackupRoundTripTest {
             feedShortcutRows = 3,
             feedBarButtons = "VOICE",
             feedBgBlur = 18,
-            feedShadeColor = "#66112233"
+            feedShadeColor = "#66112233",
+            feedEdgeSide = FeedEdgeSide.RIGHT,
+            feedEdgeAction = "OPEN_SEARCH",
+            feedShortcutPanel = true,
+            feedShortcutApps = setOf("0/com.music/com.music.Main"),
+            feedBgImage = "image-data"
         ),
         appearance = AppearancePrefs(
             badges = true,

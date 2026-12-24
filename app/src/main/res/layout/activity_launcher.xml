@@ -699,6 +699,15 @@
         android:inflatedId="@+id/feedPane"
         android:layout="@layout/view_feed_pane" />
 
+    <!-- Shortcut panel: the first edge swipe when enabled opens this rail;
+         the second expands the feed over it, fading the icons. -->
+    <ViewStub
+        android:id="@+id/shortcutPanelStub"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:inflatedId="@+id/shortcutPanelPane"
+        android:layout="@layout/view_shortcut_panel" />
+
     <!-- Opaque status and navigation bars, drawn here: from targetSdk 35 the
          window's bar colours are ignored (edge-to-edge is enforced), so the
          Transparent status bar / navigation bar settings paint these bands

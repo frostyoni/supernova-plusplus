@@ -178,13 +178,13 @@ object SceneApplyMotion {
             ObjectAnimator.ofFloat(view, View.ALPHA, 1f, 0f).setDuration(duration)
     }
 
-    // Prefer the home scroll effect when it is a wipe-like one; else Flip.
+    // Keep the page's own wipe when it reads as a deliberate reveal; every
+    // other page effect gets the quick cross-fade, so a scene change never
+    // flips or tumbles the whole home.
     fun effectFor(prefsEffect: ScrollEffect): ScrollEffect = when (prefsEffect) {
-        ScrollEffect.NONE, ScrollEffect.CUSTOM, ScrollEffect.SIMPLE, ScrollEffect.PARALLAX,
-        ScrollEffect.PUSH, ScrollEffect.TABLET, ScrollEffect.CARD_STACK, ScrollEffect.DEPTH,
-        ScrollEffect.GLASS, ScrollEffect.THROW, ScrollEffect.WIPE, ScrollEffect.IN_AND_OUT,
-        ScrollEffect.SWING, ScrollEffect.ZOOM -> ScrollEffect.FLIP
-        else -> prefsEffect
+        ScrollEffect.CUBE, ScrollEffect.REVOLVING_DOOR, ScrollEffect.FLIP_VERTICAL,
+        ScrollEffect.FADE, ScrollEffect.ZOOM_FADE, ScrollEffect.ACCORDION -> prefsEffect
+        else -> ScrollEffect.FADE
     }
 
     private const val COVER_Z = 10_000f

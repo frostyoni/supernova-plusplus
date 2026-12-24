@@ -33,6 +33,7 @@ import com.supernova.launcher.data.AutoSurfaceStore
 import com.supernova.launcher.data.ChargerProbe
 import com.supernova.launcher.data.ConditionTrees
 import com.supernova.launcher.data.ContextCondition
+import com.supernova.launcher.data.ContextFeedMode
 import com.supernova.launcher.data.ContextNeed
 import com.supernova.launcher.data.ContextRule
 import com.supernova.launcher.data.ContextTrigger
@@ -126,6 +127,10 @@ object ContextualDockSettings {
                                 if (rule.enabled) ruleStatus(context, rule, dockPages)
                                 else context.getString(R.string.contexts_disabled)
                             )
+                            if (rule.feedMode != ContextFeedMode.LEAVE) {
+                                append(" · ")
+                                append(context.getString(feedModeLabel(rule.feedMode)))
+                            }
                             if (mine.isNotEmpty()) {
                                 append('\n')
                                 append(context.getString(R.string.setup_conflicts_row_hint, mine.size))
@@ -554,6 +559,20 @@ object ContextualDockSettings {
             onClick = {
                 sheet.dialog.dismiss()
                 choosePage(context, viewModel, existing = rule, draft = rule) { updated ->
+                    save(context, updated)
+                    reopen(updated)
+                }
+            }
+        )
+
+        sheet.row(
+            title = context.getString(R.string.contexts_feed_binding),
+            subtitle = context.getString(feedModeLabel(rule.feedMode)),
+            icon = R.drawable.ic_settings_feed,
+            iconColor = AutomationUi.mutedColor(context),
+            onClick = {
+                sheet.dialog.dismiss()
+                chooseFeedMode(context, draft = rule) { updated ->
                     save(context, updated)
                     reopen(updated)
                 }
@@ -995,6 +1014,29 @@ object ContextualDockSettings {
             fromMinute % 60,
             is24
         ).apply { setTitle(R.string.contextual_dock_from) }.show()
+    }
+
+    private fun feedModeLabel(mode: ContextFeedMode): Int = when (mode) {
+        ContextFeedMode.LEAVE -> R.string.contexts_feed_leave
+        ContextFeedMode.SHOW -> R.string.contexts_feed_show
+        ContextFeedMode.HIDE -> R.string.contexts_feed_hide
+    }
+
+    private fun chooseFeedMode(
+        context: Context,
+        draft: ContextRule,
+        onPicked: (ContextRule) -> Unit
+    ) {
+        val values = ContextFeedMode.entries
+        val labels = values.map { context.getString(feedModeLabel(it)) }.toTypedArray()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.contexts_feed_binding)
+            .setSingleChoiceItems(labels, values.indexOf(draft.feedMode)) { picked, which ->
+                picked.dismiss()
+                onPicked(draft.copy(feedMode = values[which]))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun choosePage(

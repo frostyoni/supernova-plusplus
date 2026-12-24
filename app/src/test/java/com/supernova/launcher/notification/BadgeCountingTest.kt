@@ -122,4 +122,26 @@ class BadgeCountingTest {
         assertEquals(3, badges.sum(listOf(app, app, ann)))
         assertEquals(0, badges.sum(emptyList()))
     }
+
+    @Test
+    fun aFolderSummaryCountsTheContributingSources() {
+        val mail = BadgeTarget("0/com.mail")
+        val badges = state(
+            listOf(
+                chat.copy(shortcutId = "ann", number = 3),
+                chat.copy(appKey = "0/com.mail", number = 2)
+            )
+        )
+        val one = badges.folderBadge(listOf(mail, mail))
+        assertEquals(2, one.count)
+        assertEquals(1, one.sources)
+        val two = badges.folderBadge(listOf(mail, mail, ann, bob))
+        assertEquals(5, two.count)
+        assertEquals(2, two.sources)
+        // Beside its own app the shortcut does not add a second source.
+        val own = badges.folderBadge(listOf(app, ann))
+        assertEquals(3, own.count)
+        assertEquals(1, own.sources)
+        assertEquals(0, badges.folderBadge(listOf(bob)).sources)
+    }
 }

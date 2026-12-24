@@ -17,6 +17,7 @@ import com.supernova.launcher.data.LauncherItem
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.gesture.ActionShortcut
 import com.supernova.launcher.notification.BadgeTarget
+import com.supernova.launcher.notification.BadgeState
 import com.supernova.launcher.notification.SupernovaNotificationListener
 import com.supernova.launcher.ui.theme.Styles
 import com.supernova.launcher.ui.theme.SurfaceId
@@ -84,23 +85,25 @@ class ItemIcons(private val context: Context, private val viewModel: LauncherVie
         return BadgeTarget("${user.hashCode()}/$packageName", shortcutId)
     }
 
-    // Summed unread count over a folder's members, honoring the badge
-    // allowlist; 0 unless folder badges are on.
-    fun folderBadgeCount(folder: LauncherItem): Int {
+    // Summed unread count and number of contributing apps/shortcuts over a
+    // folder's members, honoring the badge allowlist; 0 unless folder badges
+    // are on.
+    fun folderBadge(folder: LauncherItem): BadgeState.FolderBadge {
         val prefs = viewModel.state.value.prefs
-        if (!prefs.badges || !prefs.folderBadges) return 0
+        if (!prefs.badges || !prefs.folderBadges) return BadgeState.FolderBadge(0, 0)
         val targets = viewModel.folderLeaves(folder.id).mapNotNull { member ->
             member.packageName
                 ?.takeIf { badgeAllowed(prefs, it, member.className, member.userSerial) }
                 ?.let { badgeTarget(it, member.userSerial, member.shortcutId) }
         }
-        return SupernovaNotificationListener.badgeState.value.sum(targets)
+        return SupernovaNotificationListener.badgeState.value.folderBadge(targets)
     }
 
     // Wraps an icon in a badge with a known count. Folders have no single
     // app, so a Dynamic badge is a dot in the badge color there.
-    fun badgeDrawable(icon: Drawable, count: Int): Drawable =
-        BadgeLook(viewModel.state.value.prefs, context.resources.displayMetrics.density).wrap(icon, count)
+    fun badgeDrawable(icon: Drawable, count: Int, multiSource: Boolean = false): Drawable =
+        BadgeLook(viewModel.state.value.prefs, context.resources.displayMetrics.density)
+            .wrap(icon, count, multiSource = multiSource)
 
     // A drawer folder's icon with its members' summed count, when folder
     // badges are on.
@@ -117,8 +120,8 @@ class ItemIcons(private val context: Context, private val viewModel: LauncherVie
                 null
             }
         }
-        val count = SupernovaNotificationListener.badgeState.value.sum(targets)
-        return if (count > 0) badgeDrawable(icon, count) else icon
+        val badge = SupernovaNotificationListener.badgeState.value.folderBadge(targets)
+        return if (badge.count > 0) badgeDrawable(icon, badge.count, multiSource = badge.sources > 1) else icon
     }
 
     // An app's icon for a bind on the main thread: from the cache, or null

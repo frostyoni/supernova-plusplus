@@ -1,18 +1,35 @@
 package com.supernova.launcher.ui
 
+import android.annotation.SuppressLint
+import android.graphics.Color
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
+import com.supernova.launcher.R
+import com.supernova.launcher.data.FeedBackgroundCodec
+import com.supernova.launcher.data.FeedEdgeSide
 import com.supernova.launcher.data.LaunchableApp
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.Pref
 import com.supernova.launcher.databinding.ActivityLauncherBinding
 import com.supernova.launcher.databinding.ViewFeedPaneBinding
+import com.supernova.launcher.databinding.ViewShortcutPanelBinding
+import com.supernova.launcher.gesture.GestureAction
+import com.supernova.launcher.gesture.GestureBinding
+import com.supernova.launcher.gesture.GestureDefaults
 import com.supernova.launcher.feed.CalendarCardSource
 import com.supernova.launcher.feed.ContactsCardSource
 import com.supernova.launcher.feed.FeedOrder
@@ -22,12 +39,14 @@ import com.supernova.launcher.feed.UsageCardSource
 import com.supernova.launcher.ui.theme.Styles
 import com.supernova.launcher.ui.theme.SurfaceId
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 // Owns the feed page: a ViewStub-lazy sibling overlay pane on the workspace's
@@ -43,6 +62,7 @@ import kotlin.math.abs
 //
 // A long-press picks a card up and a drag moves it within its group; let go
 // where it was, it opens the card's menu instead (FeedCardDrag).
+@Suppress("LargeClass", "LongParameterList")
 class FeedController(
     private val binding: ActivityLauncherBinding,
     private val viewModel: LauncherViewModel,
@@ -54,7 +74,10 @@ class FeedController(
     private val canPullFromWorkspace: (x: Float, y: Float) -> Boolean = { _, _ -> false },
     // A long-press has armed an item drag (its menu is up): the gesture is
     // that drag's, wherever it started.
-    private val itemDragArmed: () -> Boolean = { false }
+    private val itemDragArmed: () -> Boolean = { false },
+    // Whether the feed is available now (the user's switch, overridden by
+    // any active context's feed setting).
+    private val feedAllowed: () -> Boolean = { viewModel.state.value.prefs.feedEnabled }
 ) {
 
     // The wallpaper's blur behind the page (feedBgBlur), following how far
@@ -89,6 +112,9 @@ class FeedController(
         fun addWidgetCard()
 
         fun addShortcutsCard()
+
+        // The edge swipe action when the feed and shortcut panel are off.
+        fun runEdgeAction(binding: GestureBinding)
     }
 
     enum class TouchResult { PASS, TAKE_OVER, CONSUMED }
@@ -98,7 +124,13 @@ class FeedController(
     var isOpen = false
         private set
 
+    var isPanelOpen = false
+        private set
+
+    val isAnyOpen: Boolean get() = isOpen || isPanelOpen
+
     private var ui: ViewFeedPaneBinding? = null
+    private var panelUi: ViewShortcutPanelBinding? = null
     private var shown = false
     private var pausedWhileHidden = false
 
@@ -149,32 +181,61 @@ class FeedController(
     private var edgeTracking = false
     // Armed by the page-0 pull rather than the edge gutter.
     private var pullTracking = false
-    // Armed while open: a leftward swipe closes.
+    // Armed while open: a swipe back toward the edge closes.
     private var closeTracking = false
     private var dragging = false
-    // translationX at the drag's start (0 open, -width closed).
+    // Opening feed from the open shortcut panel: the panel fades with it.
+    private var fromPanel = false
+    // translationX at the drag's start (0 open, parked on the chosen edge).
     private var dragOrigin = 0f
     private var downX = 0f
     private var downY = 0f
     private var velocityTracker: VelocityTracker? = null
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val minFlingVelocity = ViewConfiguration.get(context).scaledMinimumFlingVelocity * 4
+    // The edge-side and direction of the gesture that is in progress.
+    private var trackSide = FeedEdgeSide.LEFT
+    private var trackInward = 1f
+
+    // Shortcut panel drag state.
+    private var panelEdgeTracking = false
+    private var panelFeedTracking = false
+    private var panelDragging = false
+    private var panelDragStart = 0f
+    private var panelProgress = 0f
+    private var panelTravel = 0
+    private var panelOpen = false
+
+    // Edge action fallback while the feed and shortcut panel are off.
+    private var actionEdgeTracking = false
+    private var actionEdgeActive = false
+    private var actionEdgeBinding: GestureBinding? = null
 
     private var appliedStyle: List<Any?>? = null
+    private var appliedEdgeSide: FeedEdgeSide? = null
+    private var appliedPanelApps: Set<String>? = null
+    private var appliedImageKey: String? = null
+    private var backgroundJob: Job? = null
+    private var backgroundShown = false
 
     // ---- Open / close ----------------------------------------------------
 
     fun open() {
         if (isOpen || dragging) return
+        hidePanelForFeed()
         val pane = ensureInflated().root
         isOpen = true
         pausedWhileHidden = false
         beginShown()
+        val side = edgeSide()
+        pane.animate().cancel()
+        pane.translationX = closedX(paneWidth(), side)
         pane.visibility = View.VISIBLE
         pane.doOnLayout {
             if (!isOpen) return@doOnLayout
+            val closed = closedX(pane.width.coerceAtLeast(1), side)
             if (Animations.enabled(viewModel.state.value.prefs)) {
-                if (pane.translationX == 0f) pane.translationX = -paneWidth().toFloat()
+                if (pane.translationX != 0f) pane.translationX = closed
                 val duration = Animations.duration(viewModel.state.value.prefs, OPEN_MS)
                 pane.animate()
                     .translationX(0f)
@@ -196,21 +257,23 @@ class FeedController(
     }
 
     fun close() {
+        closePanel()
         if (!isOpen && !dragging) return
         isOpen = false
         dragging = false
+        fromPanel = false
         pausedWhileHidden = false
         stopTracking()
         endShown()
         val pane = ui?.root ?: return
-        val width = paneWidth().toFloat()
+        val closed = closedX(paneWidth(), edgeSide())
         pane.animate().cancel()
         if (Animations.enabled(viewModel.state.value.prefs)) {
             val duration = Animations.duration(viewModel.state.value.prefs, CLOSE_MS)
             // Said outright: the view's animator keeps whichever interpolator
             // it was last given, and that may be a swipe's settle.
             pane.animate()
-                .translationX(-width)
+                .translationX(closed)
                 .setDuration(duration)
                 .setInterpolator(DecelerateInterpolator())
                 .withEndAction {
@@ -219,7 +282,7 @@ class FeedController(
                 .start()
             animateHomeFade(0f, duration, null)
         } else {
-            pane.translationX = -width
+            pane.translationX = closed
             pane.visibility = View.GONE
             applyHomeFade(0f)
         }
@@ -267,11 +330,28 @@ class FeedController(
         }
     }
 
-    // ---- Left-edge swipe (fed by LauncherActivity.dispatchTouchEvent) ----
+    // ---- Edge swipe (fed by LauncherActivity.dispatchTouchEvent) ----
 
     // True while a swipe that began on the workspace may still become a
     // feed pull; the pager's overscroll opener stands down for it.
-    val isTracking: Boolean get() = edgeTracking || pullTracking || dragging
+    val isTracking: Boolean get() = trackingAny || dragging || panelDragging || actionEdgeTracking || actionEdgeActive
+
+    private val feedTracking: Boolean get() = edgeTracking || pullTracking || closeTracking
+    private val panelTracking: Boolean get() = panelEdgeTracking || panelFeedTracking
+    private val trackingAny: Boolean get() = feedTracking || panelTracking
+
+    private fun edgeSide(): FeedEdgeSide = viewModel.state.value.prefs.feedEdgeSide
+
+    private fun inwardSign(side: FeedEdgeSide): Float = FeedEdgeGeometry.inwardSign(side)
+
+    private fun closedX(width: Int, side: FeedEdgeSide): Float =
+        FeedEdgeGeometry.closedTranslation(width, side)
+
+    private fun closedPanelX(width: Int, side: FeedEdgeSide): Float = closedX(width, side)
+
+    private fun atEdge(x: Float, side: FeedEdgeSide): Boolean = FeedEdgeGeometry.atEdge(
+        x, binding.root.width.coerceAtLeast(1), context.dp(EDGE_GUTTER_DP), side
+    )
 
     fun onTouch(ev: MotionEvent): TouchResult {
         when (ev.actionMasked) {
@@ -279,16 +359,43 @@ class FeedController(
                 edgeTracking = false
                 pullTracking = false
                 closeTracking = false
+                panelEdgeTracking = false
+                panelFeedTracking = false
+                actionEdgeTracking = false
+                actionEdgeActive = false
+                actionEdgeBinding = null
                 dragging = false
+                panelDragging = false
                 val prefs = viewModel.state.value.prefs
-                if (!prefs.feedEnabled) return TouchResult.PASS
-                if (isOpen) {
+                val allowed = feedAllowed()
+                val side = prefs.feedEdgeSide
+                trackSide = side
+                trackInward = inwardSign(side)
+                val edge = atEdge(ev.x, side)
+                val edgeOwned = prefs.feedEdgeSwipe && allowed
+                if (!edgeOwned) {
+                    val binding = prefs.feedEdgeAction.takeIf { it.isNotBlank() }
+                        ?.let(GestureDefaults::decodeBinding)
+                    if (edge && binding != null && binding.action != GestureAction.NONE) {
+                        actionEdgeTracking = true
+                        actionEdgeBinding = binding
+                        downX = ev.x
+                        downY = ev.y
+                        velocityTracker = VelocityTracker.obtain().also { it.addMovement(ev) }
+                    }
+                    if (actionEdgeTracking) return TouchResult.PASS
+                    if (!allowed) return TouchResult.PASS
+                    pullTracking = canPullFromWorkspace(ev.x, ev.y)
+                } else if (isOpen) {
                     closeTracking = true
+                } else if (panelOpen) {
+                    panelFeedTracking = prefs.feedShortcutPanel && prefs.feedEdgeSwipe
+                } else if (edge && prefs.feedEdgeSwipe) {
+                    if (prefs.feedShortcutPanel) panelEdgeTracking = true else edgeTracking = true
                 } else {
-                    edgeTracking = prefs.feedEdgeSwipe && ev.x <= context.dp(EDGE_GUTTER_DP)
-                    pullTracking = !edgeTracking && canPullFromWorkspace(ev.x, ev.y)
+                    pullTracking = canPullFromWorkspace(ev.x, ev.y)
                 }
-                if (edgeTracking || pullTracking || closeTracking) {
+                if (trackingAny) {
                     downX = ev.x
                     downY = ev.y
                     velocityTracker = VelocityTracker.obtain().also { it.addMovement(ev) }
@@ -298,13 +405,22 @@ class FeedController(
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // A second finger is a pinch or a two-finger gesture, never
                 // a page pull.
-                if (!dragging) stopTracking()
-                return if (dragging) TouchResult.CONSUMED else TouchResult.PASS
+                if (!dragging && !panelDragging) stopTracking()
+                return if (dragging || panelDragging) TouchResult.CONSUMED else TouchResult.PASS
             }
             MotionEvent.ACTION_MOVE -> {
+                if (panelDragging) {
+                    velocityTracker?.addMovement(ev)
+                    dragPanelTo(ev.x)
+                    return TouchResult.CONSUMED
+                }
                 if (dragging) {
                     velocityTracker?.addMovement(ev)
                     dragTo(ev.x)
+                    return TouchResult.CONSUMED
+                }
+                if (actionEdgeActive) {
+                    velocityTracker?.addMovement(ev)
                     return TouchResult.CONSUMED
                 }
                 // A card picked up in the pane is being moved: a sideways
@@ -313,29 +429,62 @@ class FeedController(
                     stopTracking()
                     return TouchResult.PASS
                 }
-                if (edgeTracking || pullTracking || closeTracking) {
+                if (panelFeedTracking && panelOpen) {
                     velocityTracker?.addMovement(ev)
                     val dx = ev.x - downX
                     val dy = ev.y - downY
-                    val opening = edgeTracking || pullTracking
-                    val towards = if (opening) dx else -dx
+                    val inward = dx * trackInward
+                    if (inward > touchSlop && inward > abs(dy) * DIRECTION_BIAS) {
+                        if (itemDragArmed()) {
+                            stopTracking()
+                            return TouchResult.PASS
+                        }
+                        startDrag(ev.x, fromPanel = true)
+                        return TouchResult.TAKE_OVER
+                    }
+                    if (-inward > touchSlop && -inward > abs(dy) * DIRECTION_BIAS) {
+                        startPanelCloseDrag(ev.x)
+                        return TouchResult.TAKE_OVER
+                    }
+                    if (abs(dy) > touchSlop && abs(dy) >= abs(inward)) stopTracking()
+                    return TouchResult.PASS
+                }
+                if (actionEdgeTracking) {
+                    velocityTracker?.addMovement(ev)
+                    val dx = ev.x - downX
+                    val dy = ev.y - downY
+                    val towards = dx * trackInward
+                    if (towards > touchSlop && towards > abs(dy) * DIRECTION_BIAS) {
+                        actionEdgeActive = true
+                        actionEdgeTracking = false
+                        return TouchResult.TAKE_OVER
+                    }
+                    if ((abs(dy) > touchSlop && abs(dy) >= towards) || -towards > touchSlop) {
+                        stopTracking()
+                    }
+                    return TouchResult.PASS
+                }
+                if (trackingAny) {
+                    velocityTracker?.addMovement(ev)
+                    val dx = ev.x - downX
+                    val dy = ev.y - downY
+                    val opening = feedTracking || panelTracking
+                    val towards = if (opening) dx * trackInward else -dx * trackInward
                     // ViewPager's rule: horizontal wins only when it clearly
                     // dominates (2:1), so a vertical swipe that drifts
                     // sideways never becomes a feed drag.
                     if (towards > touchSlop && towards > abs(dy) * DIRECTION_BIAS) {
                         // Re-check at the takeover: a long-press may have
-                        // armed an item drag since the down. The edge swipe
-                        // too - a long-press near the left edge took the
-                        // feed at the touch slop, then the drag started
-                        // anyway, and the feed never saw the lift: the pane
-                        // froze part way in, and Back couldn't close it.
+                        // armed an item drag since the down.
                         if ((pullTracking && !canPullFromWorkspace(downX, downY)) || itemDragArmed()) {
                             stopTracking()
                             return TouchResult.PASS
                         }
-                        // Take over the stream: the activity cancels the
-                        // underlying views and routes every further event here.
-                        startDrag(ev.x)
+                        when {
+                            panelEdgeTracking -> startPanelDrag(ev.x)
+                            panelFeedTracking -> startDrag(ev.x, fromPanel = true)
+                            else -> startDrag(ev.x, fromPanel = false)
+                        }
                         return TouchResult.TAKE_OVER
                     }
                     // Decided vertical (or moving the wrong way): this swipe
@@ -347,51 +496,93 @@ class FeedController(
                 return TouchResult.PASS
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val cancelled = ev.actionMasked == MotionEvent.ACTION_CANCEL
+                if (panelDragging) {
+                    settlePanel(cancelled)
+                    return TouchResult.CONSUMED
+                }
                 if (dragging) {
-                    settle(cancelled = ev.actionMasked == MotionEvent.ACTION_CANCEL)
+                    settle(cancelled)
+                    return TouchResult.CONSUMED
+                }
+                if (actionEdgeActive) {
+                    actionEdgeActive = false
+                    actionEdgeTracking = false
+                    val binding = actionEdgeBinding
+                    actionEdgeBinding = null
+                    recycleVelocityTracker()
+                    if (!cancelled && binding != null) host.runEdgeAction(binding)
                     return TouchResult.CONSUMED
                 }
                 stopTracking()
                 return TouchResult.PASS
             }
         }
-        return if (dragging) TouchResult.CONSUMED else TouchResult.PASS
+        return if (dragging || panelDragging || actionEdgeActive) TouchResult.CONSUMED else TouchResult.PASS
     }
 
     private fun stopTracking() {
         edgeTracking = false
         pullTracking = false
         closeTracking = false
+        panelEdgeTracking = false
+        panelFeedTracking = false
+        actionEdgeTracking = false
+        actionEdgeActive = false
+        actionEdgeBinding = null
         recycleVelocityTracker()
     }
 
-    private fun startDrag(currentX: Float) {
-        dragging = true
-        edgeTracking = false
-        pullTracking = false
-        closeTracking = false
-        val pane = ensureInflated().root
-        pane.animate().cancel()
-        if (isOpen) {
-            dragOrigin = 0f
-        } else {
-            dragOrigin = -paneWidth().toFloat()
-            beginShown()
-            pane.visibility = View.VISIBLE
-        }
-        dragTo(currentX)
+    // ---- Shortcut panel drag ----
+
+    private fun startPanelDrag(currentX: Float) {
+        panelDragging = true
+        panelDragStart = 0f
+        panelEdgeTracking = false
+        panelFeedTracking = false
+        val panel = ensurePanelInflated()
+        val rail = panel.shortcutPanelRail
+        val root = panel.root
+        root.animate().cancel()
+        rail.animate().cancel()
+        root.visibility = View.VISIBLE
+        root.alpha = 1f
+        layoutPanel(trackSide)
+        panelTravel = rail.width.takeIf { it > 0 } ?: context.dp(PANEL_WIDTH_DP)
+        rail.translationX = closedPanelX(panelTravel, trackSide)
+        dragPanelTo(currentX)
     }
 
-    private fun dragTo(x: Float) {
-        val pane = ui?.root ?: return
-        val width = paneWidth().toFloat()
-        pane.translationX = (dragOrigin + (x - downX)).coerceIn(-width, 0f)
-        applyHomeFade((width + pane.translationX) / width)
+    private fun startPanelCloseDrag(currentX: Float) {
+        panelDragging = true
+        panelDragStart = 1f
+        panelEdgeTracking = false
+        panelFeedTracking = false
+        val panel = ensurePanelInflated()
+        val rail = panel.shortcutPanelRail
+        val root = panel.root
+        root.animate().cancel()
+        rail.animate().cancel()
+        root.visibility = View.VISIBLE
+        root.alpha = 1f
+        layoutPanel(trackSide)
+        panelTravel = rail.width.takeIf { it > 0 } ?: context.dp(PANEL_WIDTH_DP)
+        rail.translationX = 0f
+        dragPanelTo(currentX)
     }
 
-    private fun settle(cancelled: Boolean) {
-        val pane = ui?.root
-        dragging = false
+    private fun dragPanelTo(x: Float) {
+        val panel = panelUi ?: return
+        val width = panelTravel.coerceAtLeast(1)
+        val dx = (x - downX) * trackInward
+        val progress = (panelDragStart + dx / width).coerceIn(0f, 1f)
+        panelProgress = progress
+        panel.shortcutPanelRail.translationX = closedPanelX(width, trackSide) * (1f - progress)
+    }
+
+    private fun settlePanel(cancelled: Boolean) {
+        panelDragging = false
+        val panel = panelUi ?: return
         val tracker = velocityTracker
         var xVelocity = 0f
         if (tracker != null) {
@@ -399,54 +590,278 @@ class FeedController(
             xVelocity = tracker.xVelocity
         }
         recycleVelocityTracker()
-        if (pane == null) return
-        val width = paneWidth().toFloat()
+        val width = panelTravel.coerceAtLeast(1).toFloat()
+        val towards = xVelocity * trackInward
         val shouldOpen = when {
-            // A cancelled stream leaves things as they were.
-            cancelled -> dragOrigin == 0f
-            xVelocity > minFlingVelocity -> true
-            xVelocity < -minFlingVelocity -> false
-            else -> pane.translationX > -width / 2f
+            cancelled -> panelOpen
+            towards > minFlingVelocity -> true
+            towards < -minFlingVelocity -> false
+            else -> panelProgress > PANEL_OPEN_THRESHOLD
         }
-        // The pane carries on from the finger's own speed rather than leaping
-        // into a fixed slide (SwipeSettle).
+        val closed = closedPanelX(width.toInt(), trackSide)
+        val target = if (shouldOpen) 0f else closed
+        fun finish() {
+            panelOpen = shouldOpen
+            isPanelOpen = shouldOpen
+            panelProgress = if (shouldOpen) 1f else 0f
+            panel.root.alpha = 1f
+            panel.root.visibility = if (shouldOpen) View.VISIBLE else View.GONE
+            panel.shortcutPanelRail.translationX = target
+        }
+        if (Animations.enabled(viewModel.state.value.prefs)) {
+            panel.shortcutPanelRail.animate()
+                .translationX(target)
+                .setDuration(if (shouldOpen) OPEN_MS else CLOSE_MS)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction { finish() }
+                .start()
+        } else {
+            panel.shortcutPanelRail.translationX = target
+            finish()
+        }
+    }
+
+    fun closePanel() {
+        if (!panelOpen && !panelDragging && panelUi == null) return
+        panelDragging = false
+        panelProgress = 0f
+        panelOpen = false
+        isPanelOpen = false
+        val panel = panelUi ?: return
+        panel.root.animate().cancel()
+        panel.shortcutPanelRail.animate().cancel()
+        panel.root.visibility = View.GONE
+        panel.root.alpha = 1f
+        panel.shortcutPanelRail.translationX =
+            closedPanelX(panelTravel.takeIf { it > 0 } ?: context.dp(PANEL_WIDTH_DP), edgeSide())
+    }
+
+    private fun hidePanelForFeed() {
+        if (panelUi == null) {
+            panelOpen = false
+            isPanelOpen = false
+            return
+        }
+        closePanel()
+    }
+
+    private fun ensurePanelInflated(): ViewShortcutPanelBinding {
+        panelUi?.let { return it }
+        val root = binding.shortcutPanelStub.inflate()
+        val panel = ViewShortcutPanelBinding.bind(root)
+        panelUi = panel
+        root.setBackgroundColor(PANEL_SCRIM)
+        root.setOnClickListener { closePanel() }
+        panel.shortcutPanelRail.setOnClickListener { }
+        panel.shortcutPanelAdd.setOnClickListener { chooseShortcutApps() }
+        layoutPanel(edgeSide())
+        stylePanel()
+        rebuildPanelIcons()
+        root.visibility = View.GONE
+        return panel
+    }
+
+    @SuppressLint("RtlHardcoded")
+    private fun layoutPanel(side: FeedEdgeSide) {
+        val rail = panelUi?.shortcutPanelRail ?: return
+        val params = rail.layoutParams as? FrameLayout.LayoutParams ?: return
+        params.gravity = if (side == FeedEdgeSide.RIGHT) Gravity.RIGHT else Gravity.LEFT
+        rail.layoutParams = params
+        val width = context.dp(PANEL_WIDTH_DP)
+        rail.translationX = closedPanelX(width, side)
+    }
+
+    private fun stylePanel() {
+        val panel = panelUi ?: return
+        val prefs = viewModel.state.value.prefs
+        val resolved = Styles.resolve(context, prefs)
+        val cards = resolved.of(SurfaceId.CARDS)
+        (panel.shortcutPanelRail.background?.mutate() as? GradientDrawable)?.setColor(cards.surface)
+        panel.shortcutPanelAdd.setColorFilter(cards.text)
+    }
+
+    private fun rebuildPanelIcons() {
+        val panel = panelUi ?: return
+        val selectedKeys = viewModel.state.value.prefs.feedShortcutApps
+        appliedPanelApps = selectedKeys
+        panel.shortcutPanelIcons.removeAllViews()
+        if (selectedKeys.isEmpty()) return
+        val apps = viewModel.appsForPicking().associateBy(::appKey)
+        val chosen = selectedKeys.mapNotNull(apps::get).sortedBy { it.label.lowercase() }
+        val size = context.dp(PANEL_ICON_DP)
+        chosen.forEach { app ->
+            val icon = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                    bottomMargin = context.dp(PANEL_ICON_GAP_DP)
+                }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val pad = context.dp(PANEL_ICON_PADDING_DP)
+                setPadding(pad, pad, pad, pad)
+                contentDescription = app.label
+                tooltipText = app.label
+                setImageDrawable(viewModel.appCatalog().iconFor(app))
+                val tv = android.util.TypedValue()
+                if (context.theme.resolveAttribute(
+                        android.R.attr.selectableItemBackgroundBorderless, tv, true
+                    )
+                ) {
+                    setBackgroundResource(tv.resourceId)
+                }
+                isClickable = true
+                setOnClickListener {
+                    closePanel()
+                    host.launchApp(app)
+                }
+            }
+            panel.shortcutPanelIcons.addView(icon)
+        }
+    }
+
+    private fun appKey(app: LaunchableApp): String =
+        "${app.userSerial}/${app.packageName}/${app.className}"
+
+    private fun chooseShortcutApps() {
+        val apps = viewModel.appsForPicking().sortedBy { it.label.lowercase() }
+        val current = viewModel.state.value.prefs.feedShortcutApps
+        val checked = BooleanArray(apps.size) { appKey(apps[it]) in current }
+        AppChecklist(
+            context, apps, checked,
+            iconFor = { viewModel.appCatalog().iconFor(it) },
+            labelOf = { it.label }
+        ).show(context.getString(R.string.shortcut_panel_choose_title)) { ticks ->
+            val selected = LinkedHashSet<String>()
+            apps.forEachIndexed { index, app -> if (ticks[index]) selected += appKey(app) }
+            viewModel.set(Pref.feedShortcutApps, selected)
+        }
+    }
+
+    // ---- Feed pane drag ----
+
+    private fun startDrag(currentX: Float, fromPanel: Boolean = false) {
+        dragging = true
+        edgeTracking = false
+        pullTracking = false
+        closeTracking = false
+        panelEdgeTracking = false
+        panelFeedTracking = false
+        this.fromPanel = fromPanel
+        val pane = ensureInflated().root
+        pane.animate().cancel()
+        if (isOpen) {
+            dragOrigin = 0f
+        } else {
+            dragOrigin = closedX(paneWidth(), trackSide)
+            beginShown()
+            pane.visibility = View.VISIBLE
+            if (fromPanel) {
+                panelOpen = true
+                isPanelOpen = true
+                panelProgress = 1f
+                panelUi?.root?.visibility = View.VISIBLE
+                panelUi?.root?.alpha = 1f
+            }
+        }
+        dragTo(currentX)
+    }
+
+    private fun dragTo(x: Float) {
+        val pane = ui?.root ?: return
+        val width = paneWidth().toFloat()
+        val closed = closedX(width.toInt(), trackSide)
+        val raw = dragOrigin + (x - downX)
+        pane.translationX = if (closed < 0f) raw.coerceIn(-width, 0f) else raw.coerceIn(0f, width)
+        val progress = (1f - abs(pane.translationX) / width).coerceIn(0f, 1f)
+        applyHomeFade(progress)
+        if (fromPanel && panelOpen) {
+            panelUi?.root?.alpha = (1f - progress).coerceIn(0f, 1f)
+        }
+    }
+
+    private fun xVelocity(): Float {
+        val tracker = velocityTracker ?: return 0f
+        tracker.computeCurrentVelocity(1000)
+        return tracker.xVelocity
+    }
+
+    private fun settle(cancelled: Boolean) {
+        val pane = ui?.root
+        dragging = false
+        val velocity = xVelocity()
+        recycleVelocityTracker()
+        if (pane == null) {
+            fromPanel = false
+            return
+        }
+        val width = paneWidth().toFloat()
+        val progress = FeedEdgeGeometry.progress(pane.translationX, width.toInt())
+        val shouldOpen = FeedEdgeGeometry.shouldOpen(
+            cancelled, dragOrigin, velocity, trackSide, progress, minFlingVelocity.toFloat(), SWIPE_OPEN_THRESHOLD
+        )
+        val closed = closedX(width.toInt(), trackSide)
+        val wasFromPanel = fromPanel
+        fromPanel = false
         val nominal = Animations.duration(viewModel.state.value.prefs, SwipeSettle.NOMINAL_MS)
         val settle = if (shouldOpen) {
-            SwipeSettle.of(-pane.translationX, xVelocity, nominal)
+            SwipeSettle.of(abs(pane.translationX), velocity, nominal)
         } else {
-            SwipeSettle.of(width + pane.translationX, -xVelocity, nominal)
+            SwipeSettle.of(abs(closed - pane.translationX), -velocity, nominal)
         }
-        val duration = settle.durationMs
         if (shouldOpen) {
-            isOpen = true
-            if (Animations.enabled(viewModel.state.value.prefs)) {
-                pane.animate()
-                    .translationX(0f)
-                    .setDuration(duration)
-                    .setInterpolator(settle)
-                    .start()
-                animateHomeFade(1f, duration, settle)
-            } else {
-                pane.translationX = 0f
-                applyHomeFade(1f)
-            }
+            finishOpen(pane, settle.durationMs, settle, wasFromPanel)
         } else {
-            isOpen = false
-            endShown()
-            if (Animations.enabled(viewModel.state.value.prefs)) {
-                pane.animate()
-                    .translationX(-width)
-                    .setDuration(duration)
-                    .setInterpolator(settle)
-                    .withEndAction { if (!isOpen && !dragging) pane.visibility = View.GONE }
-                    .start()
-                animateHomeFade(0f, duration, settle)
-            } else {
-                pane.translationX = -width
-                pane.visibility = View.GONE
-                applyHomeFade(0f)
-            }
+            finishClosed(pane, closed, settle.durationMs, settle, wasFromPanel)
         }
+    }
+
+    private fun finishOpen(
+        pane: View,
+        duration: Long,
+        settle: android.view.animation.Interpolator,
+        fromPanel: Boolean
+    ) {
+        isOpen = true
+        if (fromPanel) hidePanelForFeed()
+        if (!Animations.enabled(viewModel.state.value.prefs)) {
+            pane.translationX = 0f
+            applyHomeFade(1f)
+            return
+        }
+        pane.animate().translationX(0f).setDuration(duration).setInterpolator(settle).start()
+        animateHomeFade(1f, duration, settle)
+    }
+
+    private fun finishClosed(
+        pane: View,
+        closed: Float,
+        duration: Long,
+        settle: android.view.animation.Interpolator,
+        fromPanel: Boolean
+    ) {
+        isOpen = false
+        endShown()
+        if (fromPanel) restorePanel()
+        if (!Animations.enabled(viewModel.state.value.prefs)) {
+            pane.translationX = closed
+            pane.visibility = View.GONE
+            applyHomeFade(0f)
+            return
+        }
+        pane.animate()
+            .translationX(closed)
+            .setDuration(duration)
+            .setInterpolator(settle)
+            .withEndAction { if (!isOpen && !dragging) pane.visibility = View.GONE }
+            .start()
+        animateHomeFade(0f, duration, settle)
+    }
+
+    private fun restorePanel() {
+        panelUi?.root?.alpha = 1f
+        panelUi?.root?.visibility = View.VISIBLE
+        panelUi?.shortcutPanelRail?.translationX = 0f
+        panelOpen = true
+        isPanelOpen = true
+        panelProgress = 1f
     }
 
     private fun recycleVelocityTracker() {
@@ -643,14 +1058,14 @@ class FeedController(
         val pane = ViewFeedPaneBinding.bind(root)
         ui = pane
 
-        // System bar padding, like the search overlay; the pane accepts IME
-        // overlap (it hosts no input of its own).
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+        // System bar padding goes on the content column so the background
+        // image and shade still run under the bars.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            view.setPadding(bars.left, bars.top, bars.right, 0)
-            val density = view.resources.displayMetrics.density
+            pane.feedContent.setPadding(bars.left, bars.top, bars.right, 0)
+            val density = root.resources.displayMetrics.density
             pane.feedRecycler.setPadding(
                 (12 * density).toInt(),
                 (8 * density).toInt(),
@@ -677,8 +1092,9 @@ class FeedController(
         // Park closed and keep parked across relayouts (rotation, inset
         // changes) - but never fight an active drag or the open state.
         root.addOnLayoutChangeListener { view, left, _, right, _, _, _, _, _ ->
-            if (!isOpen && !dragging) view.translationX = -(right - left).toFloat()
+            if (!isOpen && !dragging) view.translationX = closedX(right - left, edgeSide())
         }
+        root.translationX = closedX(paneWidth(), edgeSide())
         root.visibility = View.GONE
         return pane
     }
@@ -688,15 +1104,17 @@ class FeedController(
         return if (width > 0) width else binding.root.width.coerceAtLeast(1)
     }
 
-    // Settings reach an open pane as well. Changed from the pane's own menu
-    // (the ⋮, then Settings) and back, it went on showing its old rows and
-    // styling; turned off, an open pane could no longer be swiped shut.
+    // Settings reach an open pane or an open shortcut panel as well.
     fun onPrefs(prefs: LauncherPrefs) {
-        if (!shown) return
-        if (!prefs.feedEnabled) {
+        if (!feedAllowed()) {
             close()
             return
         }
+        if (!prefs.feedShortcutPanel && (panelOpen || panelDragging)) closePanel()
+        updateEdgeSide(prefs.feedEdgeSide)
+        if (prefs.feedShortcutApps != appliedPanelApps) rebuildPanelIcons()
+        stylePanel()
+        if (!shown) return
         applyStyle()
         if (prefs.feedShowSearch != appliedHeader) {
             appliedHeader = prefs.feedShowSearch
@@ -711,6 +1129,19 @@ class FeedController(
         }
     }
 
+    private fun updateEdgeSide(side: FeedEdgeSide) {
+        val previous = appliedEdgeSide
+        if (previous == side) return
+        appliedEdgeSide = side
+        if (previous == null) return
+        closePanel()
+        if (isOpen) close()
+        layoutPanel(side)
+        ui?.root?.let { root ->
+            if (!isOpen && !dragging) root.translationX = closedX(paneWidth(), side)
+        }
+    }
+
     private var appliedHeader: Boolean? = null
     private var appliedRows: List<Any>? = null
 
@@ -721,22 +1152,25 @@ class FeedController(
         // the key: restyling the search bar never reached the feed's.
         val key = listOf(
             prefs.styleConfig, prefs.paletteSource, prefs.paletteSeed, prefs.accentColor, prefs.searchBarConfig,
-            prefs.feedBarButtons, prefs.themedIcons, prefs.feedShadeColor
+            prefs.feedBarButtons, prefs.themedIcons, prefs.feedShadeColor, prefs.feedBgImage, prefs.feedBgBlur
         )
         if (key == appliedStyle) return
         appliedStyle = key
         val pane = ui ?: return
         val resolved = Styles.resolve(context, prefs)
-        // The pane is a shade over the wallpaper (the feed page look,
-        // feedShadeColor); its text takes the DRAWER surface's text color,
-        // the embedded bar wears SEARCH_BAR and the cards the CARDS surface
-        // (POPUP's colours until styled), keeping every color user-styleable
-        // through the pickers.
+        // The pane is a shade over the wallpaper (or the chosen background
+        // picture); its text takes the DRAWER surface's text color, the
+        // embedded bar wears SEARCH_BAR and the cards the CARDS surface,
+        // keeping every color user-styleable through the pickers.
         val shade = shadeColor(prefs)
         val paneText = paneTextColor(prefs, shade)
-        pane.root.setBackgroundColor(shade)
+        pane.root.setBackgroundColor(Color.TRANSPARENT)
+        pane.feedShade.setBackgroundColor(shade)
+        applyFeedBackground(pane, prefs)
+        applyImageBlur(pane, prefs.feedBgBlur)
         val cards = resolved.of(SurfaceId.CARDS)
         adapter.setAppearance(cards.surface, cards.text, cards.accent, paneText)
+        stylePanel()
         // The feed bar borrows the desktop bar's styling (radius, wireframe,
         // glass) - placement is this pane's own business, and so are its
         // buttons (feedBarButtons).
@@ -744,6 +1178,45 @@ class FeedController(
         pane.feedSearchBar.apply(
             SearchBarConfig.decode(prefs.searchBarConfig).desktop.copy(chips = buttons),
             resolved.of(SurfaceId.SEARCH_BAR)
+        )
+    }
+
+    private fun applyFeedBackground(pane: ViewFeedPaneBinding, prefs: LauncherPrefs) {
+        val encoded = prefs.feedBgImage
+        if (encoded.isBlank()) {
+            backgroundJob?.cancel()
+            backgroundJob = null
+            appliedImageKey = ""
+            backgroundShown = false
+            pane.feedBgImage.setImageDrawable(null)
+            pane.feedBgImage.visibility = View.GONE
+            return
+        }
+        if (encoded == appliedImageKey && backgroundShown) return
+        appliedImageKey = encoded
+        backgroundJob?.cancel()
+        backgroundJob = scope.launch {
+            val bitmap = withContext(Dispatchers.Default) { FeedBackgroundCodec.decode(encoded) }
+            if (ui !== pane || appliedImageKey != encoded) return@launch
+            if (bitmap == null) {
+                backgroundShown = false
+                pane.feedBgImage.visibility = View.GONE
+            } else {
+                backgroundShown = true
+                pane.feedBgImage.setImageBitmap(bitmap)
+                pane.feedBgImage.visibility = View.VISIBLE
+                applyImageBlur(pane, viewModel.state.value.prefs.feedBgBlur)
+            }
+        }
+    }
+
+    private fun applyImageBlur(pane: ViewFeedPaneBinding, percent: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val radius = context.resources.displayMetrics.density *
+            (percent.coerceIn(0, Pref.BG_BLUR_MAX) / PERCENT_MAX_F * IMAGE_BLUR_MAX_DP)
+        pane.feedBgImage.setRenderEffect(
+            if (percent <= 0 || radius <= 0f) null
+            else RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
         )
     }
 
@@ -784,6 +1257,15 @@ class FeedController(
         const val EDGE_GUTTER_DP = 24
         const val OPEN_MS = 220L
         const val CLOSE_MS = 180L
+        const val PANEL_WIDTH_DP = 92
+        const val PANEL_ICON_DP = 56
+        const val PANEL_ICON_GAP_DP = 6
+        const val PANEL_OPEN_THRESHOLD = 0.45f
+        const val SWIPE_OPEN_THRESHOLD = 0.5f
+        const val PERCENT_MAX_F = 100f
+        const val IMAGE_BLUR_MAX_DP = 22f
+        const val PANEL_ICON_PADDING_DP = 6
+        const val PANEL_SCRIM = 0x33000000
         // Pane text darker than this can't be read on a dark shade, and a
         // shade lighter than this needs dark text.
         const val DARK_TEXT_LUMINANCE = 0.5

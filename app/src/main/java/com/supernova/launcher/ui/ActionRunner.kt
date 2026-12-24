@@ -49,6 +49,9 @@ class ActionRunner(
         fun showMainDockPage()
         fun showDesktopPreviews()
         fun openFeed()
+        // Whether the feed switch (or an active context's feed override)
+        // allows it right now.
+        fun feedAllowed(): Boolean = true
         // The private space card, grown out of anchor (the action's home
         // icon) or, with none, from the middle of the home screen.
         fun openPrivateSpace(anchor: View?)
@@ -173,7 +176,7 @@ class ActionRunner(
                 true
             }
             GestureAction.OPEN_FEED -> {
-                if (viewModel.state.value.prefs.feedEnabled) {
+                if (host.feedAllowed()) {
                     host.openFeed()
                 } else {
                     Toast.makeText(activity, R.string.feed_disabled_hint, Toast.LENGTH_SHORT).show()

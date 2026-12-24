@@ -60,7 +60,9 @@ data class BadgeSpec(
     val outline: Boolean = true,
     // Centred near the icon's corner, half outside it (#250), instead of
     // flush inside the corner.
-    val onCorner: Boolean = false
+    val onCorner: Boolean = false,
+    // Numeric only: the count came from more than one app/shortcut.
+    val multiSource: Boolean = false
 )
 
 // Wraps an icon and stamps a notification badge on a corner, the way
@@ -82,7 +84,7 @@ class BadgeDrawable(
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = OUTLINE_COLOR }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = spec.textColor
-        textAlign = Paint.Align.CENTER
+        textAlign = Paint.Align.LEFT
         isFakeBoldText = true
     }
     private val face: Bitmap? = face.takeIf { spec.style == BadgeStyle.DYNAMIC }
@@ -94,6 +96,12 @@ class BadgeDrawable(
 
     // draw() runs per frame; the label and metrics holder never change.
     private val label = if (count > MAX_COUNT) "$MAX_COUNT+" else count.toString()
+    private val star = if (spec.multiSource && spec.style == BadgeStyle.NUMERIC) "*" else ""
+    private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = spec.textColor
+        textAlign = Paint.Align.LEFT
+        isFakeBoldText = true
+    }
     private val metrics = Paint.FontMetrics()
     private val pill = RectF()
     private var cornerX = 0f
@@ -153,8 +161,12 @@ class BadgeDrawable(
     // corners from square to round; it sits flush in its corner.
     private fun drawCount(canvas: Canvas, radius: Float, ring: Float) {
         textPaint.textSize = radius * TEXT_SIZE_RATIO
+        starPaint.textSize = textPaint.textSize * STAR_SIZE_RATIO
+        val countWidth = textPaint.measureText(label)
+        val starWidth = if (star.isNotEmpty()) starPaint.measureText(star) * STAR_SPACING else 0f
+        val contentWidth = countWidth + starWidth
         val height = radius * 2f
-        val width = maxOf(height, textPaint.measureText(label) + radius)
+        val width = maxOf(height, contentWidth + radius)
         val left = when {
             spec.onCorner -> cornerX - width / 2f
             onRight -> bounds.right - width
@@ -174,7 +186,17 @@ class BadgeDrawable(
         }
         canvas.drawRoundRect(pill, corner, corner, badgePaint)
         textPaint.getFontMetrics(metrics)
-        canvas.drawText(label, pill.centerX(), pill.centerY() - (metrics.ascent + metrics.descent) / 2f, textPaint)
+        val baseline = pill.centerY() - (metrics.ascent + metrics.descent) / 2f
+        val textLeft = pill.centerX() - contentWidth / 2f
+        canvas.drawText(label, textLeft, baseline, textPaint)
+        if (star.isNotEmpty()) {
+            canvas.drawText(
+                star,
+                textLeft + countWidth + (starWidth - starPaint.measureText(star)) / 2f,
+                baseline - textPaint.textSize * STAR_RAISE,
+                starPaint
+            )
+        }
     }
 
     override fun getIntrinsicWidth(): Int = icon.intrinsicWidth
@@ -209,6 +231,9 @@ class BadgeDrawable(
         private const val BADGE_RADIUS_FACE = 0.2f
         private const val OUTLINE_WIDTH_DP = 1.5f
         private const val TEXT_SIZE_RATIO = 1.25f
+        private const val STAR_SIZE_RATIO = 0.65f
+        private const val STAR_RAISE = 0.35f
+        private const val STAR_SPACING = 1.05f
         private const val MAX_COUNT = 99
         private const val CORNER_INSET = 0.06f
     }

@@ -79,6 +79,7 @@ import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.LaunchableApp
 import com.supernova.launcher.data.LARGE_ICON_SPAN
 import com.supernova.launcher.data.LauncherItem
+import com.supernova.launcher.data.effectiveFeedEnabled
 import com.supernova.launcher.data.isLargeIcon
 import com.supernova.launcher.data.launchFollowing
 import com.supernova.launcher.data.LauncherRepository
@@ -88,6 +89,7 @@ import com.supernova.launcher.databinding.DialogMoveToDrawerBinding
 import com.supernova.launcher.databinding.ItemIconBinding
 import com.supernova.launcher.gesture.Gesture
 import com.supernova.launcher.gesture.GestureAction
+import com.supernova.launcher.gesture.GestureBinding
 import com.supernova.launcher.gesture.GestureDefaults
 import com.supernova.launcher.gesture.HomeButtonAction
 import com.supernova.launcher.gesture.HomeGestureDetector
@@ -249,6 +251,7 @@ class LauncherActivity :
                     this@LauncherActivity.showMainDockPage(Animations.scrollPages(viewModel.state.value.prefs))
                 override fun showDesktopPreviews() = desktopPreviews.show()
                 override fun openFeed() = feed.open()
+                override fun feedAllowed(): Boolean = this@LauncherActivity.feedAllowed()
                 override fun openPrivateSpace(anchor: View?) = privateSpaceCard.open(anchor)
                 override fun toggleReachability() = this@LauncherActivity.toggleReachability()
             }
@@ -266,7 +269,7 @@ class LauncherActivity :
                 override fun dockTopOnScreen(): Int? = this@LauncherActivity.dockTopOnScreen()
 
                 override fun homeIsClear(): Boolean =
-                    !drawer.isVisible && !search.isOpen && !feed.isOpen && !desktopPreviews.isShowing &&
+                    !drawer.isVisible && !search.isOpen && !feed.isAnyOpen && !desktopPreviews.isShowing &&
                         folderWindows.isEmpty() && activeFolderPopup == null &&
                         drag.activeItemPopup == null && homeMenuDialog == null &&
                         !(::editMode.isInitialized && editMode.isOpen)
@@ -522,6 +525,10 @@ class LauncherActivity :
 
     private fun automationEnabled(): Boolean =
         com.supernova.launcher.automation.AutomationStore.isEnabled(this)
+
+    // The feed switch, with the active context's feed mode over it.
+    private fun feedAllowed(): Boolean =
+        contextRule.effectiveFeedEnabled(viewModel.state.value.prefs.feedEnabled)
 
     // Contextual dock: the context whose trigger holds now, and whether the
     // user swiped off its page during this episode (held until it ends).
@@ -922,6 +929,7 @@ class LauncherActivity :
         if (it.resultCode != RESULT_OK || said == null) return@registerForActivityResult
         if (::drawer.isInitialized && drawer.isVisible) hideDrawer()
         if (feed.isOpen) feed.setBehindSearch(true)
+        if (feed.isPanelOpen) feed.closePanel()
         search.open(said)
     }
 
@@ -1181,6 +1189,7 @@ class LauncherActivity :
                 // Feed before drawer: the pane overlays the workspace, so back
                 // must close it before it can ever reach the (hidden) drawer.
                 ::feed.isInitialized && feed.isOpen -> feed.close()
+                ::feed.isInitialized && feed.isPanelOpen -> feed.closePanel()
                 // A query typed in the drawer goes first: the full list
                 // comes back, and the next Back closes the drawer.
                 ::drawer.isInitialized && drawer.isExpanded -> if (!drawer.clearQuery()) drawer.hide()
@@ -2131,7 +2140,7 @@ class LauncherActivity :
             }
             // An open feed pane handles its own touches; home gestures and
             // dock swipes stay out of it like they do for drawer/search.
-            if (feed.isOpen) return super.dispatchTouchEvent(ev)
+            if (feed.isAnyOpen) return super.dispatchTouchEvent(ev)
         }
         if (heldBySwipe(ev)) return true
         // A second finger on a widget handling the stream: the two-finger
@@ -2380,7 +2389,7 @@ class LauncherActivity :
         // moment later, and the sheet closing again swallowed the Home press
         // that followed.
         if (inGestureStrip(ev)) return false
-        if (::feed.isInitialized && feed.isOpen) return false
+        if (::feed.isInitialized && feed.isAnyOpen) return false
         if (::search.isInitialized && search.isOpen) return false
         if (::editMode.isInitialized && editMode.isOpen) return false
         if (desktopPreviews.isShowing) return false
@@ -2402,17 +2411,25 @@ class LauncherActivity :
     }
 
     // Whether a swipe from (x, y) may pull the feed in like a pager page:
-    // first page, no wrap-around, above the dock, nothing else armed.
+    // the first page (or last page when the feed opens on the right), no
+    // wrap-around, above the dock, nothing else armed.
     private fun feedPullAllowed(x: Float, y: Float): Boolean {
         val prefs = viewModel.state.value.prefs
-        if (!prefs.feedEnabled) return false
-        if (prefs.infiniteScroll && workspaceAdapter.realPageCount > 1) return false
-        if (workspaceAdapter.realPage(binding.workspacePager.currentItem) != 0) return false
-        if (drag.isArmed || drag.activeItemPopup != null) return false
-        if (desktopPreviews.isShowing) return false
+        if (!feedAllowed() || !feedPullPageAllowed(prefs)) return false
+        if (drag.isArmed || drag.activeItemPopup != null || desktopPreviews.isShowing) return false
         if (::editMode.isInitialized && editMode.isOpen) return false
         val dockTop = if (binding.dockBar.visibility == View.VISIBLE) binding.dockBar.top else binding.root.height
         return y >= binding.workspacePager.top && y < dockTop && x >= 0f
+    }
+
+    private fun feedPullPageAllowed(prefs: LauncherPrefs): Boolean {
+        if (prefs.infiniteScroll && workspaceAdapter.realPageCount > 1) return false
+        val page = workspaceAdapter.realPage(binding.workspacePager.currentItem)
+        val count = workspaceAdapter.realPageCount
+        return when (prefs.feedEdgeSide) {
+            com.supernova.launcher.data.FeedEdgeSide.LEFT -> page == 0
+            com.supernova.launcher.data.FeedEdgeSide.RIGHT -> count > 1 && page == count - 1
+        }
     }
 
     private fun onDockTouchDown(ev: MotionEvent) {
@@ -2861,6 +2878,7 @@ class LauncherActivity :
             cardBinder = cards.binder(afterLaunch = null, inFeed = true),
             canPullFromWorkspace = ::feedPullAllowed,
             itemDragArmed = { drag.isArmed || drag.isActive },
+            feedAllowed = ::feedAllowed,
             host = object : FeedController.Host {
                 override fun onOpenSearch() {
                     feed.setBehindSearch(true)
@@ -2926,6 +2944,10 @@ class LauncherActivity :
                 override fun addWidgetCard() = cards.addWidget()
 
                 override fun addShortcutsCard() = cards.edit(null)
+
+                override fun runEdgeAction(binding: GestureBinding) {
+                    actions.run(binding)
+                }
 
                 override fun openFeedSettings() {
                     startActivity(
@@ -3160,11 +3182,18 @@ class LauncherActivity :
     // and pulses the page; the monitor repeats its answer on every check, so
     // the same context changes nothing.
     private fun onContextChanged(rule: com.supernova.launcher.data.ContextRule?) {
-        if (rule?.id == contextRule?.id) return
+        if (rule?.id == contextRule?.id) {
+            if (rule?.feedMode != contextRule?.feedMode) {
+                contextRule = rule
+                if (::feed.isInitialized) feed.onPrefs(viewModel.state.value.prefs)
+            }
+            return
+        }
         val previous = contextRule
         contextRule = rule
         widgets.setSurfaceRule(rule?.id)
         contextHeldOff = false
+        if (::feed.isInitialized) feed.onPrefs(viewModel.state.value.prefs)
         val prefs = viewModel.state.value.prefs
         val label = rule?.name?.trim()?.ifEmpty { null } ?: rule?.id?.take(8).orEmpty()
         val previousLabel = previous?.name?.trim()?.ifEmpty { null } ?: previous?.id?.take(8).orEmpty()
@@ -3998,6 +4027,9 @@ class LauncherActivity :
 
     private var reachabilityScrim: View? = null
 
+    private fun homeOverlayOpen(): Boolean =
+        drawer.isVisible || search.isOpen || feed.isAnyOpen || (::editMode.isInitialized && editMode.isOpen)
+
     // Reachability: the home's grid comes down into the bottom half for a
     // moment, and the empty band over it takes a tap to put it back. The dock
     // stays put - it is already within reach.
@@ -4007,11 +4039,7 @@ class LauncherActivity :
             return
         }
         val pager = binding.workspacePager
-        if (pager.height <= 0 || drawer.isVisible || search.isOpen || feed.isOpen ||
-            (::editMode.isInitialized && editMode.isOpen)
-        ) {
-            return
-        }
+        if (pager.height <= 0 || homeOverlayOpen()) return
         val prefs = viewModel.state.value.prefs
         val shift = (pager.height * REACHABILITY_FRACTION).toInt()
         if (shift <= 0) return
@@ -4542,7 +4570,7 @@ class LauncherActivity :
         }
         if (widgets.dismissResizeFrame()) closed = true
         reopenDockIfAutoClosed()
-        if (::feed.isInitialized && feed.isOpen) {
+        if (::feed.isInitialized && feed.isAnyOpen) {
             feed.close()
             closed = true
         }
@@ -4597,7 +4625,7 @@ class LauncherActivity :
         if (intent.getBooleanExtra(EXTRA_ADD_FEED_WIDGET, false)) {
             intent.removeExtra(EXTRA_ADD_FEED_WIDGET)
             com.supernova.launcher.ui.OpenDialogs.dismissAll(this)
-            if (viewModel.state.value.prefs.feedEnabled) feed.open()
+            if (feedAllowed()) feed.open()
             cards.addWidget()
             return
         }
@@ -5178,7 +5206,7 @@ class LauncherActivity :
         activeFolderPopup?.takeUnless { drag.ownsGestureIn(it) }?.dismiss()
         hideDrawer()
         if (::search.isInitialized && search.isOpen) search.hide()
-        if (::feed.isInitialized && feed.isOpen) feed.close()
+        if (::feed.isInitialized && feed.isAnyOpen) feed.close()
     }
 
     // The installed app a package and user resolve to (a shortcut's owner).
@@ -7073,7 +7101,7 @@ class LauncherActivity :
     // Full screen over the desktop, the search window keeps it faded as the
     // drawer does; the feed hides it already when search opens there.
     private fun holdHomeUnderSearch(fullScreen: Boolean) {
-        if (fullScreen && !(::feed.isInitialized && feed.isOpen)) drawer.holdHomeForSearch(true)
+        if (fullScreen && !(::feed.isInitialized && feed.isAnyOpen)) drawer.holdHomeForSearch(true)
     }
 
     // A drawer tab held, or tapped while it shows. A group tab: Edit tab (its
@@ -7310,8 +7338,12 @@ class LauncherActivity :
         icon: android.graphics.drawable.Drawable?
     ): android.graphics.drawable.Drawable? =
         if (item.itemType == ItemType.FOLDER) {
-            val count = itemIcons.folderBadgeCount(item)
-            if (count > 0 && icon != null) itemIcons.badgeDrawable(icon, count) else icon
+            val badge = itemIcons.folderBadge(item)
+            if (badge.count > 0 && icon != null) {
+                itemIcons.badgeDrawable(icon, badge.count, multiSource = badge.sources > 1)
+            } else {
+                icon
+            }
         } else {
             itemIcons.withBadge(icon, item)
         }
@@ -8416,7 +8448,7 @@ class LauncherActivity :
         // one card. The dim is the card's foreground alpha (0-255).
         private const val FOLDER_STACK_ANIM_MS = 160L
         private const val UNLOCK_REVEAL_MS = 420L
-        private const val SCENE_APPLY_MS = 420L
+        private const val SCENE_APPLY_MS = 260L
         private const val CONTEXT_TRIAL_MS = 2 * 60 * 1000L
 
         // The smallest a pop-up widget card may be dragged, in dp: below the

@@ -50,3 +50,18 @@ enum class SearchWindowMode {
 
     object Names : SettingEnumSerializer<SearchWindowMode>("SearchWindowMode", entries, IMMERSIVE)
 }
+
+
+// Which screen edge opens the feed (and its shortcut panel). Left keeps the
+// original gesture; right suits a left-handed grip.
+@kotlinx.serialization.Serializable(with = FeedEdgeSide.Names::class)
+enum class FeedEdgeSide {
+    LEFT,
+    RIGHT;
+
+    object Names : SettingEnumSerializer<FeedEdgeSide>("FeedEdgeSide", entries, LEFT)
+
+    companion object {
+        fun fromName(name: String): FeedEdgeSide = Names.parse(name)
+    }
+}

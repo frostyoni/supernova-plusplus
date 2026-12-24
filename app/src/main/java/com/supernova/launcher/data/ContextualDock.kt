@@ -68,6 +68,11 @@ data class ContextCondition(
     val minLaunches: Int = 1
 )
 
+// What the feed does while a context is active: keep the feed setting as it
+// is, show the feed even when its master switch is off, or hide it.
+@Serializable
+enum class ContextFeedMode { LEAVE, SHOW, HIDE }
+
 // One context: conditions that make it active. List order is priority (first
 // match wins). An optional dock page is a consumer binding — contexts also
 // drive widget auto-surface without a page. name is required in settings;
@@ -98,7 +103,9 @@ data class ContextRule(
     // Additional conditions that must also hold at the same time (AND).
     val extraConditions: List<ContextCondition> = emptyList(),
     // Grouped AND/OR/NOT logic. Null keeps the legacy flat AND list above.
-    val conditionTree: ConditionNode? = null
+    val conditionTree: ConditionNode? = null,
+    // Feed visibility while this context is active.
+    val feedMode: ContextFeedMode = ContextFeedMode.LEAVE
 ) {
     fun primaryCondition(): ContextCondition =
         ContextCondition(
@@ -214,6 +221,14 @@ object ChargerProbe {
             else -> null
         }
     }
+}
+
+// Whether the feed should be available with this context active. A null rule
+// or LEAVE leaves the user's feed switch alone.
+fun ContextRule?.effectiveFeedEnabled(base: Boolean): Boolean = when (this?.feedMode) {
+    ContextFeedMode.SHOW -> true
+    ContextFeedMode.HIDE -> false
+    ContextFeedMode.LEAVE, null -> base
 }
 
 // What the phone looks like at one moment, gathered by ContextualDockMonitor.

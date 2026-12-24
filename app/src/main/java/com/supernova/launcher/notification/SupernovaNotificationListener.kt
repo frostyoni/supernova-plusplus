@@ -79,11 +79,17 @@ data class BadgeState(
 
     // A folder's count. Each shortcut counts once, and not at all beside its
     // own app, whose count already has its notifications (#388).
-    fun sum(targets: List<BadgeTarget>): Int {
+    data class FolderBadge(val count: Int, val sources: Int)
+
+    fun folderBadge(targets: List<BadgeTarget>): FolderBadge {
         val (apps, shortcuts) = targets.partition { it.shortcutId == null }
         val appKeys = apps.mapTo(HashSet()) { it.appKey }
-        return apps.distinct().sumOf(::count) + shortcuts.distinct().filter { it.appKey !in appKeys }.sumOf(::count)
+        val entries = apps.distinct() + shortcuts.distinct().filter { it.appKey !in appKeys }
+        val contributing = entries.map { it to count(it) }.filter { it.second > 0 }
+        return FolderBadge(contributing.sumOf { it.second }, contributing.size)
     }
+
+    fun sum(targets: List<BadgeTarget>): Int = folderBadge(targets).count
 }
 
 // Notification dots are entirely the launcher's job on Android: the platform

@@ -1,11 +1,14 @@
 package com.supernova.launcher.data
 
+import com.supernova.launcher.feed.FeedCard
+import com.supernova.launcher.ui.BadgePosition
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SceneStateSnapshotTest {
@@ -70,6 +73,38 @@ class SceneStateSnapshotTest {
         assertNull(snapshot.animationSpeedPercent)
         assertNull(snapshot.wallpaper)
         assertNull(snapshot.wallpaperFingerprint)
+    }
+
+    @Test
+    fun layoutFromBackupCarriesFullHomeLayoutAndAppearance() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val folder = LauncherItem(
+            id = "folder", itemType = ItemType.FOLDER, container = ContainerType.WORKSPACE,
+            page = 2, cellX = 1, cellY = 1, label = "Run", swipeAction = "com.run/.Start",
+            popupWidget = WidgetStackMember(7, "com.widget/.Provider"), folderIconRotation = 15
+        )
+        val member = LauncherItem(
+            id = "member", itemType = ItemType.APP, container = ContainerType.FOLDER, folderId = "folder",
+            rank = 3, label = "Music", packageName = "com.music", className = "com.music.Main",
+            swipeActionDown = "com.music/.Play"
+        )
+        val overrides = mapOf("0/com.music/com.music.Main" to AppOverride(customLabel = "Run music"))
+        val model = LauncherModel(
+            items = listOf(folder, member), pageCount = 3, defaultPage = 2,
+            appOverrides = overrides, feedCards = listOf(FeedCard("card", name = "Fleet")),
+            feedOrder = listOf("media", "card"), swipeHiddenPages = listOf(1)
+        )
+        val prefs = prefs("nested", rows = 7)
+            .withDesktop { copy(gridCols = 4, subgrid = true, gestureBindings = setOf("SWIPE_UP:OPEN_SEARCH")) }
+            .withAppearance { copy(badgePosition = BadgePosition.TOP_LEFT) }
+        val payload = BackupPayload(exportedAtEpochMs = 1, model = model, prefs = prefs)
+        val snapshot = SceneStateSnapshot.layoutFromBackup(json.encodeToString(payload))!!
+        assertEquals(model, snapshot.model)
+        assertEquals(4, snapshot.prefs.gridCols)
+        assertEquals(7, snapshot.prefs.gridRows)
+        assertTrue(snapshot.prefs.subgrid)
+        assertEquals(setOf("SWIPE_UP:OPEN_SEARCH"), snapshot.prefs.gestureBindings)
+        assertEquals(BadgePosition.TOP_LEFT, snapshot.prefs.badgePosition)
     }
 
     @Test

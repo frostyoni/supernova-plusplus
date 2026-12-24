@@ -14,6 +14,7 @@ import com.supernova.launcher.ui.FOLDER_SHADOW_COLOR_DEFAULT
 import com.supernova.launcher.data.IconGlass
 import com.supernova.launcher.data.IconShape
 import com.supernova.launcher.data.LabelFontStore
+import com.supernova.launcher.data.FeedEdgeSide
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.LockMethod
 import com.supernova.launcher.data.Pref
@@ -97,6 +98,7 @@ object SettingsCatalogue {
         val showLicense: () -> Unit = {},
         val showWhatsNew: () -> Unit = {},
         val editGesture: (Gesture) -> Unit = {},
+        val editEdgeAction: () -> Unit = {},
         val editHomeButton: () -> Unit = {},
         val pickLockMethod: () -> Unit = {},
         val editHiddenApps: () -> Unit = {},
@@ -145,6 +147,8 @@ object SettingsCatalogue {
         val onFeedCalendarEnabled: () -> Unit = {},
         val onFeedContactsEnabled: () -> Unit = {},
         val editCard: (com.supernova.launcher.feed.FeedCard) -> Unit = {},
+        val pickFeedBackground: () -> Unit = {},
+        val clearFeedBackground: () -> Unit = {},
         // Add card: the add sheet.
         val addCard: () -> Unit = {},
         val openNotificationAccess: () -> Unit = {},
@@ -1647,10 +1651,61 @@ object SettingsCatalogue {
                     ).waitsOn(R.string.feed_enabled, feedOff)
                 )
                 add(
+                    rows.choiceText(
+                        R.string.feed_edge_side,
+                        FeedEdgeSide.entries,
+                        { it.feedEdgeSide },
+                        { side ->
+                            context.getString(
+                                if (side == FeedEdgeSide.RIGHT) R.string.feed_edge_side_right
+                                else R.string.feed_edge_side_left
+                            )
+                        }
+                    ) { viewModel.set(Pref.feedEdgeSide, it) }.waitsOn(R.string.feed_enabled, feedOff)
+                )
+                add(
+                    SettingItem.Toggle(
+                        R.string.feed_shortcut_panel,
+                        subtitle = R.string.feed_shortcut_panel_subtitle,
+                        get = { it.feedShortcutPanel },
+                        set = { viewModel.set(Pref.feedShortcutPanel, it) }
+                    ).waitsOn(R.string.feed_enabled, feedOff)
+                )
+                add(
+                    SettingItem.Row(
+                        R.string.feed_edge_action,
+                        subtitle = { prefs ->
+                            val raw = prefs.feedEdgeAction
+                            if (raw.isBlank()) context.getString(R.string.action_none)
+                            else bindingLabel(context, GestureDefaults.decodeBinding(raw))
+                        },
+                        onClick = actions.editEdgeAction
+                    ).describedBy(R.string.feed_edge_action_subtitle)
+                )
+                add(
                     SettingItem.Toggle(
                         R.string.feed_show_search,
                         get = { it.feedShowSearch },
                         set = { viewModel.set(Pref.feedShowSearch, it) }
+                    ).waitsOn(R.string.feed_enabled, feedOff)
+                )
+                add(
+                    SettingItem.Row(
+                        R.string.feed_bg_image,
+                        subtitle = { prefs ->
+                            context.getString(
+                                if (prefs.feedBgImage.isBlank()) R.string.feed_bg_image_none
+                                else R.string.feed_bg_image_set
+                            )
+                        },
+                        onClick = actions.pickFeedBackground
+                    ).waitsOn(R.string.feed_enabled, feedOff)
+                )
+                add(
+                    SettingItem.Row(
+                        R.string.feed_bg_image_clear,
+                        onClick = actions.clearFeedBackground,
+                        visibleIf = { it.feedBgImage.isNotBlank() }
                     ).waitsOn(R.string.feed_enabled, feedOff)
                 )
                 // As the drawer's: only where the phone blurs behind a window.

@@ -26,6 +26,10 @@ internal class SettingsTabSwipe(
     private var from = 0
     private var side = 1
     var enabled = false
+    // Set while the landing selects the tab, so the activity skips its own
+    // slide-in: the drag already delivered the page.
+    var justLanded = false
+        private set
 
     init {
         incoming.layoutManager = LinearLayoutManager(list.context)
@@ -71,7 +75,9 @@ internal class SettingsTabSwipe(
         incoming.isVisible = false
         if (enabled && tabs.selectedTabPosition == from) {
             val target = 1 - from
+            justLanded = true
             tabs.getTabAt(target)?.select()
+            justLanded = false
             tabs.setScrollPosition(target, 0f, true)
         }
     }
