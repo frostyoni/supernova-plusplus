@@ -1,0 +1,5 @@
+Shortcut panel widget controls:
+
+- Each panel widget gets a visible controls button; long-press also opens it
+- Resize height with a slider
+- Open widget settings, move it to another panel page, or remove it

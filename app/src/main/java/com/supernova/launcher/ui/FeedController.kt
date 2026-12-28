@@ -21,6 +21,7 @@ import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.supernova.launcher.R
 import com.supernova.launcher.data.FeedBackgroundCodec
@@ -128,6 +129,9 @@ class FeedController(
         // Shortcut panel widgets: pick and bind one, host its view, remove it.
         fun addPanelWidget(page: Int)
         fun panelWidgetView(card: FeedCard): View?
+        fun panelWidgetLabel(card: FeedCard): String?
+        fun panelWidgetSettingsAvailable(card: FeedCard): Boolean
+        fun openPanelWidgetSettings(card: FeedCard)
         fun removePanelWidget(card: FeedCard)
     }
 
@@ -955,7 +959,7 @@ class FeedController(
     private fun panelWidgetsKey(): String {
         val widgets = viewModel.shortcutPanelWidgets()
         return "$panelPage|" + widgets.joinToString("|") {
-            "${it.id}:${it.appWidgetId}:${it.shortcutPanelPage}"
+            "${it.id}:${it.appWidgetId}:${it.shortcutPanelPage}:${it.widgetHeight}"
         }
     }
 
@@ -1074,8 +1078,16 @@ class FeedController(
             }
         }
         val hosted = host.panelWidgetView(card)
+        frame.setOnLongClickListener {
+            showPanelWidgetControls(card)
+            true
+        }
         if (hosted != null) {
             (hosted.parent as? ViewGroup)?.removeView(hosted)
+            hosted.setOnLongClickListener {
+                showPanelWidgetControls(card)
+                true
+            }
             frame.addView(
                 hosted,
                 FrameLayout.LayoutParams(
@@ -1096,28 +1108,146 @@ class FeedController(
                 )
             )
         }
-        val removeSize = context.dp(PANEL_WIDGET_REMOVE_DP)
-        val removePad = context.dp(PANEL_WIDGET_REMOVE_PAD_DP)
-        val removeMargin = context.dp(PANEL_WIDGET_REMOVE_MARGIN_DP)
-        frame.addView(
-            ImageView(context).apply {
-                setImageResource(R.drawable.ic_menu_remove)
-                contentDescription = context.getString(R.string.remove)
-                setColorFilter(Color.WHITE)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(PANEL_REMOVE_BG)
-                }
-                setPadding(removePad, removePad, removePad, removePad)
-                layoutParams = FrameLayout.LayoutParams(
-                    removeSize, removeSize, Gravity.TOP or Gravity.END
-                ).apply {
-                    setMargins(0, removeMargin, removeMargin, 0)
-                }
-                setOnClickListener { host.removePanelWidget(card) }
+        frame.addView(panelWidgetControl(card))
+        return frame
+    }
+
+    private fun panelWidgetControl(card: FeedCard): ImageView {
+        val controlSize = context.dp(PANEL_WIDGET_CONTROL_DP)
+        val controlPad = context.dp(PANEL_WIDGET_CONTROL_PAD_DP)
+        val controlMargin = context.dp(PANEL_WIDGET_CONTROL_MARGIN_DP)
+        return ImageView(context).apply {
+            setImageResource(R.drawable.ic_more_vert)
+            contentDescription = context.getString(R.string.shortcut_panel_widget_controls)
+            setColorFilter(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(PANEL_REMOVE_BG)
+            }
+            setPadding(controlPad, controlPad, controlPad, controlPad)
+            layoutParams = FrameLayout.LayoutParams(
+                controlSize, controlSize, Gravity.TOP or Gravity.END
+            ).apply {
+                setMargins(0, controlMargin, controlMargin, 0)
+            }
+            setOnClickListener { showPanelWidgetControls(card) }
+        }
+    }
+
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
+    private fun showPanelWidgetControls(card: FeedCard) {
+        var height = card.widgetHeight
+        val pad = context.dp(PANEL_CONTROLS_PAD_DP)
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, context.dp(PANEL_CONTROLS_TOP_DP), pad, 0)
+        }
+        val label = host.panelWidgetLabel(card) ?: context.getString(R.string.widget)
+        column.addView(
+            TextView(context).apply {
+                text = label
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, PANEL_CONTROLS_TITLE_SP)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
         )
-        return frame
+        val heightValue = TextView(context).apply {
+            text = context.getString(R.string.card_widget_height_value, height)
+        }
+        val heightRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, context.dp(12), 0, 0)
+        }
+        heightRow.addView(
+            TextView(context).apply { text = context.getString(R.string.card_height) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        heightRow.addView(heightValue)
+        column.addView(heightRow)
+        val step = FeedCard.WIDGET_HEIGHT_STEP_DP
+        val max = (FeedCard.WIDGET_HEIGHT_MAX_DP - FeedCard.WIDGET_HEIGHT_MIN_DP) / step
+        val seek = android.widget.SeekBar(context).apply {
+            this.max = max
+            progress = ((height - FeedCard.WIDGET_HEIGHT_MIN_DP) / step).coerceIn(0, max)
+        }
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar, progress: Int, fromUser: Boolean) {
+                height = FeedCard.WIDGET_HEIGHT_MIN_DP + progress * step
+                heightValue.text = context.getString(R.string.card_widget_height_value, height)
+            }
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar) {
+                persistPanelWidgetHeight(card, height)
+            }
+        })
+        column.addView(seek)
+        var dialog: androidx.appcompat.app.AlertDialog? = null
+        if (host.panelWidgetSettingsAvailable(card)) {
+            column.addView(
+                MaterialButton(
+                    context, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle
+                ).apply {
+                    text = context.getString(R.string.widget_settings)
+                    setOnClickListener {
+                        persistPanelWidgetHeight(card, height)
+                        dialog?.dismiss()
+                        host.openPanelWidgetSettings(card)
+                    }
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = context.dp(8) }
+            )
+        }
+        if (panelPageCount() > 1) {
+            column.addView(
+                MaterialButton(
+                    context, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle
+                ).apply {
+                    text = context.getString(R.string.shortcut_panel_widget_move)
+                    setOnClickListener {
+                        persistPanelWidgetHeight(card, height)
+                        dialog?.dismiss()
+                        showPanelWidgetMove(card, height)
+                    }
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = context.dp(8) }
+            )
+        }
+        val scroll = android.widget.ScrollView(context).apply { addView(column) }
+        dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.shortcut_panel_widget_controls)
+            .setView(scroll)
+            .setPositiveButton(R.string.ok) { _, _ -> persistPanelWidgetHeight(card, height) }
+            .setNegativeButton(R.string.shortcut_panel_remove_app) { _, _ -> host.removePanelWidget(card) }
+            .show()
+    }
+
+    private fun persistPanelWidgetHeight(card: FeedCard, height: Int) {
+        if (height == card.widgetHeight) return
+        viewModel.upsertFeedCard(card.copy(widgetHeightDp = height))
+    }
+
+    private fun showPanelWidgetMove(card: FeedCard, height: Int) {
+        val pages = panelPageCount()
+        val current = card.shortcutPanelPage.coerceIn(0, pages - 1)
+        val targets = (0 until pages).filter { it != current }
+        val labels = targets.map {
+            context.getString(R.string.shortcut_panel_page_option, it + 1)
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.shortcut_panel_widget_move)
+            .setItems(labels) { _, which ->
+                viewModel.upsertFeedCard(
+                    card.copy(widgetHeightDp = height, shortcutPanelPage = targets[which])
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun rebuildPanelIcons() {
@@ -1826,9 +1956,12 @@ class FeedController(
         const val IMAGE_BLUR_MAX_DP = 22f
         const val PANEL_ICON_PADDING_DP = 6
         const val PANEL_ICON_EDGE_DP = 3
-        const val PANEL_WIDGET_REMOVE_DP = 28
-        const val PANEL_WIDGET_REMOVE_PAD_DP = 6
-        const val PANEL_WIDGET_REMOVE_MARGIN_DP = 4
+        const val PANEL_WIDGET_CONTROL_DP = 32
+        const val PANEL_WIDGET_CONTROL_PAD_DP = 7
+        const val PANEL_WIDGET_CONTROL_MARGIN_DP = 4
+        const val PANEL_CONTROLS_PAD_DP = 20
+        const val PANEL_CONTROLS_TOP_DP = 8
+        const val PANEL_CONTROLS_TITLE_SP = 16f
         const val PANEL_DOT_DP = 6
         const val PANEL_DOT_TOUCH_DP = 16
         const val PANEL_DOT_INACTIVE_ALPHA = 0x66

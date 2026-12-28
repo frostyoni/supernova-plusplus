@@ -1479,4 +1479,7 @@
     <string name="contexts_panel_needs_panel">Shortcut panel is off</string>
     <string name="contextual_panel_page">Panel page %1$s</string>
     <string name="contextual_panel_page_main">Panel page %1$s (main)</string>
+    <string name="shortcut_panel_widget_controls">Widget controls</string>
+    <string name="shortcut_panel_widget_move">Move to page</string>
+    <string name="shortcut_panel_page_option">Page %1$d</string>
 </resources>

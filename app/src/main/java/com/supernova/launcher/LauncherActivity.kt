@@ -2957,6 +2957,16 @@ class LauncherActivity :
                 override fun panelWidgetView(card: com.supernova.launcher.feed.FeedCard): View? =
                     card.appWidgetId?.let { widgets.cardWidgetView(it) }
 
+                override fun panelWidgetLabel(card: com.supernova.launcher.feed.FeedCard): String? =
+                    card.appWidgetId?.let { widgets.label(it) }
+
+                override fun panelWidgetSettingsAvailable(card: com.supernova.launcher.feed.FeedCard): Boolean =
+                    widgets.isReconfigurable(card.appWidgetId)
+
+                override fun openPanelWidgetSettings(card: com.supernova.launcher.feed.FeedCard) {
+                    widgets.openWidgetSettings(card.appWidgetId)
+                }
+
                 override fun removePanelWidget(card: com.supernova.launcher.feed.FeedCard) {
                     card.appWidgetId?.let { widgets.releaseWidgetId(it) }
                     viewModel.removeFeedCard(card.id)
